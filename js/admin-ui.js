@@ -517,7 +517,7 @@ function nowRows(cfg) {
   for (const b of beeFlags(cfg)) {
     if (!b.stands || resolveReviewed(cfg, 'bee', b.bk, b.code)) continue;
     const p = codes.get(b.code) || {};
-    rows.flags.push(row({
+    rows.flags.push(row({ cls: 'wrap',
       icon: whoHTML(p.emoji), title: p.name || b.f.name || b.code,
       sub: `${titleOfStats('spellingbee')} · ${shortDate(b.at)} ${langOf(b.bk)} · ${b.voided ? tx('adm_voided', 'Voided') : tx('adm_counts', 'Counts')}`,
       sub2: b.f.summary || '',
@@ -531,7 +531,7 @@ function nowRows(cfg) {
   for (const f of integFlags(cfg)) {
     if (f.hand || !f.list.length || resolveReviewed(cfg, 'iv', f.id, f.gid)) continue;
     const f0 = f.list[0];
-    rows.flags.push(row({
+    rows.flags.push(row({ cls: 'wrap',
       icon: whoHTML(recEmoji(f.id)), title: recName(f.id, f0.name),
       sub: `${titleOfStats(f.gid)}${f.at ? ` · ${shortDate(f.at)}` : ''} · ${f.voided ? tx('adm_voided', 'Voided') : tx('adm_counts', 'Counts')}`,
       sub2: f.list.map((x) => hitText(x)).join('; '),
@@ -544,7 +544,7 @@ function nowRows(cfg) {
   }
   for (const m of matchAlerts()) {
     if (m.a.ok || resolveReviewed(cfg, 'ma', m.key, m.rk)) continue;   // ok: the server found it explained (2026-11-26); kept on the game's page
-    rows.flags.push(row({
+    rows.flags.push(row({ cls: 'wrap',
       icon: whoHTML(''), title: m.a.name || '',
       sub: `${titleOfStats(m.gid)}${m.at ? ` · ${shortDate(m.at)}` : ''}`,
       sub2: hitText({ rule: String(m.rk).split('~')[0], v: m.a.v, lim: m.a.lim }),
@@ -915,7 +915,7 @@ function flaggedRows(cfg, sid) {
   if (sid === 'spellingbee') {
     for (const b of beeFlags(cfg)) {
       const p = codes.get(b.code) || {};
-      rows.push(row({ icon: whoHTML(p.emoji), title: (p.name || b.f.name || b.code),
+      rows.push(row({ cls: 'wrap', icon: whoHTML(p.emoji), title: (p.name || b.f.name || b.code),
         sub: `${shortDate(b.at)} ${langOf(b.bk)} · ${b.voided ? tx('adm_voided', 'Voided') : b.stands ? tx('adm_counts', 'Counts') : tx('adm_retired', 'Counts · rule retired')}`,
         sub2: b.f.summary || '',
         acts: !b.stands ? [] : [b.voided ? btn(tx('adm_undo', 'Undo'), () => setBeeUndone(b.bk, b.code, true)) : btn(tx('adm_void', 'Void'), () => setBeeUndone(b.bk, b.code, false), 'x')] }));
@@ -927,7 +927,7 @@ function flaggedRows(cfg, sid) {
   }
   for (const f of integFlags(cfg)) {
     if (f.gid !== sid) continue;
-    rows.push(row({ icon: whoHTML(recEmoji(f.id)), title: (recName(f.id, (f.list[0] || {}).name)),
+    rows.push(row({ cls: 'wrap', icon: whoHTML(recEmoji(f.id)), title: (recName(f.id, (f.list[0] || {}).name)),
       sub: `${f.at ? `${shortDate(f.at)} · ` : ''}${f.voided ? tx('adm_voided', 'Voided') : tx('adm_counts', 'Counts')}${f.hand ? ` · ${tx('adm_bee_manual', 'by hand')}` : ''}`,
       sub2: f.list.length ? f.list.map((x) => hitText(x)).join('; ') : String(obj(HAND_VOIDS[f.id])[sid] || ''),
       acts: [f.voided ? btn(tx('adm_undo', 'Undo'), () => setIntegrityVoided(f.id, sid, false)) : btn(tx('adm_void', 'Void'), () => setIntegrityVoided(f.id, sid, true), 'x')] }));
@@ -958,7 +958,7 @@ function alertRows(cfg, sid) {
   const rows = [];
   for (const m of matchAlerts()) {
     if (m.gid !== sid) continue;
-    rows.push(row({ icon: whoHTML(''), title: (m.a.name || ''), sub: shortDate(m.at), sub2: hitText({ rule: String(m.rk).split('~')[0], v: m.a.v, lim: m.a.lim }) }));
+    rows.push(row({ cls: 'wrap', icon: whoHTML(''), title: (m.a.name || ''), sub: shortDate(m.at), sub2: hitText({ rule: String(m.rk).split('~')[0], v: m.a.v, lim: m.a.lim }) }));
   }
   if (sid === 'spellingbee') {
     const codes = codesSeen();
