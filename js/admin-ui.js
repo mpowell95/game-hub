@@ -1167,7 +1167,7 @@ function argsText(a) {
 /** One play's void state (2026-11-24, js/play-voids.js): { voided, auto, decided } from Matt's decision and a proven alert. */
 function playVoidState(cfg, code, sid, id) {
   const al = obj(obj(_integ && _integ.alerts)[`${sid}~${code}~${id}`]);
-  const auto = Object.values(al).some((a) => a && a.proven === true);
+  const auto = Object.values(al).some((a) => a && a.proven === true && !a.ok);   // ok: the server found it explained
   const dec = resolvePlayDecision(cfg, code, id);
   return { voided: isPlayVoided(dec, auto), auto, decided: !!dec, rules: Object.keys(al).map((k) => k.split('~')[0]) };
 }
