@@ -237,6 +237,44 @@ export async function clearShownNotifications() {
 }
 
 /**
+ * WHAT REACHED THIS PHONE (2026-11-29, Matt: "I didn't get either of these"). sw.js notes every push it gets in
+ * IndexedDB `gh-push` (time, tag, shown or not); this reads that list, empties it, and adds the notifications still
+ * on screen (lock screen / Notification Center), so the hub can report both (js/open-log.js 'push'). Call BEFORE
+ * clearShownNotifications. A report only, never read back. Never throws; null = nothing to report.
+ */
+export async function takePushReceipts() {
+  const got = await new Promise((resolve) => {
+    try {
+      const q = indexedDB.open('gh-push', 1);
+      q.onupgradeneeded = () => { try { q.result.createObjectStore('r', { autoIncrement: true }); } catch { /* exists */ } };
+      q.onerror = () => resolve([]);
+      q.onsuccess = () => {
+        const db = q.result;
+        try {
+          const tx = db.transaction('r', 'readwrite');
+          const st = tx.objectStore('r');
+          const all = st.getAll();
+          all.onsuccess = () => { if ((all.result || []).length) st.clear(); };
+          tx.oncomplete = () => { db.close(); resolve((all.result || []).slice(-30)); };
+          tx.onerror = tx.onabort = () => { db.close(); resolve([]); };
+        } catch { db.close(); resolve([]); }
+      };
+    } catch { resolve([]); }
+  });
+  let shown = [];
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg && typeof reg.getNotifications === 'function') {
+      shown = (await reg.getNotifications()).slice(0, 30).map((n) => ({ tag: String(n.tag || '').slice(0, 60), t: +n.timestamp || 0 }));
+    }
+  } catch { shown = []; }
+  let perm = '';
+  try { perm = typeof Notification !== 'undefined' ? Notification.permission : 'none'; } catch { perm = ''; }
+  if (!got.length && !shown.length) return null;
+  return { got, shown, perm };
+}
+
+/**
  * ON EVERY HUB LOAD, quietly: if this device has notifications on, make sure the stored address is
  * current - the phone can rotate its subscription, the player can switch code or language. Writes
  * only when something differs from what was last stored. Never prompts, never throws.

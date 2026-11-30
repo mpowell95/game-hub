@@ -1004,7 +1004,10 @@ class Hub {
       import('./push.js').then((m) => {
         m.markActive(on);
         if (!on) return;
-        m.clearShownNotifications();
+        // What reached the phone since the last look, reported before the shown ones are cleared (2026-11-29).
+        m.takePushReceipts().then((rep) => {
+          if (rep) import('./open-log.js').then((o) => o.notePushReport(rep)).catch(() => {});
+        }).catch(() => {}).finally(() => m.clearShownNotifications());
         this._activeBeat = setInterval(() => m.markActive(document.visibilityState === 'visible'), m.ACTIVE_BEAT_MS);
       }).catch(() => {});
     };

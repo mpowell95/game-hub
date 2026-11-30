@@ -9,6 +9,7 @@
 //     'game'    a game opened                      x: { id: hub id }
 //     'leave'   back to the launcher from a game   x: { id, secs }
 //     'account' a name or code change              x: { what: 'name'|'link'|'thatsme'|'reset', from, to, code }
+//     'push'    notifications that reached the phone x: { got: [{t, tag, ok}], shown: [{tag, t}], perm } (2026-11-29)
 // The device picture: browser and system, app or tab, screen and window, time zone, languages, touch, the storage
 // quota (a private window gets a far smaller one; a HINT, not proof), how wide the window's frame is (docked developer
 // tools make it wide on a computer; a HINT), whether this browser's device id is new, and how long ago it was made.
@@ -125,6 +126,11 @@ export function noteGameLeave() {
   note('leave', { id: g.id, secs: Math.round((Date.now() - g.at) / 1000) });
 }
 /** A name or code change (the name gate, the profile page). `code` = the code it belongs to (after a link, the new one). */
+/** Notifications this phone received (sw.js) and still showed, since the last look (js/push.js takePushReceipts). */
+export function notePushReport(rep) {
+  if (rep) note('push', rep);
+}
+
 export function noteAccount(what, data, codeOverride) {
   deviceInfo(Object.assign({ what: String(what || '').slice(0, 20) }, data || {}))
     .then((x) => note('account', x, { code: codeOverride }))

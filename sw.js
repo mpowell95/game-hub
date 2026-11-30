@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1687';
+const CACHE = 'game-hub-v1688';
 
 const ASSETS = [
   './',
@@ -861,7 +861,7 @@ const REST_MANIFEST = {
   './css/hub.css': '042be6c9bc',
   './css/name-gate.css': 'ed0001bef0',
   './css/ui.css': '967c4f25e3',
-  './js/hub.js': '71c0e08ea0',
+  './js/hub.js': '1a21280c06',
   './js/new-dock-log.js': '4d32e770a7',
   './js/name-gate.js': '155a842e7d',
   './js/signin-ask.js': '85f21e8a5d',
@@ -918,19 +918,19 @@ const REST_MANIFEST = {
   './js/challenge-life.js': '1236d89bc4',
   './js/challenges-strings.js': '4fae13fbd4',
   './js/mp-records.js': '8c1ff025c7',
-  './js/push.js': 'c31f8ad464',
+  './js/push.js': '3f1ced184d',
   './js/career-store.js': 'a815a02653',
   './js/admin-config.js': '70abc15a77',
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'a09855fed8',
-  './js/admin-ui.js': 'f039ba92a3',
+  './js/admin-ui.js': 'ceede3d35e',
   './js/play-log-queue.js': 'd39ab453b3',
   './js/play-log.js': 'f304f3e524',
   './js/seams.js': '4c27ccaeae',
   './js/integrity-view.js': '8881edbe98',
   './js/name-history.js': '5a5f607cdc',
   './js/play-voids.js': '665020c979',
-  './js/open-log.js': 'fe84466f4c',
+  './js/open-log.js': 'e3fe2ad39c',
   './js/contexto-history.js': '343da78a44',
   './js/server-time.js': '3c47cee4a4',
   './js/challenge-clock.js': 'dea6da61f2',
@@ -1790,8 +1790,31 @@ self.addEventListener('push', (event) => {
     renotify: true,
     data: { url: String(d.url || './'), game: String(d.game || ''), with: String(d.with || ''), name: String(d.name || ''), match: String(d.match || '') },
   };
-  event.waitUntil(self.registration.showNotification(title, opts).then(syncBadge));
+  // RECEIPT (2026-11-29, Matt: "I didn't get either of these"): Apple took both (201) and nothing showed whether
+  // the phone did. Each push this worker gets is noted in IndexedDB (gh-push), shown or not; the hub reports and
+  // clears the list on its next open (js/push.js takePushReceipts, js/open-log.js 'push').
+  event.waitUntil(self.registration.showNotification(title, opts).then(
+    () => { syncBadge(); return notePushReceipt({ t: Date.now(), tag: opts.tag, ok: 1 }); },
+    (err) => notePushReceipt({ t: Date.now(), tag: opts.tag, ok: 0, err: String(err).slice(0, 120) }).then(() => { throw err; })));
 });
+
+function notePushReceipt(rec) {
+  return new Promise((resolve) => {
+    try {
+      const q = indexedDB.open('gh-push', 1);
+      q.onupgradeneeded = () => { try { q.result.createObjectStore('r', { autoIncrement: true }); } catch { /* exists */ } };
+      q.onerror = () => resolve();
+      q.onsuccess = () => {
+        const db = q.result;
+        try {
+          const tx = db.transaction('r', 'readwrite');
+          tx.objectStore('r').add(rec);
+          tx.oncomplete = tx.onerror = tx.onabort = () => { db.close(); resolve(); };
+        } catch { db.close(); resolve(); }
+      };
+    } catch { resolve(); }
+  });
+}
 
 // TAP: bring the hub forward, onto the game the notification is about. An open window is told by
 // message (it may be mid-game; js/hub.js decides what is safe); otherwise a fresh one opens on
