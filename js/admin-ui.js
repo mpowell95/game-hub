@@ -360,6 +360,11 @@ function opensHTML(code) {
       case 'game': return { t: `${tx('adm_open_game', 'Played')} ${gameName(d.id)}`, s: where };
       case 'leave': return { t: `${tx('adm_open_leave', 'Left')} ${gameName(d.id)}`, s: `${where} · ${dur(d.secs || 0)}` };
       case 'account': return { t: ACCT[d.what] || tx('adm_acct', 'Account change'), s: `${d.from || d.to ? `${d.from || '(no name)'} -> ${d.to || '(no name)'} · ` : ''}${where}` };
+      case 'push': {
+        const got = Array.isArray(d.got) ? d.got : [];
+        const bad = got.filter((g) => !g.ok).length;
+        return { t: `${tx('adm_push_got', 'Notifications reached the phone')}: ${got.length}`, s: `${where} · ${tx('adm_push_shown', 'still showing')} ${Array.isArray(d.shown) ? d.shown.length : 0}${bad ? ` · ${bad} ${tx('adm_push_failed', 'failed to show')}` : ''}${d.perm && d.perm !== 'granted' ? ` · ${d.perm}` : ''}` };
+      }
       default: return { t: String(x.e || ''), s: where };
     }
   };
