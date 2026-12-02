@@ -633,9 +633,10 @@ export function drawIcon(canvas, look, side, s, dpr = 1, out = false) {
 }
 
 /**
- * How to play's three pictures (2026-12-02, Matt: "it needs to be improved"; one crowded picture before), drawn with
- * the real game art in the player's own look, one per step: 0 = drag a piece to aim (arrow + fingertip), 1 = both
- * sides go at once (two arrows meeting, a burst), 2 = a piece more than half over the edge falls. No words in them.
+ * How to play's pictures (2026-12-02, Matt: "it needs to be improved"; then "build it" on docs/mockups/knockout/howto-ring.html),
+ * drawn with the real game art in the player's own look: 0 = Aim (arrow + fingertip), 1 = Watch (both sides at once, two
+ * arrows meeting, a burst), 2 = a piece more than half over the edge falls, 3 = Wait (their pieces' aims hidden, "?"),
+ * 4 = Shrink (the old edge dashed, the smaller circle, arrows pointing in). No words in them.
  */
 export function drawHelpStep(canvas, look, step, w, h, dpr = 1) {
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
@@ -647,6 +648,23 @@ export function drawHelpStep(canvas, look, step, w, h, dpr = 1) {
   drawSurround(ctx, kind, w, h, 0);
   if (kind === 'car') drawWater(ctx, w, h, 0);
   const r = Math.min(w, h) * 0.17;
+  if (step === 4) {
+    const cx = w * 0.5, cy = h * 0.5, R0 = Math.min(w, h) * 0.44, R1 = R0 * 0.56, pr = Math.min(w, h) * 0.085;
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.5, w * 0.024); ctx.setLineDash([w * 0.06, w * 0.05]);
+    ctx.beginPath(); ctx.arc(cx, cy, R0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    drawPlatform(ctx, kind, cx, cy, R1, 'circle');
+    ctx.save(); ctx.strokeStyle = '#ffce3a'; ctx.lineWidth = Math.max(2.4, w * 0.039); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const a of [-Math.PI / 4, Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) {
+      const c = Math.cos(a), sn = Math.sin(a), o = R0 * 0.92, i = R1 * 1.12, k = w * 0.073;
+      const hx = cx + c * i, hy = cy + sn * i;
+      ctx.beginPath(); ctx.moveTo(cx + c * o, cy + sn * o); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(hx + (c * k - sn * k), hy + (sn * k + c * k)); ctx.lineTo(hx, hy); ctx.lineTo(hx + (c * k + sn * k), hy + (sn * k - c * k)); ctx.stroke();
+    }
+    ctx.restore();
+    drawPiece(ctx, cx - R1 * 0.38, cy + R1 * 0.12, pr, la, 'a', 0.3);
+    drawPiece(ctx, cx + R1 * 0.4, cy - R1 * 0.2, pr, lb, 'b', 2.8);
+    return;
+  }
   if (step === 2) {
     // the edge runs down the right: the circle's middle far off to the left and a little down (its centre lines out of the picture)
     const fy = h * 0.64, R = w * 1.8, cy = h * 1.2, cx = w * 0.62 - Math.sqrt(R * R - (fy - cy) * (fy - cy));
@@ -665,6 +683,16 @@ export function drawHelpStep(canvas, look, step, w, h, dpr = 1) {
   // steps 0 and 1: inside the circle, its edge arcing across the top
   const R = h * 1.7, cx = w * 0.5, cy = h * 0.12 + R;
   drawPlatform(ctx, kind, cx, cy, R, 'circle');
+  if (step === 3) {
+    const q = Math.min(w, h) * 0.14;
+    drawPiece(ctx, w * 0.24, h * 0.72, q, la, 'a', -0.6);
+    drawArrow(ctx, w * 0.24, h * 0.72, w * 0.22, -h * 0.2, q * 0.8);
+    for (const [x, y, an] of [[0.74, 0.45, 2.6], [0.7, 0.82, 2.4]]) {
+      drawPiece(ctx, w * x, h * y, q, lb, 'b', an);
+      hidden(ctx, w * x + q * 0.75, h * y - q * 0.85, q);
+    }
+    return;
+  }
   if (step === 0) {
     const px = w * 0.3, py = h * 0.68, tx = w * 0.8, ty = h * 0.36;
     drawPiece(ctx, px, py, r, la, 'a', -0.5);
@@ -690,6 +718,16 @@ function fingertip(ctx, x, y, r) {
   ctx.beginPath(); ctx.arc(x, y, r * 0.95, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = Math.max(1.5, r * 0.08);
   ctx.beginPath(); ctx.arc(x, y, r * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+/** A "?" badge on a piece whose aim is hidden. */
+function hidden(ctx, x, y, r) {
+  ctx.save();
+  ctx.fillStyle = '#f5f8fc'; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#141a24'; ctx.font = `800 ${Math.round(r * 0.95)}px -apple-system, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('?', x, y + r * 0.04);
   ctx.restore();
 }
 /** The yellow star where two pieces meet. */
