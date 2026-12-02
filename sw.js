@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1690';
+const CACHE = 'game-hub-v1691';
 
 const ASSETS = [
   './',
@@ -1359,13 +1359,13 @@ const REST_MANIFEST = {
   './golf/css/golf.css': '505d26e93a',
   './golf/js/ui.js': '9818098e22',
   './golf/js/strings.js': 'b92ce1f9c8',
-  './golf/js/holes.js': '6011b2a797',
+  './golf/js/holes.js': '064415357f',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
   './golf/js/clubs.js': '5de8b3cac0',
   './golf/js/swing.js': '50dfc9ca97',
-  './golf/js/shot.js': '04cb5ce654',
-  './golf/js/render.js': 'd9a7f0b4de',
+  './golf/js/shot.js': '6a5a855602',
+  './golf/js/render.js': '5fb7fcc4f5',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': '8c4df83829',
   './golf/js/board.js': '4bdebaa52e',
@@ -1379,7 +1379,7 @@ const REST_MANIFEST = {
   './golf/courses/redmesa.js': '633a4b2521',
   './golf/courses/oasissands.js': 'b26e3a67c2',
   './golf/courses/coralkeys.js': 'ef13657708',
-  './golf/courses/bayclub.js': 'f89a2542e7',
+  './golf/courses/bayclub.js': '173c630ef7',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',

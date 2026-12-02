@@ -11,6 +11,7 @@
 
 import { validateHole, surfaceAt, pointInPoly, slopeAt, treesOf, distYd, SURFACE_KINDS, bboxOf,
   greenBox as greenBoxOf } from './holes.js';
+import * as H from './holes.js';
 import { PINE_VALLEY } from '../courses/pinevalley.js';
 import { RED_MESA } from '../courses/redmesa.js';
 import { COURSES, ROUNDS, MODES, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
@@ -2394,6 +2395,46 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
       'a run-out covers the same ground up the slope as down it - slopeAt is not being read');
     ok(`...and it BENDS one rolling across the slope (${bend.toFixed(2)} yds off line over 5)`,
       bend > 0.05, 'a run-out across a slope stayed dead straight');
+  }
+
+  // REAL GROUND OFF THE GREEN (2026-12-02, Matt: "the entire hole should have this information. The
+  // fairways should have breaks etc."). `hole.terrain` = a height grid; `slopeAt` reads it off the
+  // green, so the fairway run-out bends and runs on downhill. Measured on a SYNTHETIC tilt, as above.
+  {
+    const T64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const cols = 41; const rows = 111; let h = '';
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const q = Math.round(r * 4 * 0.04 * 100); h += T64[q >> 6] + T64[q & 63]; }
+    const terr = H.decodeTerrain({ x0: -80, y0: -60, step: 4, cols, rows, base: 3, h });   // 4 % uphill toward the green
+    near('decodeTerrain gives back the heights it was given (yd)', terr.z[cols * 10] - terr.z[0], 1.6, 0.011);
+    const th = {
+      n: 1, par: 4, cardYards: 300, tee: [0, 5], pin: [0, 295],
+      bounds: { minX: -80, maxX: 80, minY: -60, maxY: 380 }, base: 'fairway',
+      surfaces: [{ kind: 'fairway', poly: [[-80, -60], [80, -60], [80, 380], [-80, 380]] }, { kind: 'green', poly: 'green' },
+        { kind: 'tee', poly: [[-5, 0], [5, 0], [5, 10], [-5, 10]] }],
+      green: { poly: [[-10, 280], [10, 280], [10, 300], [-10, 300]], slope: { cols: 1, rows: 1, cells: [[0, 0]] } },
+      treeTypes: [], trees: [], treeBelts: [], decor: [], wind: { speed: 0, bearing: 0 }, terrain: terr,
+    };
+    ok('a terrain hole validates', H.validateHole(th).length === 0, JSON.stringify(H.validateHole(th)));
+    ok('...and one whose ground stops short of its bounds does not', H.validateHole({ ...th, terrain: { ...terr, cols: 20, z: terr.z.slice(0, 20 * rows) } }).some((e) => /terrain/.test(e)));
+    const sl = H.slopeAt(th, 0, 100);
+    near('off the green, slopeAt reads the ground: 4 % uphill = downhill 0.48 toward the tee', sl[1], -0.04 * H.GRADE_TO_SLOPE, 0.01);
+    const start = [0, 100];
+    const up = distYd(start, SH.rollWatchingCup(th, start, 0, 10).rest);
+    const down = distYd(start, SH.rollWatchingCup(th, start, Math.PI, 10).rest);
+    const across = SH.rollWatchingCup(th, start, Math.PI / 2, 10).rest;
+    ok(`a fairway run-out goes further downhill than up (${down.toFixed(1)} vs ${up.toFixed(1)}, 10 asked)`, down > up + 2);
+    ok(`...and bends downhill across a slope (${(start[1] - across[1]).toFixed(2)} yd)`, start[1] - across[1] > 0.3);
+    const flatTwin = { ...th }; delete flatTwin.terrain;
+    ok('a hole with no terrain is flat off the green, as every designed course always was', H.slopeAt(flatTwin, 0, 100).every((v) => v === 0));
+    ok('no designed course carries terrain (only real courses do)', COURSES.filter((c) => c.id !== 'bayclub').every((c) => c.holes.every((hh) => !hh.terrain)));
+    const BAY = COURSES.find((c) => c.id === 'bayclub');
+    ok('every Bay Club hole carries its real ground over its whole bounds', BAY.holes.every((hh) => hh.terrain && H.validateHole(hh).length === 0));
+    const tilt = (hh) => hh.green.slope.cells.reduce((a, g) => [a[0] + g[0] / 64, a[1] + g[1] / 64], [0, 0]);
+    ok(`Bay Club green 1 falls right to left, as the lidar map says (${tilt(BAY.holes[0]).map((v) => v.toFixed(2))})`, tilt(BAY.holes[0])[0] < -0.1);
+    ok(`Bay Club green 3 falls back to front (${tilt(BAY.holes[2]).map((v) => v.toFixed(2))})`, tilt(BAY.holes[2])[1] < -0.05);
+    let moving = 0; let n = 0;
+    for (const hh of BAY.holes) for (let y = 30; y < hh.cardYards - 40; y += 10) { const k = H.surfaceAt(hh, 0, y); if (k !== 'fairway') continue; n++; if (Math.hypot(...H.slopeAt(hh, 0, y)) > 0.05) moving++; }
+    ok(`Bay Club fairways are not flat (${moving} of ${n} points down the middle slope)`, n > 10 && moving > n * 0.6);
   }
 }
 
