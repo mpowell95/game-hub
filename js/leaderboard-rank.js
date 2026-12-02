@@ -316,6 +316,7 @@ export const GOLF_COURSE_PAR = {
   coralcove3: 11, coralcove3b: 12, coralcove3c: 12, coralcove9: 35,
   // Coral Keys (par 35 over NINE, 2026-09-29): 4 4 3 5 3 4 4 3 5. Island hopping.
   coralkeys3: 11, coralkeys3b: 12, coralkeys3c: 12, coralkeys9: 35,
+  bayclub3: 12,
 };
 
 /** Golf's board number: the player's best round on the named course, as a score to par.

@@ -2258,7 +2258,9 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
       // decision - and printed on every run so it cannot be forgotten. Delete this branch the
       // moment its closing three are re-cut.
       const shapeGap = blocks[last] - blocks[0];
-      if (c.id === "oasissands" && shapeGap <= 0) {
+      if (c.holes.length < 6) {
+        // A three-hole course (Bay Club, 2026-12-02) has one block: nothing to compare.
+      } else if (c.id === "oasissands" && shapeGap <= 0) {
         console.log("  NAMED GAP: " + c.id + " closing block is " + (-shapeGap).toFixed(1)
           + " EASIER than its opening one - see the note in 15c (BREAK_K 0.12 -> 0.45, 2026-09-07)");
       } else {
@@ -2774,8 +2776,11 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // EVERY COURSE OPEN, EVERYTHING UNLOCKED (Matt, 2026-11-15: "open all courses for solo play too.
   // have all golf unlocked"). The ladder rules above are still tested with `ladder` true; the game
   // runs with them OFF. The admin override still sits on top of the course defaults.
-  ok('every course is open by default', COURSES.every((c) => P.courseOpenByDefault(c.id)) && COURSES.length === 4);
-  ok('...and none is admin only', COURSES.every((c) => !P.courseAdminOnlyByDefault(c.id)));
+  // ...except Bay Club (2026-12-02, the real course's holes 1-3), admin only until Matt says "release it".
+  const RELEASED = COURSES.filter((c) => c.id !== 'bayclub');
+  ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 4);
+  ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
+  ok('Bay Club is admin only until released', P.courseAdminOnlyByDefault('bayclub'));
   ok('the ladder is off: a brand new player has every round of every course',
     P.ALL_UNLOCKED === true && COURSES.every((c) => roundsFor(c).every((r) => P.roundUnlocked(c, r.id, {}))));
   ok('...every length and every hole to practise',
@@ -3256,8 +3261,9 @@ console.log('\n-- 21. SWAMP: a hazard you play OUT OF, not a penalty (2026-09-22
   const { OBSTACLE_CATALOG } = await import('./obstacles.js');
 
   ok('swamp is a member of the closed set of surface kinds', SURFACE_KINDS.has('swamp'));
-  ok('...and no shipped hole uses it yet, so nothing existing moved',
-    COURSES.every((c) => c.holes.every((h) => h.base !== 'swamp' && !h.surfaces.some((x) => x.kind === 'swamp'))));
+  // Bay Club (2026-12-02) is the first: its mapped wetland in the woods left of hole 2.
+  ok('...and no designed course uses it, so nothing existing moved',
+    COURSES.filter((c) => c.id !== 'bayclub').every((c) => c.holes.every((h) => h.base !== 'swamp' && !h.surfaces.some((x) => x.kind === 'swamp'))));
 
   // THE LIE ROW IS THE WHOLE COST. A lake charges a stroke and hands the ball back somewhere dry;
   // a swamp charges nothing and makes you hit it.
