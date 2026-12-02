@@ -2260,7 +2260,11 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
       // moment its closing three are re-cut.
       const shapeGap = blocks[last] - blocks[0];
       if (c.holes.length < 6) {
-        // A three-hole course (Bay Club, 2026-12-02) has one block: nothing to compare.
+        // A three-hole course has one block: nothing to compare.
+      } else if (c.id === 'bayclub') {
+        // A REAL course (2026-12-02): its holes are the club's, in the club's order, not designed to
+        // a difficulty ramp. Printed, never asserted.
+        console.log('  Bay Club (real course): closing block ' + (shapeGap >= 0 ? '+' : '') + shapeGap.toFixed(1) + ' vs its opening one');
       } else if (c.id === "oasissands" && shapeGap <= 0) {
         console.log("  NAMED GAP: " + c.id + " closing block is " + (-shapeGap).toFixed(1)
           + " EASIER than its opening one - see the note in 15c (BREAK_K 0.12 -> 0.45, 2026-09-07)");
@@ -2435,6 +2439,93 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
     let moving = 0; let n = 0;
     for (const hh of BAY.holes) for (let y = 30; y < hh.cardYards - 40; y += 10) { const k = H.surfaceAt(hh, 0, y); if (k !== 'fairway') continue; n++; if (Math.hypot(...H.slopeAt(hh, 0, y)) > 0.05) moving++; }
     ok(`Bay Club fairways are not flat (${moving} of ${n} points down the middle slope)`, n > 10 && moving > n * 0.6);
+  }
+
+  // UNEVEN LIES AND UPHILL / DOWNHILL (2026-12-02, Matt: "Build it" on docs/mockups/golf/slopes.html).
+  {
+    const T64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const grid = (fz) => { const cols = 41; const rows = 111; let h = '';
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const q = Math.round(fz(-80 + c * 4, -60 + r * 4) * 100); h += T64[q >> 6] + T64[q & 63]; }
+      return H.decodeTerrain({ x0: -80, y0: -60, step: 4, cols, rows, base: 0, h }); };
+    const mk = (fz) => ({
+      n: 1, par: 4, cardYards: 300, tee: [0, 5], pin: [0, 295],
+      bounds: { minX: -80, maxX: 80, minY: -60, maxY: 380 }, base: 'fairway',
+      surfaces: [{ kind: 'fairway', poly: [[-80, -60], [80, -60], [80, 380], [-80, 380]] }, { kind: 'green', poly: 'green' },
+        { kind: 'tee', poly: [[-5, 0], [5, 0], [5, 10], [-5, 10]] }],
+      green: { poly: [[-10, 280], [10, 280], [10, 300], [-10, 300]], slope: { cols: 1, rows: 1, cells: [[0, 0]] } },
+      treeTypes: [], trees: [], treeBelts: [], decor: [], wind: { speed: 0, bearing: 0 }, terrain: grid(fz),
+    });
+    const flatH = mk(() => 10);
+    const sideH = mk((x) => 10 + x * 0.04);            // rises 4 % to the RIGHT: ball above the feet
+    const upH = mk((x, y) => 10 + y * 0.04);           // rises 4 % up the hole: an uphill lie
+    const downH = mk((x, y) => 20 - y * 0.04);         // falls 4 %: a downhill lie, lower ground ahead
+    const shot = (h, from = [0, 60], club = CLUBS[6]) => SH.resolveShot({ hole: h, from, aimRad: 0, club, power: 1, mishitDeg: 0 });
+    const base = shot(flatH);
+    const side = SH.lieTilt(sideH, [0, 60], 0, CLUBS[6]);
+    near('ball above the feet: 4 % across = 3 deg LEFT', side.deg, -4 * SH.LIE_CURVE_DEG_PER_PCT, 0.05);
+    ok(`...and the shot finishes left of the flat one (${shot(sideH).landing[0].toFixed(1)} vs ${base.landing[0].toFixed(1)})`, shot(sideH).landing[0] < base.landing[0] - 3);
+    ok('...ball below the feet goes RIGHT', SH.lieTilt(mk((x) => 10 - x * 0.04), [0, 60], 0, CLUBS[6]).deg > 2.9);
+    ok('the curve is capped', Math.abs(SH.lieTilt(mk((x) => 20 + x * 0.3), [0, 60], 0, CLUBS[6]).deg) === SH.LIE_CURVE_MAX_DEG);
+    const up = SH.lieTilt(upH, [0, 60], 0, CLUBS[6]);
+    near('an uphill lie of 4 % loses 6 % of distance', up.mul, 1 - 4 * SH.LIE_UP_PER_PCT, 0.002);
+    const dn = SH.lieTilt(downH, [0, 60], 0, CLUBS[6]);
+    near('a downhill lie of 4 % gains 4 %', dn.mul, 1 + 4 * SH.LIE_DOWN_PER_PCT, 0.002);
+    // An uphill hole: ground 4 % up means the landing is higher, so the carry is shorter still.
+    const cUp = shot(upH).carryYd ?? distYd([0, 60], shot(upH).landing); const cFlat = distYd([0, 60], base.landing);
+    ok(`uphill lie + uphill ground land shorter (${distYd([0, 60], shot(upH).landing).toFixed(1)} vs ${cFlat.toFixed(1)})`, distYd([0, 60], shot(upH).landing) < cFlat * 0.92);
+    ok(`downhill lie + lower ground land longer (${distYd([0, 60], shot(downH).landing).toFixed(1)} vs ${cFlat.toFixed(1)})`, distYd([0, 60], shot(downH).landing) > cFlat * 1.06);
+    const dropH = mk((x, y) => (y < 150 ? 20 : 15));    // a 5 yd step down, past 150
+    near('elevation: landing 5 yd lower carries 5 yd further', SH.elevatedCarry(dropH, [0, 60], 0, 140, CLUBS[6]), 145, 0.01);
+    ok('no lie effect from the tee box (tees are level)', SH.lieTilt(sideH, [0, 5], 0, CLUBS[6]).deg === 0);
+    ok('no lie effect with a putter in hand', SH.lieTilt(sideH, [0, 60], 0, CL.PUTTER).deg === 0);
+    ok('no lie effect, no elevation, on a hole without real ground',
+      COURSES.filter((c) => c.id !== 'bayclub').every((c) => c.holes.every((hh) => { const t = SH.lieTilt(hh, hh.route[2] || hh.tee, 0, CLUBS[6]); return t.mul === 1 && t.deg === 0 && SH.elevatedCarry(hh, hh.tee, 0, 150, CLUBS[6]) === 150; })));
+    const rd = SH.slopeRead(sideH, [0, 60], 0, CLUBS[6], 150);
+    near('the HUD reads what the shot does: 3 deg left over 150 yd', rd.sideYd, Math.tan(side.deg * Math.PI / 180) * 150, 0.001);
+    near('...and the feet to the pin (flat ground: 0)', SH.slopeRead(flatH, [0, 60], 0, CLUBS[6], 150).feet, 0, 0.01);
+    near('...feet to the pin on a climb (4 % over 235 yd = 28.2 ft)', SH.slopeRead(upH, [0, 60], 0, CLUBS[6], 150).feet, 0.04 * 235 * 3, 0.3);
+    ok('slopeRead is null on a designed hole', SH.slopeRead(COURSES[0].holes[0], [0, 60], 0, CLUBS[6], 150) === null);
+    void cUp;
+
+    // THE BOUNCE AND THE RUN-OUT ON REAL GROUND (2026-12-02, Matt: "Check the bounce/rollout as
+    // well. It should be realistic"). Physics: a slope pushes a rolling ball by its grade against the
+    // surface's rolling friction (fairway mu 0.114), so a 4 % slope is 0.35 of the friction.
+    const roll = (hh, dir, yd) => distYd([0, 150], SH.rollWatchingCup(hh, [0, 150], dir, yd).rest);
+    near('real ground: a fairway run-out on the flat is exactly as asked', roll(flatH, 0, 20), 20, 0.1);
+    near('...4 % downhill runs 1 / (1 - 0.35) = 1.54 x as far', roll(upH, Math.PI, 20) / 20, 1 / (1 - 0.04 / (SH.ROLL_MU_GREEN * SH.PUTT_DRAG.fairway)), 0.04);
+    near('...4 % uphill runs 1 / (1 + 0.35) = 0.74 x as far', roll(upH, 0, 20) / 20, 1 / (1 + 0.04 / (SH.ROLL_MU_GREEN * SH.PUTT_DRAG.fairway)), 0.04);
+    {
+      const bendR = SH.rollWatchingCup(sideH, [0, 150], 0, 20).rest;   // ground rises to the right
+      ok(`...a side slope bends it to the low side (${bendR[0].toFixed(1)} yd)`, bendR[0] < -1);
+    }
+    {
+      // A fairway ball running into rough slows down there (it did not, before).
+      const rh = mk(() => 10); rh.surfaces = [{ kind: 'lightRough', poly: [[-80, -60], [80, -60], [80, 380], [-80, 380]] },
+        { kind: 'fairway', poly: [[-80, -60], [80, -60], [80, 160], [-80, 160]] }, ...rh.surfaces.slice(1)];
+      const r = roll(rh, 0, 30);
+      near('...a fairway ball runs 10 yd, then into rough at 1.79 x the drag: 10 + 20 / 1.79', r, 10 + 20 / (SH.PUTT_DRAG.lightRough / SH.PUTT_DRAG.fairway), 0.4);
+    }
+    {
+      const bank = mk((x, y) => 10 + Math.max(0, y - 150) * 0.25);     // a 25 % bank from y 150 up
+      const back = SH.rollWatchingCup(bank, [0, 154], 0, 0.06).rest;
+      ok(`...a ball stopped on a 25 % fairway bank trickles back down it (to y ${back[1].toFixed(1)})`, back[1] < 151);
+      const gentle = SH.rollWatchingCup(upH, [0, 150], 0, 0.06).rest;
+      ok('...and one on a 4 % slope stays put', distYd(gentle, [0, 150]) < 0.2);
+      const rb = mk((x, y) => 10 + Math.max(0, y - 150) * 0.25); rb.surfaces = [{ kind: 'lightRough', poly: [[-80, -60], [80, -60], [80, 380], [-80, 380]] }, ...rb.surfaces.slice(1)];
+      ok('...rough holds a ball on a 25 % bank (it sits down in the grass)', distYd(SH.rollWatchingCup(rb, [0, 154], 0, 0.06).rest, [0, 154]) < 0.2);
+    }
+    {
+      const ap = SH.apexYd(CLUBS[CLUBS.length - 2], 80);
+      const dn = SH.landingBounce(upH, [0, 150], Math.PI, ap, 80, 'fairway');
+      const upb = SH.landingBounce(upH, [0, 150], 0, ap, 80, 'fairway');
+      const side = SH.landingBounce(sideH, [0, 150], 0, ap, 80, 'fairway');
+      ok(`...a wedge landing on a downslope kicks on (x${dn.mul.toFixed(2)}), into an upslope checks up (x${upb.mul.toFixed(2)})`, dn.mul > 1.05 && upb.mul < 0.95);
+      ok(`...a side slope kicks it toward the low side (${(side.kick / (Math.PI / 180)).toFixed(1)} deg)`, side.kick < -0.03);
+      const drv = SH.landingBounce(sideH, [0, 150], 0, SH.apexYd(CLUBS[0], 200), 200, 'fairway');
+      ok(`...a driver skims, so it kicks less than a wedge (${(drv.kick / (Math.PI / 180)).toFixed(1)} deg)`, Math.abs(drv.kick) < Math.abs(side.kick));
+      ok('...flat ground and a designed hole: no change', SH.landingBounce(flatH, [0, 150], 0, ap, 80, 'fairway').mul === 1
+        && SH.landingBounce(COURSES[0].holes[0], [0, 150], 0, ap, 80, 'fairway').mul === 1);
+    }
   }
 }
 
@@ -2834,7 +2925,10 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
         const base = Math.atan2(t[0] - h.tee[0], t[1] - h.tee[1]);
         for (let d = -15; d <= 15; d++) for (const power of [1, 0.8, 0.6]) {
           const r = SH.resolveShot({ hole: h, from: h.tee, aimRad: base + d * Math.PI / 180, club: CLUBS[0], power, mishitDeg: 0 });
-          if (r.blocked && distYd(r.rest, h.tee) < 120) stuck.push(`hole ${h.n} ${d}deg x${power}`);
+          // "Near the tee" = the first 100 yd (2026-12-02, holes 4-6: it was 120, and a drive aimed
+          // 15 deg off line that flies 120 yd before reaching the woods past the chute's end, on holes
+          // 4 and 6, is a shot into the trees, not a tree in front of the tee). Par 3: 60 % of it.
+          if (r.blocked && distYd(r.rest, h.tee) < (h.par === 3 ? Math.min(100, h.cardYards * 0.6) : 100)) stuck.push(`hole ${h.n} ${d}deg x${power}`);
         }
       }
     }

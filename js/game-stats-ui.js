@@ -972,6 +972,7 @@ const GOLF_COURSES = {
   coralkeys3c: 'Coral Keys (holes 7-9)',
   coralkeys9: 'Coral Keys (all 9)',
   bayclub3: 'Bay Club (holes 1-3)',
+  bayclub3b: 'Bay Club (holes 4-6)',
   pinevalley: 'Pine Valley',
   redmesa: 'Red Mesa',
   oasissands: 'Oasis Sands',
@@ -1012,7 +1013,7 @@ function compareGolfRounds(a, b) {
 // 1-3 are open - so the record is real, earned and load-bearing, and a record no screen shows
 // reads as deleted (THE LAW rule 1). It gets a name here and a length of one, which is what stops
 // the row printing "TUTORIAL" with seventeen dashes after it.
-const GOLF_COURSE_HOLES = { pinevalley: 18, redmesa: 18, oasissands: 9, coralcove: 9, coralkeys: 9, bayclub: 3, tutorial: 1 };
+const GOLF_COURSE_HOLES = { pinevalley: 18, redmesa: 18, oasissands: 9, coralcove: 9, coralkeys: 9, bayclub: 6, tutorial: 1 };
 function golfCourseHoles(id) { return GOLF_COURSE_HOLES[id] || 18; }
 
 /** Rounds played on a course the admin page has set to TESTING (Part 8, §14) - stored in

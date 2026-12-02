@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox } from './holes.js';
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, FT_PER_YD, PUTT_GAMMA } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
 import { buildMap, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS } from './render.js';
 import { recordGolf, withMode, logPlayData } from '../../js/game-stats.js';
 import { loadStats } from '../../js/game-stats.js';
@@ -32,6 +32,17 @@ import { gfOf, roundState, modeUnlocked, tutorialDone, practisableHoles, ladderP
 import { isCourseReleased, courseTestingOverride, readCachedConfig, isAdminDevice } from '../../js/admin-config.js';
 import { isDevProfile } from '../../js/challenge/hooks.js';
 import { backStack } from '../../js/back-stack.js';
+
+/** The slope chips' pictures (2026-12-02): a white triangle for up/down to the pin, a yellow arrow
+ *  for the way the lie pushes the ball. Shapes, never colour alone (Matt is red/green colorblind). */
+const SLOPE_ICON = {
+  up: '<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M1 14 H17 L9 1 Z" fill="#fff"/></svg>',
+  down: '<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M1 2 H17 L9 15 Z" fill="#fff"/></svg>',
+  left: '<svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true"><path d="M24 10 H8" stroke="#ffce3a" stroke-width="4"/><path d="M2 10 L11 2 V18 Z" fill="#ffce3a"/></svg>',
+  right: '<svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true"><path d="M2 10 H18" stroke="#ffce3a" stroke-width="4"/><path d="M24 10 L15 2 V18 Z" fill="#ffce3a"/></svg>',
+  short: '<svg width="20" height="26" viewBox="0 0 20 26" aria-hidden="true"><path d="M10 2 V18" stroke="#ffce3a" stroke-width="4"/><path d="M10 24 L2 15 H18 Z" fill="#ffce3a"/></svg>',
+  long: '<svg width="20" height="26" viewBox="0 0 20 26" aria-hidden="true"><path d="M10 24 V8" stroke="#ffce3a" stroke-width="4"/><path d="M10 2 L2 11 H18 Z" fill="#ffce3a"/></svg>',
+};
 
 const SETTINGS_KEY = 'gamehub.golf.v1';
 /** Whether this player had a challenge going at the last look (this page's life only): the setup
@@ -447,6 +458,7 @@ class GolfGame {
    *  of the overflow being removed. */
   _fit() {
     if (this.destroyed || !this.rootEl) return;
+    this._tcRect = null;
     const el = this.rootEl;
     const prev = el.style.height;
     // TWO YARDSTICKS FOR ONE VIEWPORT (2026-09-09). TP: *"it's messed up for me"* - a screenshot
@@ -1405,6 +1417,7 @@ class GolfGame {
           <div class="gf-panel gf-lie" data-role="lie"></div>
           <div class="gf-panel gf-power" data-role="power"></div>
           <div class="gf-dist" data-role="dist"></div>
+          <div class="gf-slope" data-role="slope" hidden></div>
         </div>
 
         <div class="gf-tr gf-panel" data-role="windpanel">
@@ -1443,7 +1456,7 @@ class GolfGame {
     this.meter = this.rootEl.querySelector('[data-role="meter"]');
     this.mctx = this.meter.getContext('2d');
     this.el = {};
-    for (const k of ['par', 'shot', 'mode', 'holeno', 'lieart', 'lie', 'power', 'dist', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
+    for (const k of ['par', 'shot', 'mode', 'holeno', 'lieart', 'lie', 'power', 'dist', 'slope', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
       this.el[k] = this.rootEl.querySelector(`[data-role="${k}"]`);
     }
     // The four floating HUD clusters, by class: they carry no data-role because nothing
@@ -2608,6 +2621,7 @@ class GolfGame {
   // ---------------------------------------------------------------- painting ----
   _paintHud() {
     if (!this.el || !this.hole) return;
+    this._tcRect = null;          // the top-centre box may change size; `_fadeTcOverBall` re-measures
     const lie = this._lie();
     const L = lieOf(lie);
     this.el.par.textContent = t('par_n', { n: this.hole.par });
@@ -2660,6 +2674,8 @@ class GolfGame {
       ? `${(d * FT_PER_YD).toFixed(1)} ${t('ft')}`
       : `${d.toFixed(1)} ${t('yds')}`;
 
+    this._paintSlope(d, club, putting, L);
+
     this.el.clubart.innerHTML = clubArtSVG(club.id);
     this.el.clubname.textContent = t(`club_${club.id}`);
     // HOW FAR THIS CLUB GOES, ON THIS LIE, printed under its name. The reference's tile carries a
@@ -2685,6 +2701,59 @@ class GolfGame {
     // The swing button's text is `_paintSwingLabel`'s, so that it can name WHICH TAP IS NEXT. This
     // only drops the cache, because the element is rebuilt on a re-render and on a language change.
     this._swingLabelKey = null; this._swingArmed = null;
+  }
+
+  /** THE GROUND, READ OUT (2026-12-02, Matt's mockup docs/mockups/golf/slopes.html: "say how many
+   *  feet up or down it is ... then just use an arrow for the way the lie will push you and the
+   *  number"). Under the yardage: a triangle and the feet to the pin, then one arrow per way the lie
+   *  pushes a shot of this length with this club. Real-ground holes only; nothing while putting
+   *  (the green's chevrons are the read there); a chip appears only once it is worth a yard. */
+  _paintSlope(d, club, putting, L) {
+    const box = this.el.slope;
+    if (!box) return;
+    // NOTHING WHILE THE BALL IS MOVING (2026-12-02, Matt: "they blocked the ball when I hit it onto
+    // the green"): the line describes the NEXT shot, and a ball landing near the top of the map
+    // flies up under this box.
+    const r = putting || this.anim || this.waterBeat || !this.hole.terrain ? null
+      : slopeRead(this.hole, this.ball, this.aimRad, club, Math.min(d, club.carry * L.power));
+    const chips = [];
+    if (r) {
+      const ft = Math.round(r.feet);
+      if (Math.abs(ft) >= 3) chips.push([ft > 0 ? 'up' : 'down', `${Math.abs(ft)} ${t('ft')}`]);
+      const side = Math.round(r.sideYd);
+      if (Math.abs(side) >= 1) chips.push([side < 0 ? 'left' : 'right', Math.abs(side)]);
+      const len = Math.round(r.lenYd);
+      if (Math.abs(len) >= 1) chips.push([len < 0 ? 'short' : 'long', Math.abs(len)]);
+    }
+    // ONE SHORT LINE, no boxes (2026-12-02, Matt: "These take up too much of the screen"; three
+    // stacked chips covered the green and the flag). The arrows' numbers are yards, like the line
+    // above them; the unit is on the aria-label.
+    const html = chips.map(([k, n]) => {
+      const said = typeof n === 'number' ? `${n} ${t(n === 1 ? 'yd' : 'yds')}` : n;
+      return `<span class="gf-slopechip" role="img" aria-label="${t('slope_' + k, { n: said })}">${SLOPE_ICON[k]}<b>${n}</b></span>`;
+    }).join('');
+    if (html !== this._slopeHTML) { box.innerHTML = html; this._slopeHTML = html; }
+    if (box.hidden !== !chips.length) { box.hidden = !chips.length; this._tcRect = null; }
+  }
+
+  /** THE BALL IS NEVER HIDDEN UNDER THE YARDAGE (2026-12-02, Matt: "they blocked the ball when I
+   *  hit it onto the green"). Near the top of the map the camera stops at the edge, so a ball
+   *  landing on a back green flies up under the top-centre box; the box goes see-through while the
+   *  ball is under it. Its own attribute, so the preview's `data-faded` is left alone. */
+  _fadeTcOverBall(ballPos, height, cam) {
+    const tc = this.el && this.el.tc;
+    if (!tc || !this.canvas || !cam) return;
+    if (!this._tcRect) {
+      const v = this.canvas.getBoundingClientRect();
+      const r = tc.getBoundingClientRect();
+      this._tcRect = { l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top, w: v.width, h: v.height };
+    }
+    const R = this._tcRect;
+    const sx = (ballPos[0] - cam.x) * cam.ppy + R.w / 2;
+    const sy = (cam.y - ballPos[1]) * cam.ppy + R.h / 2 - Math.round((height || 0) * cam.ppy * 0.55);
+    const M = 10;
+    const over = R.b > R.t && sx > R.l - M && sx < R.r + M && sy > R.t - M && sy < R.b + M ? '1' : '0';
+    if (tc.getAttribute('data-over') !== over) tc.setAttribute('data-over', over);
   }
 
   /** Hold the free-look camera inside the hole. Without this the view scrolls off the map into
@@ -2963,6 +3032,8 @@ class GolfGame {
       else if (intoWindup < POSE_STILL_MS + POSE_BACK_MS + POSE_THRU_MS) swingPose = 2;
       else swingPose = 3;                                 // the finish, held
     }
+
+    this._fadeTcOverBall(ballPos, height, drawCam);
 
     drawFrame(this.ctx, this.map, this.hole, drawCam, {
       dpr: this.dpr,

@@ -157,6 +157,17 @@
 .gf-root .gf-power { margin-top: 2px; color: var(--gf-dim); font-size: 11px; padding: 2px 7px; }
 .gf-root .gf-power[hidden] { display: none; }
 .gf-root .gf-dist { margin-top: 4px; font-size: 22px; font-weight: 800; text-shadow: var(--gf-shadow); }
+/* THE GROUND, READ OUT (2026-12-02, docs/mockups/golf/slopes.html): feet up or down to the pin,
+   then an arrow per way the lie pushes the shot. ONE short line, no boxes (Matt: "These take up
+   too much of the screen"; three stacked chips covered the green and the flag). */
+.gf-root .gf-slope { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 1px; white-space: nowrap; }
+.gf-root .gf-slope[hidden] { display: none; }
+.gf-root .gf-slopechip { display: inline-flex; align-items: center; gap: 4px; filter: drop-shadow(1px 2px 0 rgba(0, 0, 0, 0.55)); }
+.gf-root .gf-slopechip svg { flex: none; display: block; width: auto; height: 14px; }
+.gf-root .gf-slopechip b { font-size: 17px; font-weight: 800; line-height: 1; color: #fff; }
+/* THE BALL UNDER THE BOX (same day, "they blocked the ball when I hit it onto the green"): the box
+   goes see-through while the ball is under it (ui.js `_fadeTcOverBall`). */
+.gf-root .gf-tc[data-over="1"] { opacity: .25; }
 
 .gf-root .gf-tr {
   position: absolute;

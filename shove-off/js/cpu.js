@@ -39,7 +39,7 @@ export const roundSeed = (seed, round) => (((seed >>> 0) * 31 + (round | 0) * 26
 
 /** A copy of the match with nobody's aims in it: everything the computer may look at. */
 function snapshot(m) {
-  return { rv: E.asRv(m.rv), round: m.round, H: m.H, sd: m.sd, sdr: m.sdr, winner: null, end: '', rounds: [], sent: { a: null, b: null },
+  return { rv: E.asRv(m.rv), ...(m.sk === 1 ? { sk: 1 } : {}), round: m.round, H: m.H, sd: m.sd, sdr: m.sdr, winner: null, end: '', rounds: [], sent: { a: null, b: null },
     pieces: m.pieces.map((p) => ({ s: p.s, i: p.i, x: p.x, y: p.y, alive: p.alive })) };
 }
 const copy = (snap) => ({ ...snap, rounds: [], sent: { a: null, b: null }, pieces: snap.pieces.map((p) => ({ ...p })) });

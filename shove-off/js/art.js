@@ -633,12 +633,11 @@ export function drawIcon(canvas, look, side, s, dpr = 1, out = false) {
 }
 
 /**
- * How to play's picture (2026-11-25, Matt: "make the image look better. that's too basic"): the real game art in the
- * player's own look. One of their pieces aimed (arrow, a finger at its tip), the shove landing (a burst), a piece of
- * the other side tumbling off the edge with its spray, and the next round's smaller circle dashed. Drawn into `canvas`
- * at CSS size w x h. Circle / triangle markers as always (never colour alone).
+ * How to play's three pictures (2026-12-02, Matt: "it needs to be improved"; one crowded picture before), drawn with
+ * the real game art in the player's own look, one per step: 0 = drag a piece to aim (arrow + fingertip), 1 = both
+ * sides go at once (two arrows meeting, a burst), 2 = a piece more than half over the edge falls. No words in them.
  */
-export function drawHelp(canvas, look, w, h, dpr = 1) {
+export function drawHelpStep(canvas, look, step, w, h, dpr = 1) {
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -647,38 +646,59 @@ export function drawHelp(canvas, look, w, h, dpr = 1) {
   const { a: la, b: lb } = sideLooks(look, look);
   drawSurround(ctx, kind, w, h, 0);
   if (kind === 'car') drawWater(ctx, w, h, 0);
-  const R = h * 0.46, cx = w * 0.38, cy = h * 0.52, r = R * 0.2;
+  const r = Math.min(w, h) * 0.17;
+  if (step === 2) {
+    // the edge runs down the right: the circle's middle far off to the left and a little down (its centre lines out of the picture)
+    const fy = h * 0.64, R = w * 1.8, cy = h * 1.2, cx = w * 0.62 - Math.sqrt(R * R - (fy - cy) * (fy - cy));
+    drawPlatform(ctx, kind, cx, cy, R, 'circle');
+    drawPiece(ctx, w * 0.24, h * 0.3, r, la, 'a', -0.3);
+    // its path from inside, then over the edge (well over half off), tumbling, with a splash
+    const fx = w * 0.62 + r * 0.85;
+    ctx.save();
+    ctx.setLineDash([r * 0.3, r * 0.26]); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, r * 0.16); ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath(); ctx.moveTo(w * 0.16, h * 0.8); ctx.lineTo(fx - r * 1.2, fy + r * 0.1); ctx.stroke();
+    ctx.restore();
+    drawSplash(ctx, kind, fx + r * 0.15, fy, r, 0.35);
+    drawPiece(ctx, fx, fy, r, lb, 'b', 0, { scale: 0.85, alpha: 0.85, tilt: 0.7 });
+    return;
+  }
+  // steps 0 and 1: inside the circle, its edge arcing across the top
+  const R = h * 1.7, cx = w * 0.5, cy = h * 0.12 + R;
   drawPlatform(ctx, kind, cx, cy, R, 'circle');
-  // the next round's circle, dashed
+  if (step === 0) {
+    const px = w * 0.3, py = h * 0.68, tx = w * 0.8, ty = h * 0.36;
+    drawPiece(ctx, px, py, r, la, 'a', -0.5);
+    drawArrow(ctx, px, py, tx - px, ty - py, r);
+    fingertip(ctx, tx + r * 0.15, ty + r * 0.35, r);
+    return;
+  }
+  const ax = w * 0.2, ay = h * 0.72, bx = w * 0.8, by = h * 0.44;
+  const mx = (ax + bx) / 2, my = (ay + by) / 2;
+  drawPiece(ctx, ax, ay, r, la, 'a', -0.4);
+  drawPiece(ctx, bx, by, r, lb, 'b', 2.7);
+  const gap = r * 0.6;
+  for (const [x, y] of [[ax, ay], [bx, by]]) {
+    const dx = mx - x, dy = my - y, L = Math.sqrt(dx * dx + dy * dy);
+    drawArrow(ctx, x, y, dx / L * (L - gap), dy / L * (L - gap), r);
+  }
+  burst(ctx, mx, my, r * 0.75);
+}
+/** A fingertip pressing where the drag ends: a soft white pad with a ring. */
+function fingertip(ctx, x, y, r) {
   ctx.save();
-  ctx.setLineDash([R * 0.07, R * 0.05]); ctx.lineWidth = Math.max(1.5, R * 0.018); ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.beginPath(); ctx.arc(cx, cy, R * 0.8, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.beginPath(); ctx.arc(x, y, r * 0.95, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = Math.max(1.5, r * 0.08);
+  ctx.beginPath(); ctx.arc(x, y, r * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.restore();
-  // pieces standing about
-  drawPiece(ctx, cx - R * 0.05, cy + R * 0.55, r, lb, 'b', 0.4);
-  drawPiece(ctx, cx + R * 0.48, cy + R * 0.32, r, la, 'a', 2.6);
-  // 1. my piece, aimed; 2. the shove lands (a burst); 3. the hit piece's path off the edge (dotted), where it tumbles in
-  const ax = cx - R * 0.5, ay = cy + R * 0.18;
-  const bx = cx + R * 0.18, by = cy - R * 0.28;
-  const ox = cx + R * 1.18, oy = cy - R * 0.9;
-  ctx.save();
-  ctx.setLineDash([r * 0.32, r * 0.28]); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, r * 0.16); ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-  const ux = ox - bx, uy = oy - by, ul = Math.sqrt(ux * ux + uy * uy);
-  ctx.beginPath(); ctx.moveTo(bx + ux / ul * r * 1.15, by + uy / ul * r * 1.15); ctx.lineTo(ox - ux / ul * r * 1.1, oy - uy / ul * r * 1.1); ctx.stroke();
-  ctx.restore();
-  drawSplash(ctx, kind, ox, oy, r, 0.3);
-  drawSplash(ctx, kind, ox, oy, r * 1.25, 0.55);
-  drawPiece(ctx, ox, oy, r, lb, 'b', 0, { scale: 0.8, alpha: 0.9, tilt: 0.8 });
-  drawPiece(ctx, bx, by, r, lb, 'b', 0.6);
-  drawPiece(ctx, ax, ay, r, la, 'a', -0.6);
-  const dx = bx - ax, dy = by - ay, L = Math.sqrt(dx * dx + dy * dy);
-  drawArrow(ctx, ax, ay, dx / L * (L - r * 1.15), dy / L * (L - r * 1.15), r);
-  const hx = bx - dx / L * r, hy = by - dy / L * r;
+}
+/** The yellow star where two pieces meet. */
+function burst(ctx, x, y, r) {
   ctx.save();
   ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = 'rgba(110,55,0,0.6)'; ctx.lineWidth = 1.2; ctx.lineJoin = 'round';
   ctx.beginPath();
-  for (let i = 0; i < 18; i++) { const an = i / 18 * Math.PI * 2 + 0.2, rr = i % 2 ? r * 0.32 : r * (i % 4 === 0 ? 0.8 : 0.6); const x = hx + Math.cos(an) * rr, y = hy + Math.sin(an) * rr; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  for (let i = 0; i < 18; i++) { const an = i / 18 * Math.PI * 2 + 0.2, rr = i % 2 ? r * 0.36 : r * (i % 4 === 0 ? 0.9 : 0.66); const px = x + Math.cos(an) * rr, py = y + Math.sin(an) * rr; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, r * 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }

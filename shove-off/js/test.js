@@ -448,5 +448,58 @@ const replayLog = (log, rv) => { const m = E.newMatch(rv); for (const e of log) 
   ok('layout 2: same seed, same spots, and it is saved on the match', sp(E.newMatch(2, 99, 2)) === sp(E.newMatch(2, 99, 2)) && E.newMatch(2, 99, 2).pv === 2);
 }
 
+// --- 14. the shrink keeps everyone (sk: 1, 2026-12-02, Matt: "If it's 50% on, 50% off, then the board shrinks, the piece
+//     should remain alive and [be] 50/50 on/off on the smaller board") ---------------------------------------------------
+{
+  const share = (m, p) => E.insideShare(m.H, E.R, Math.sqrt(p.x * p.x + p.y * p.y));
+  // a piece placed exactly half on (and one at the very fall line), nothing aimed: only the shrink acts
+  const setUp = (sk, d) => {
+    const m = E.newMatch(2, 7, 2, sk);
+    m.pieces.forEach((p) => { p.alive = false; });
+    Object.assign(m.pieces[0], { alive: true, x: d, y: 0 });                 // side a, slot 0
+    Object.assign(m.pieces[4], { alive: true, x: -300, y: 0 });              // side b, slot 0, safe inside
+    return m;
+  };
+  const go = (m) => { const none = (s) => E.aimsToString(Array.from({ length: 4 }, (_, i) => (E.slotsOf(m, s).includes(i) ? [0, 0] : null))); E.applyAims(m, 'a', m.round, none('a')); E.applyAims(m, 'b', m.round, none('b')); return m.rounds[m.rounds.length - 1]; };
+  let lo = 950, hi = 1150;                                                   // the distance where exactly half is on
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (E.insideShare(1050, E.R, mid) >= 0.5) lo = mid; else hi = mid; }
+  const half = lo;
+  const m1 = setUp(1, half); const s0 = share(m1, m1.pieces[0]); const rec1 = go(m1);
+  ok('sk: a piece half on stays alive when the circle shrinks', m1.pieces[0].alive && rec1.shrinkFalls.length === 0, JSON.stringify(rec1.shrinkFalls));
+  ok('sk: ...and is still half on, on the smaller circle', Math.abs(share(m1, m1.pieces[0]) - s0) < 1e-6 && Math.abs(s0 - 0.5) < 0.01, `${s0} -> ${share(m1, m1.pieces[0])}`);
+  const m0 = setUp(0, half); const rec0 = go(m0);
+  ok('no sk (every older match): the same piece falls as the edge melts, exactly as before', !m0.pieces[0].alive && rec0.shrinkFalls.length === 1);
+  const mF = setUp(1, E.fallDist(1050) - 0.001); const sF = share(mF, mF.pieces[0]); go(mF);
+  ok('sk: a piece 51% off (the most a piece can be and stay) stays, the same share on', mF.pieces[0].alive && Math.abs(share(mF, mF.pieces[0]) - sF) < 1e-6);
+  const mI = setUp(1, 1050 - 100 - 40); go(mI);
+  const dI = Math.sqrt(mI.pieces[0].x ** 2 + mI.pieces[0].y ** 2);
+  ok('sk: a piece fully on that the new edge reaches is pushed in to just touch it from inside', Math.abs(dI - (mI.H - E.R)) < 1e-6, dI);
+  ok('sk: a piece well inside does not move', mI.pieces[4].x === -300 && mI.pieces[4].y === 0);
+  // two pieces side by side on the edge: pushed in onto each other, eased apart, neither further off than before
+  const mP = E.newMatch(2, 7, 2, 1);
+  mP.pieces.forEach((p) => { p.alive = false; });
+  const ang = 2 * E.R / 1050 * 0.5;
+  Object.assign(mP.pieces[0], { alive: true, x: 1050 * Math.cos(ang) | 0, y: 1050 * Math.sin(ang) | 0 });
+  Object.assign(mP.pieces[4], { alive: true, x: 1050 * Math.cos(ang) | 0, y: -(1050 * Math.sin(ang) | 0) });
+  const before = [mP.pieces[0], mP.pieces[4]].map((p) => share(mP, p));
+  go(mP);
+  const [pa, pb] = [mP.pieces[0], mP.pieces[4]];
+  const gapP = Math.sqrt((pa.x - pb.x) ** 2 + (pa.y - pb.y) ** 2);
+  ok('sk: two pieces pushed onto each other are eased apart and both stay', pa.alive && pb.alive && gapP >= 2 * E.R - 1, gapP);
+  ok('sk: ...and neither ends up further off than the push put it', [pa, pb].every((p, i) => share(mP, p) >= before[i] - 1e-6), JSON.stringify([before, [pa, pb].map((p) => share(mP, p))]));
+  // a whole match replays bit for bit, and differs from the same log without sk once a shrink matters
+  let same = true, differs = false;
+  for (let seed = 1; seed <= 40; seed++) {
+    const play = (sk) => { const m = E.newMatch(2, seed, 2, sk); let n = 0; while (m.winner == null && n++ < 12) {
+      for (const s of ['a', 'b']) E.applyAims(m, s, m.round, aimsFor(m, s, (p) => [(-p.y * 0.4 + ((seed * 37 + p.i * 11 + m.round * 5) % 9 - 4) * 30) | 0, (p.x * 0.4) | 0]));
+    } return JSON.stringify(m.pieces) + m.winner; };
+    if (play(1) !== play(1)) same = false;
+    if (play(1) !== play(0)) differs = true;
+  }
+  ok('sk: the same log replays to the same bits', same);
+  ok('sk: it changes games where the shrink mattered (and only new games carry it)', differs);
+  ok('sk is kept on the match only for rv 2, and only the value 1', E.newMatch(2, 7, 2, 1).sk === 1 && E.newMatch(2, 7, 2).sk === undefined && E.newMatch(1, 0, 1, 1).sk === undefined && E.newMatch(2, 7, 2, 2).sk === undefined);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
