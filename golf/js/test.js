@@ -2781,6 +2781,24 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 4);
   ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
   ok('Bay Club is admin only until released', P.courseAdminOnlyByDefault('bayclub'));
+  // Bay Club's TEE CHUTES (Matt, 2026-12-02: "The trees are too close to the tee box on hole 2. My first
+  // drive didn't go anywhere because it hit the tree."): a straight-ish driver from every Bay Club tee,
+  // aimed up to 15 deg off the pin line or the route's line at any power, never stops on a tree near the tee.
+  {
+    const BAY = COURSES.find((c) => c.id === 'bayclub');
+    const stuck = [];
+    for (const h of BAY.holes) {
+      const far = h.route.find((q) => Math.hypot(q[0] - h.tee[0], q[1] - h.tee[1]) > 120) || h.pin;
+      for (const t of [h.pin, far]) {
+        const base = Math.atan2(t[0] - h.tee[0], t[1] - h.tee[1]);
+        for (let d = -15; d <= 15; d++) for (const power of [1, 0.8, 0.6]) {
+          const r = SH.resolveShot({ hole: h, from: h.tee, aimRad: base + d * Math.PI / 180, club: CLUBS[0], power, mishitDeg: 0 });
+          if (r.blocked && distYd(r.rest, h.tee) < 120) stuck.push(`hole ${h.n} ${d}deg x${power}`);
+        }
+      }
+    }
+    ok(`Bay Club: no drive hits a tree in front of the tee (${stuck.slice(0, 3).join(', ') || 'none'})`, stuck.length === 0);
+  }
   ok('the ladder is off: a brand new player has every round of every course',
     P.ALL_UNLOCKED === true && COURSES.every((c) => roundsFor(c).every((r) => P.roundUnlocked(c, r.id, {}))));
   ok('...every length and every hole to practise',
