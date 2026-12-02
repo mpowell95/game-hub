@@ -431,7 +431,7 @@ export const ONLINE_RANDOM_START = true;
 export const ONLINE_LAYOUT2 = true;
 // New online matches carry `sk: 1` (the shrink keeps everyone, engine.js) while this is true. The server settles sealed
 // rounds by replaying with ITS copy of match.js: deploy the server's workflow before a phone makes one.
-export const ONLINE_SHRINK_KEEP = false;
+export const ONLINE_SHRINK_KEEP = true;
 /** A start seed for a new match (random start spots, 2026-11-25): a whole number 1..2^32-1. */
 export function newStartSeed() {
   let v = 0;
