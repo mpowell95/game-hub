@@ -167,10 +167,15 @@
   position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%; border: 0;
   background: var(--so-chip); display: grid; place-items: center;
 }
-.so-root .so-card.so-help { gap: 10px; padding-top: 60px; }
-.so-root .so-goal { margin: 0; font-size: 19px; font-weight: 800; white-space: nowrap; }
-.so-root .so-hl { margin: 0; font-size: 17px; white-space: nowrap; color: var(--so-ink); }
-.so-root .so-diagram { width: 100%; display: block; border-radius: 14px; }
+/* How to play (2026-12-02): the goal on the X's row, then three steps, each a picture + its line(s) */
+.so-root .so-card.so-help { gap: 14px; padding: 18px 16px 18px; }
+.so-root .so-goal { margin: 0; min-height: 44px; display: flex; align-items: center; padding-right: 52px; font-size: 22px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+.so-root .so-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.so-root .so-steps li { display: grid; grid-template-columns: clamp(92px, 29vw, 120px) 1fr; align-items: center; gap: 14px; }
+.so-root .so-stepart { width: 100%; aspect-ratio: 1; display: block; border-radius: 14px; }
+.so-root .so-steptxt { display: flex; flex-direction: column; gap: 3px; font-size: 18px; line-height: 1.25; color: var(--so-ink); text-wrap: balance; }
+.so-root .so-steptxt b { font-weight: 800; }
+.so-root .so-steptxt span { font-size: 17px; }
 .so-root .so-card.so-menu { padding-top: 60px; gap: 10px; }
 .so-root .so-mbtn { height: 52px; border-radius: 14px; border: 2px solid var(--so-line); background: var(--so-chip); font-size: 18px; font-weight: 700; }
 .so-root .so-danger { color: #b8341a; border-color: #e0532f; }
