@@ -424,7 +424,7 @@ class ShoveOff {
     const mp = this.mp;
     mp.game = g;
     mp.them = g.b;
-    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g));
+    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g), MP.skOf(g));
     if (!mp.draft || mp.draft.r !== g.round) {
       const d = readDraft('cpu', g.round);
       mp.draft = { r: g.round, a: d && d.length <= E.slotCount(mp.m) ? d : [] };
@@ -494,9 +494,9 @@ class ShoveOff {
     const r = g.round;
     if (!mp.draft || mp.draft.r !== r) {
       const d = readDraft(g.id, r);
-      mp.draft = { r, a: d && d.length <= E.slotCount(MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g))) ? d : [] };
+      mp.draft = { r, a: d && d.length <= E.slotCount(MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g), MP.skOf(g))) ? d : [] };
     }
-    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g));
+    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g), MP.skOf(g));
     const shown = MP.readShown(g.id);
     if (g.resolved > shown && g.resolved > 0 && !this.anim) {
       this._animateRound(g.resolved);
@@ -990,6 +990,12 @@ class ShoveOff {
       let wx = p.x, wy = p.y, alpha = 1, scale = 1, tilt = 0;
       if (frame) { wx = frame[i * 2]; wy = frame[i * 2 + 1]; }
       const fi = rec.falls.indexOf(i);
+      // the shrinking edge pushing a piece in (`sk` matches): from where the slide left it to where the round did
+      const af = rec.after && rec.after[i];
+      if ((phase === 'shrink' || phase === 'party') && fi < 0 && af && af.alive) {
+        const e = phase === 'party' ? 1 : easeOut(q);
+        wx += (af.x - wx) * e; wy += (af.y - wy) * e;
+      }
       if (fi >= 0 && phase !== 'reveal') {
         const fs = rec.fallAt ? rec.fallAt[fi] : 0;
         const since = (phase === 'slide' ? k : a.frames.length + FALL_STEPS) - fs;

@@ -159,6 +159,14 @@ export const PV = 2;                            // the layout every NEW match an
 export const PV_OUT = [480, 680], PV_IN = [230, 420];   // the two bands' distances from the middle
 export const PV_SAME_GAP = 380;   // layout 2: a side's own pieces at least this far apart (the other side's: PS_GAP)
 export const asPv = (v) => (v === 2 ? 2 : 1);
+// THE SHRINK KEEPS EVERYONE (2026-12-02, Matt: "Pieces shouldn't fall when the board shrinks. If it's 50% on, 50% off,
+// then the board shrinks, the piece should remain alive and [be] 50/50 on/off on the smaller board"). A match or save
+// says so with `sk: 1` (rv 2 only); ABSENT = the first way (a piece left more than 51% off the smaller circle falls),
+// so every older match replays as it was played. With it the edge PUSHES pieces in as it shrinks: a piece the new
+// edge reaches keeps the same share of itself on the circle (`insideShare`, bisected), one fully on stops touching
+// it from inside; then pieces pushed onto each other are eased apart, never further out than the edge put them.
+export const SK = 1;
+export const asSk = (v) => (v === 1 ? 1 : 0);
 /** Layout 2's 4 + 4 start spots for start seed `ps`. Same seed, same spots, in every browser. */
 export function startLayout2(ps) {
   const rnd = psRng((asPs(ps) ^ 0x2B7E1516) >>> 0 || 1), gap2 = PS_GAP * PS_GAP;
@@ -196,11 +204,13 @@ export function sdLayout(ps, sd) {
 }
 
 /** A fresh match under rules version `rv` (absent = 1, the first rules: every old log replays with it), start
- *  seed `ps` (absent = the fixed spots) and layout `pv` (absent = 1; 2 = the sides mixed, see LAYOUT 2). `round` counts every round played (sudden death included), from 1. */
-export function newMatch(rv = 1, ps = 0, pv = 1) {
+ *  seed `ps` (absent = the fixed spots), layout `pv` (absent = 1; 2 = the sides mixed, see LAYOUT 2) and `sk` (1 = the
+ *  shrink keeps everyone, see THE SHRINK KEEPS EVERYONE). `round` counts every round played (sudden death included), from 1. */
+export function newMatch(rv = 1, ps = 0, pv = 1, sk = 0) {
   const v = asRv(rv), P = RULES[v], seed = v === 2 ? asPs(ps) : 0, lay = asPv(pv);
   const m = { rv: v, round: 1, H: P.H0, sd: 0, sdr: 0, pieces: placePieces(seed ? (lay === 2 ? startLayout2(seed) : startLayout(seed)) : P.START), sent: { a: null, b: null }, winner: null, end: '', rounds: [] };
   if (seed) { m.ps = seed; if (lay === 2) m.pv = 2; }
+  if (v === 2 && asSk(sk)) m.sk = 1;
   return m;
 }
 
@@ -347,6 +357,64 @@ export function slide(m, aims, frames = null) {
  *   resets the sudden-death pieces). After SD_MAX sudden-death rounds with no winner: a DRAW.
  * - ROUND_MAX normal rounds with both still on: more pieces wins; equal goes to sudden death.
  */
+/** `sk` matches: the circle goes from radius H to H1 and its edge pushes the pieces it reaches in (see THE SHRINK
+ *  KEEPS EVERYONE). Only + - * / and sqrt, a fixed number of steps, in a fixed order: every phone gets the same bits. */
+const PUSH_PASSES = 24;
+function shareDist(Rc, share) {
+  // the centre distance at which a piece has `share` of itself inside a circle of radius Rc (share decreases with d)
+  let lo = Rc - R, hi = Rc + R;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (insideShare(Rc, R, mid) >= share) lo = mid; else hi = mid;
+  }
+  return lo;
+}
+function pushIn(m, H, H1) {
+  if (!(H1 < H)) return;
+  const P = m.pieces, n = P.length, cap = new Array(n).fill(0);
+  const inner = H1 - R, fall = fallDist(H1);
+  for (let k = 0; k < n; k++) {
+    const p = P[k];
+    if (!p.alive) continue;
+    const d = Math.sqrt(p.x * p.x + p.y * p.y);
+    let want = d;
+    if (d + R > H1) {
+      const share = d + R <= H ? 1 : insideShare(H, R, d);
+      want = share >= 1 ? inner : shareDist(H1, share);
+      if (want > fall) want = fall;
+      if (want > d) want = d;
+    }
+    cap[k] = want > inner ? want : inner;
+    if (want < d && d > 0) { p.x = p.x * (want / d); p.y = p.y * (want / d); }
+  }
+  // pieces the edge pushed onto each other: eased apart (half each), then none further out than its cap
+  const D = 2 * R, D2 = D * D;
+  for (let pass = 0; pass < PUSH_PASSES; pass++) {
+    let moved = false;
+    for (let i = 0; i < n; i++) {
+      if (!P[i].alive) continue;
+      for (let j = i + 1; j < n; j++) {
+        if (!P[j].alive) continue;
+        const dx = P[j].x - P[i].x, dy = P[j].y - P[i].y, d2 = dx * dx + dy * dy;
+        if (d2 >= D2) continue;
+        let d = Math.sqrt(d2), nx = 1, ny = 0;
+        if (d > 0) { nx = dx / d; ny = dy / d; } else d = 0;
+        const half = (D - d) / 2;
+        P[i].x -= nx * half; P[i].y -= ny * half;
+        P[j].x += nx * half; P[j].y += ny * half;
+        moved = true;
+      }
+    }
+    for (let k = 0; k < n; k++) {
+      const p = P[k];
+      if (!p.alive) continue;
+      const d = Math.sqrt(p.x * p.x + p.y * p.y);
+      if (d > cap[k]) { p.x = p.x * (cap[k] / d); p.y = p.y * (cap[k] / d); }
+    }
+    if (!moved) break;
+  }
+}
+
 export function resolveRound(m, frames = null) {
   const aims = { a: m.sent.a, b: m.sent.b };
   const before = m.pieces.map((p) => ({ s: p.s, i: p.i, x: p.x, y: p.y, alive: p.alive }));
@@ -355,7 +423,8 @@ export function resolveRound(m, frames = null) {
   const RL = rulesOf(m);
   const H1 = Math.max(RL.H_MIN, H * RL.SHRINK);
   const shrinkFalls = [];
-  m.pieces.forEach((p, k) => {
+  if (m.sk === 1 && RL.shape === 'circle') pushIn(m, H, H1);
+  else m.pieces.forEach((p, k) => {
     if (!p.alive) return;
     if (isOff(m, p.x, p.y, H1)) { p.alive = false; shrinkFalls.push(k); }
   });
