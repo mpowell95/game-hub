@@ -458,6 +458,7 @@ class GolfGame {
    *  of the overflow being removed. */
   _fit() {
     if (this.destroyed || !this.rootEl) return;
+    this._tcRect = null;
     const el = this.rootEl;
     const prev = el.style.height;
     // TWO YARDSTICKS FOR ONE VIEWPORT (2026-09-09). TP: *"it's messed up for me"* - a screenshot
@@ -2620,6 +2621,7 @@ class GolfGame {
   // ---------------------------------------------------------------- painting ----
   _paintHud() {
     if (!this.el || !this.hole) return;
+    this._tcRect = null;          // the top-centre box may change size; `_fadeTcOverBall` re-measures
     const lie = this._lie();
     const L = lieOf(lie);
     this.el.par.textContent = t('par_n', { n: this.hole.par });
@@ -2709,20 +2711,49 @@ class GolfGame {
   _paintSlope(d, club, putting, L) {
     const box = this.el.slope;
     if (!box) return;
-    const r = putting || !this.hole.terrain ? null
+    // NOTHING WHILE THE BALL IS MOVING (2026-12-02, Matt: "they blocked the ball when I hit it onto
+    // the green"): the line describes the NEXT shot, and a ball landing near the top of the map
+    // flies up under this box.
+    const r = putting || this.anim || this.waterBeat || !this.hole.terrain ? null
       : slopeRead(this.hole, this.ball, this.aimRad, club, Math.min(d, club.carry * L.power));
     const chips = [];
     if (r) {
       const ft = Math.round(r.feet);
       if (Math.abs(ft) >= 3) chips.push([ft > 0 ? 'up' : 'down', `${Math.abs(ft)} ${t('ft')}`]);
       const side = Math.round(r.sideYd);
-      if (Math.abs(side) >= 1) chips.push([side < 0 ? 'left' : 'right', `${Math.abs(side)} ${t(Math.abs(side) === 1 ? 'yd' : 'yds')}`]);
+      if (Math.abs(side) >= 1) chips.push([side < 0 ? 'left' : 'right', Math.abs(side)]);
       const len = Math.round(r.lenYd);
-      if (Math.abs(len) >= 1) chips.push([len < 0 ? 'short' : 'long', `${Math.abs(len)} ${t(Math.abs(len) === 1 ? 'yd' : 'yds')}`]);
+      if (Math.abs(len) >= 1) chips.push([len < 0 ? 'short' : 'long', Math.abs(len)]);
     }
-    const html = chips.map(([k, n]) => `<div class="gf-panel gf-slopechip" role="img" aria-label="${t('slope_' + k, { n })}">${SLOPE_ICON[k]}<b>${n}</b></div>`).join('');
+    // ONE SHORT LINE, no boxes (2026-12-02, Matt: "These take up too much of the screen"; three
+    // stacked chips covered the green and the flag). The arrows' numbers are yards, like the line
+    // above them; the unit is on the aria-label.
+    const html = chips.map(([k, n]) => {
+      const said = typeof n === 'number' ? `${n} ${t(n === 1 ? 'yd' : 'yds')}` : n;
+      return `<span class="gf-slopechip" role="img" aria-label="${t('slope_' + k, { n: said })}">${SLOPE_ICON[k]}<b>${n}</b></span>`;
+    }).join('');
     if (html !== this._slopeHTML) { box.innerHTML = html; this._slopeHTML = html; }
-    box.hidden = !chips.length;
+    if (box.hidden !== !chips.length) { box.hidden = !chips.length; this._tcRect = null; }
+  }
+
+  /** THE BALL IS NEVER HIDDEN UNDER THE YARDAGE (2026-12-02, Matt: "they blocked the ball when I
+   *  hit it onto the green"). Near the top of the map the camera stops at the edge, so a ball
+   *  landing on a back green flies up under the top-centre box; the box goes see-through while the
+   *  ball is under it. Its own attribute, so the preview's `data-faded` is left alone. */
+  _fadeTcOverBall(ballPos, height, cam) {
+    const tc = this.el && this.el.tc;
+    if (!tc || !this.canvas || !cam) return;
+    if (!this._tcRect) {
+      const v = this.canvas.getBoundingClientRect();
+      const r = tc.getBoundingClientRect();
+      this._tcRect = { l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top, w: v.width, h: v.height };
+    }
+    const R = this._tcRect;
+    const sx = (ballPos[0] - cam.x) * cam.ppy + R.w / 2;
+    const sy = (cam.y - ballPos[1]) * cam.ppy + R.h / 2 - Math.round((height || 0) * cam.ppy * 0.55);
+    const M = 10;
+    const over = R.b > R.t && sx > R.l - M && sx < R.r + M && sy > R.t - M && sy < R.b + M ? '1' : '0';
+    if (tc.getAttribute('data-over') !== over) tc.setAttribute('data-over', over);
   }
 
   /** Hold the free-look camera inside the hole. Without this the view scrolls off the map into
@@ -3001,6 +3032,8 @@ class GolfGame {
       else if (intoWindup < POSE_STILL_MS + POSE_BACK_MS + POSE_THRU_MS) swingPose = 2;
       else swingPose = 3;                                 // the finish, held
     }
+
+    this._fadeTcOverBall(ballPos, height, drawCam);
 
     drawFrame(this.ctx, this.map, this.hole, drawCam, {
       dpr: this.dpr,
