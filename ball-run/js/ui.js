@@ -3,7 +3,8 @@
 // (brief section 3). Game rules/state live in sim.js and track.js, kept
 // separate from this file per the build guide's module split.
 
-import { Sim, RunState, RunLog } from './sim.js';
+import { Sim, RunState, RunLog, asGame } from './sim.js';
+import { protoSnap, protoDiff, ownMethods } from '../../js/page-watch.js';
 import { Renderer } from './render.js';
 import { InputController } from './input.js';
 import { SIM_DT, MAX_STEPS_PER_FRAME, DEFAULT_DIFFICULTY, DEFAULT_MAP, MAPS } from './config.js';
@@ -78,6 +79,7 @@ const MAP_ORDER = ['classic', 'orbital'];
 // on every Ball Run open, i.e. before every subsequent play) retries it. A run can now only vanish
 // from the leaderboard/My Skills if this log entry AND every later retry all fail, not just one call.
 const RUN_LOG_KEY = 'ballrun.runLog.v1';
+const INPUT_SNAP = protoSnap(InputController);   // the steering input's methods as loaded (a swapped one is noted, sim.js asGame)
 const RUN_LOG_MAX = 200;
 
 function readRunLog() {
@@ -781,7 +783,7 @@ class BallRunUI {
       const keyAxis = this.input.keyAxis();
       this._keepPrev();
       if (this._runLog) this._runLog.before(this.sim, dragAxis, keyAxis, now);
-      this.sim.step(dragAxis, keyAxis);
+      asGame(() => this.sim.step(dragAxis, keyAxis));
       if (this._runLog) this._runLog.after(this.sim);
       this._acc -= SIM_DT;
       steps++;
@@ -827,9 +829,9 @@ class BallRunUI {
     if (!p || !p.ok || !moving || p.state !== s.state) { this.renderer.render(s, this.reducedMotion); return; }
     const a = Math.max(0, Math.min(1, this._acc / SIM_DT));
     const z = s.z, lat = s.lateralOffset, y = s.y, roll = s.rollAngle;
-    s.z = p.z + (z - p.z) * a; s.lateralOffset = p.lat + (lat - p.lat) * a; s.y = p.y + (y - p.y) * a; s.rollAngle = p.roll + (roll - p.roll) * a;
+    asGame(() => { s.z = p.z + (z - p.z) * a; s.lateralOffset = p.lat + (lat - p.lat) * a; s.y = p.y + (y - p.y) * a; s.rollAngle = p.roll + (roll - p.roll) * a; });
     try { this.renderer.render(s, this.reducedMotion); }
-    finally { s.z = z; s.lateralOffset = lat; s.y = y; s.rollAngle = roll; }
+    finally { asGame(() => { s.z = z; s.lateralOffset = lat; s.y = y; s.rollAngle = roll; }); }
   }
 
   updateHud(force) {
@@ -962,6 +964,7 @@ class BallRunUI {
       const logEntry = { ts: Date.now(), difficulty: this.difficulty, map: this.map, score, distance, seed: this._seed, detail, synced: false };
       appendRunLog(logEntry);
       logRunDetail(logEntry);
+      try { if (this._runLog) this._runLog.pmExtra = [...protoDiff(INPUT_SNAP).map((k) => `Input${k}`), ...ownMethods(this.input, ['consumeDragAxis', 'keyAxis']).map((k) => `input.${k}`)]; } catch { /* private log only */ }
       if (trySyncRunEntry(logEntry, this._runLog)) markRunLogSynced(logEntry.ts);
       // Fifth-playthrough fix: previously the only thing that pushed a finished run up to Firebase
       // was hub.js's own lifecycle sync (tab-hide / returning to the launcher grid). This screen's

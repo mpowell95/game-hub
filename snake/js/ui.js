@@ -9,7 +9,7 @@
 // isInProgress(): the LITERAL meaning (no mid-run resume, same class as Connect Four/Ball Run):
 // true while a run is live and not over, so the hub confirms before navigating away.
 
-import { Game, COLS, ROWS, TICK_MS, DIFFS } from './game.js';
+import { Game, COLS, ROWS, TICK_MS, DIFFS, asGame } from './game.js';
 import { STRINGS } from './strings.js';
 import { makeT, onLangChange } from '../../js/i18n.js';
 import { recordSnake, loadStats, withMode } from '../../js/game-stats.js';
@@ -426,7 +426,7 @@ class SnakeUI {
   _steer(dir, src = '?') {
     if (!this.game || this.game.over) return;
     if (this.paused) { this._resume(); return; }
-    const ok = this.game.setDirection(dir);
+    const ok = asGame(() => this.game.setDirection(dir));
     try {
       if (this._inp && this._inp.length < 900) this._inp.push(`${this._runT0 ? Date.now() - this._runT0 : 0}${src}${String(dir)[0]}${ok ? '' : 'x'}`);
       else this._inpCut = (this._inpCut | 0) + 1;
@@ -476,7 +476,7 @@ class SnakeUI {
   }
 
   _tick() {
-    const r = this.game.step();
+    const r = asGame(() => this.game.step());
     this._draw();
     if (r.moved || r.over) {
       this.root.querySelector('[data-role="score"]').textContent = this.game.score;
