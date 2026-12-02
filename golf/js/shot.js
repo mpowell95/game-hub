@@ -10,7 +10,7 @@
 
 import { CLUBS, lieOf, rollFactor, isPutter } from './clubs.js';
 import { payingPower } from './swing.js';
-import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight } from './holes.js';
+import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight, terrainGrade } from './holes.js';
 
 const DEG = Math.PI / 180;
 
@@ -645,7 +645,7 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   }
 
   const landedOn = surfaceAt(hole, landing[0], landing[1]);
-  const rollYd = blocked ? 0 : carry * rollFactor(landedOn, club);
+  let rollYd = blocked ? 0 : carry * rollFactor(landedOn, club);
 
   // A ball pitching straight into the cup is in, whatever club sent it.
   const holedOnTheFly = !blocked && cupCheck(hole, landing[0], landing[1], 0);
@@ -655,7 +655,12 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   // while `ui.js` folded the miss into `aimRad` and left `sideYd` at zero (the two were the same
   // line); it does now that a mishit is a genuine slice. A sliced drive keeps drifting as it runs,
   // which is what a sliced drive does.
-  const rollRad = aimRad + Math.atan2(2 * sideYd, Math.max(1e-6, carry));
+  let rollRad = aimRad + Math.atan2(2 * sideYd, Math.max(1e-6, carry));
+  // THE BOUNCE READS THE GROUND IT LANDS ON (real ground only; `landingBounce` below).
+  if (hole.terrain && rollYd > 0 && !isPutter(club)) {
+    const b = landingBounce(hole, landing, rollRad, apex, carry, landedOn);
+    rollYd *= b.mul; rollRad += b.kick;
+  }
   const rolled = holedOnTheFly
     ? { rest: [...landing], holed: true }
     : rollWatchingCup(hole, landing, rollRad, rollYd);
@@ -1149,6 +1154,41 @@ export function cupCheck(hole, x, y, speed, maxSpeed = CUP_MAX_SPEED) {
   return Math.hypot(x - hole.pin[0], y - hole.pin[1]) <= CUP_CAPTURE_YD && speed <= maxSpeed;
 }
 
+/** REAL GROUND (2026-12-02, Matt: "Check the bounce/rollout as well. It should be realistic").
+ *
+ *  Rolling friction as a fraction of gravity. A green at about 9 on the Stimpmeter is 0.06 (the
+ *  meter releases the ball at about 6 ft/s: mu = v^2 / (2 g d) = 0.06 for a 9 ft roll); every other
+ *  surface is that times its `PUTT_DRAG`, so fairway 0.11, light rough 0.20, heavy rough 0.30, sand
+ *  0.36. A slope pushes a rolling ball by its grade against that: a 4 % downhill fairway takes away
+ *  0.04 / 0.11 = a third of the friction, so the ball runs about half as far again. */
+export const ROLL_MU_GREEN = 0.06;
+/** A ball at rest stays put unless the bank is steeper than this many times its rolling friction
+ *  (a ball sits down in grass): fairway 17 %, fringe 14 %, light rough 31 %, sand never. */
+export const ROLL_REST_MU_MUL = 1.5;
+/** How bouncy the landing is, for the sideways kick off a side slope (a ball into turf keeps
+ *  roughly 0.4 of its speed into the ground). */
+export const BOUNCE_E = 0.4;
+
+/** THE BOUNCE READS THE GROUND IT LANDS ON (real ground only). A ball comes down at an angle
+ *  (`atan(4 apex / carry)`: about 22 deg for a driver, 58 for a lob wedge); landing on a slope
+ *  that falls away it meets the ground at a shallower angle and keeps more of its speed, into an
+ *  upslope steeper and it checks up. Run-out scales with the square of the speed it keeps along the
+ *  ground: (cos(angle - slope) / cos(angle))^2. A side slope kicks it toward the low side, more
+ *  for a steep wedge than a skimming drive. Returns `{mul, kick}` (kick in radians, + = right). */
+export function landingBounce(hole, at, dirRad, apex, carry, landedOn) {
+  const none = { mul: 1, kick: 0 };
+  if (!hole.terrain || landedOn === 'green') return none;   // greens keep the putt's model
+  const gr = terrainGrade(hole, at[0], at[1]);
+  const dx = Math.sin(dirRad); const dy = Math.cos(dirRad);
+  const down = -(gr[0] * dx + gr[1] * dy);                 // grade falling away along the roll
+  const right = -(gr[0] * dy - gr[1] * dx);                // grade falling to the right
+  const th = Math.min(70, Math.max(12, Math.atan2(4 * apex, Math.max(1, carry)) / DEG)) * DEG;
+  const eff = Math.max(5 * DEG, th - Math.atan(down));
+  const mul = Math.min(2, Math.max(0.35, (Math.cos(eff) / Math.cos(th)) ** 2));
+  const kick = Math.atan((1 + BOUNCE_E) * Math.tan(th) * right);
+  return { mul, kick };
+}
+
 /** Roll a ball from `start` along `dirRad` for `rollYd`, watching the cup the whole way.
  *  Returns { rest, holed }. Deceleration is the same constant a putt uses, so a ball trickling
  *  the last few feet of its roll behaves exactly like a putt of that length - which is what makes
@@ -1208,29 +1248,62 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
   let dy = cos;
   let v2 = v0 * v0;
   let travelled = 0;
-  for (let i = 1; i <= steps + 1200; i++) {
-    if (v2 <= 0) break;
+  // REAL GROUND RUNS LIKE REAL GROUND (2026-12-02, Matt: "Check the bounce/rollout as well. It should
+  // be realistic"). On a hole with `terrain`, off the green: the ball slows by the surface it is ON
+  // (fairway into rough slows it), the slope pushes it by the REAL grade against that surface's
+  // rolling friction (grade / mu, as physics has it), and a ball that stops on a bank steeper than
+  // the grass can hold trickles on down the fall line. On the green the putt's own model stays, so
+  // the last feet of a run-out still break exactly like a putt.
+  const real = !!hole.terrain;
+  const dragLand = real ? (PUTT_DRAG[surfaceAt(hole, start[0], start[1])] || PUTT_DRAG.fairway) : 1;
+  const G = real ? PUTT_DECEL / (ROLL_MU_GREEN * dragLand) : 0;   // gravity, in this walk's units
+  let here = real ? surfaceAt(hole, start[0], start[1]) : null;
+  // On a green the putt's model runs, at the green's own friction: a ball that LANDED on a slower
+  // surface and ran onto the green speeds up there, and its slope scales with that friction.
+  const kG = real ? PUTT_DRAG.green / dragLand : 1;
+  let trickles = 0;
+  for (let i = 1; i <= steps + 1200 + (real ? 2400 : 0); i++) {
+    if (real && (i & 3) === 1 && i > 1) here = surfaceAt(hole, x, y);
+    if (v2 <= 0) {
+      // ...unless the bank is too steep for it to sit on.
+      if (!real || here === 'green' || trickles > 400) break;
+      const gr = terrainGrade(hole, x, y);
+      const gm = Math.hypot(gr[0], gr[1]);
+      if (!(gm > ROLL_REST_MU_MUL * ROLL_MU_GREEN * (PUTT_DRAG[here] || PUTT_DRAG.fairway))) break;
+      dx = -gr[0] / gm; dy = -gr[1] / gm; v2 = 0.004; trickles++;
+    }
     const speed = Math.sqrt(v2);
     if (cupCheck(hole, x, y, speed)) return { rest: [x, y], holed: true };
+    if (real && here !== 'green') {
+      const gr = terrainGrade(hole, x, y);
+      const along = -(gr[0] * dx + gr[1] * dy);             // downhill grade in the direction of travel
+      v2 += 2 * G * along * STEP;
+      const across = -(gr[0] * dy - gr[1] * dx);            // downhill grade to the right of travel
+      const dTheta = (G * across * STEP) / Math.max(0.25, v2);
+      const nx = dx + dy * dTheta; const ny = dy - dx * dTheta;
+      const n = Math.hypot(nx, ny) || 1;
+      dx = nx / n; dy = ny / n;
+      v2 -= 2 * PUTT_DECEL * ((PUTT_DRAG[here] || PUTT_DRAG.fairway) / dragLand) * STEP;
+      if (v2 <= 0) continue;                                // the top of the loop decides: rest or trickle
+    } else if (hole.terrain || (x >= gb.minX && x <= gb.maxX && y >= gb.minY && y <= gb.maxY)) {
     // Only inside the green's own bounding box can the ground be anything but flat - unless the
     // hole carries its REAL ground (`hole.terrain`, Bay Club 2026-12-02): then the fairway breaks too.
-    if (hole.terrain || (x >= gb.minX && x <= gb.maxX && y >= gb.minY && y <= gb.maxY)) {
       const g = slopeAt(hole, x, y);
       if (g[0] || g[1]) {
         const along = g[0] * dx + g[1] * dy;
-        v2 += 2 * BREAK_K * along * STEP;
+        v2 += 2 * BREAK_K * kG * along * STEP;
         if (v2 <= 0) break;
         const perpX = dy;                              // right of the direction of travel
         const perpY = -dx;
         const across = g[0] * perpX + g[1] * perpY;
-        const dTheta = (BREAK_K * across * STEP) / Math.max(0.25, v2);
+        const dTheta = (BREAK_K * kG * across * STEP) / Math.max(0.25, v2);
         const nx = dx + perpX * dTheta;
         const ny = dy + perpY * dTheta;
         const n = Math.hypot(nx, ny) || 1;
         dx = nx / n; dy = ny / n;
       }
     }
-    v2 -= 2 * PUTT_DECEL * STEP;
+    if (!(real && here !== 'green')) v2 -= 2 * PUTT_DECEL * kG * STEP;
     // A HEDGE STOPS A ROLLING BALL (2026-09-24): it rests just short of it.
     if (hole.hedges && crossesHedge(hole, x, y, x + dx * STEP * 6, y + dy * STEP * 6)) return { rest: [x, y], holed: false };
     x += dx * STEP;
@@ -1242,6 +1315,8 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
       for (const n of near) {
         if (Math.hypot(x - n.t.x, y - n.t.y) <= n.r) {
           const back = Math.max(0, travelled - (n.r + 0.6));
+          // On real ground the run-out curves, so it backs off along its own last heading.
+          if (real) return { rest: [x - dx * (n.r + 0.6), y - dy * (n.r + 0.6)], holed: false };
           return { rest: [start[0] + dx * back, start[1] + dy * back], holed: false };
         }
       }

@@ -410,16 +410,22 @@ export function terrainHeight(hole, x, y) {
 
 /** The downhill slope under a point, in the game's units ([dx, dy], -1..+1), from `hole.terrain`. */
 export function terrainSlope(hole, x, y) {
+  const [gx, gy] = terrainGrade(hole, x, y);
+  const k = -GRADE_TO_SLOPE;
+  return [Math.max(-1, Math.min(1, gx * k)), Math.max(-1, Math.min(1, gy * k))];
+}
+
+/** The REAL grade, uphill, as a fraction (0.04 = a 4 % slope), unclamped: [along +x, along +y].
+ *  Flat off the grid. The run-out physics on real ground reads this (shot.js `rollWatchingCup`). */
+export function terrainGrade(hole, x, y) {
   const t = hole.terrain;
+  if (!t) return [0, 0];
   const fx = (x - t.x0) / t.step; const fy = (y - t.y0) / t.step;
   if (fx < 0 || fy < 0 || fx > t.cols - 1 || fy > t.rows - 1) return [0, 0];
   const c = Math.min(t.cols - 2, Math.floor(fx)); const r = Math.min(t.rows - 2, Math.floor(fy));
   const u = fx - c; const v = fy - r; const z = t.z; const i = r * t.cols + c;
   const a = z[i]; const b = z[i + 1]; const d = z[i + t.cols]; const e = z[i + t.cols + 1];
-  const gx = ((b - a) * (1 - v) + (e - d) * v) / t.step;     // uphill grade along +x
-  const gy = ((d - a) * (1 - u) + (e - b) * u) / t.step;     // uphill grade along +y
-  const k = -GRADE_TO_SLOPE;
-  return [Math.max(-1, Math.min(1, gx * k)), Math.max(-1, Math.min(1, gy * k))];
+  return [((b - a) * (1 - v) + (e - d) * v) / t.step, ((d - a) * (1 - u) + (e - b) * u) / t.step];
 }
 
 export function greenBox(hole) {
