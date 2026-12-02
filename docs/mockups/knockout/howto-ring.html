@@ -37,6 +37,8 @@
   .off { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 30px; }
   .off canvas { width: 64px; height: 64px; border-radius: 12px; }
   .off b { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .ok { margin-top: 18px; width: 100%; height: 54px; border: 0; border-radius: 14px; background: #1F5FA8; color: #f5f8fc; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; }
+  .card.closed { display: none; }
   .skull { font-size: 32px; line-height: 1; font-weight: 400; }
 </style>
 </head>
@@ -55,6 +57,7 @@
         <svg class="rep" viewBox="0 0 24 24" fill="none" stroke="#ffce3a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
       </div>
       <div class="off"><canvas data-p="off"></canvas><b>51% off = <span class="skull">☠️</span></b></div>
+      <button class="ok" type="button">Got it!</button>
     </div></div></div>
 </div>
 <script type="module">
@@ -151,6 +154,7 @@ for (const cv of document.querySelectorAll('canvas[data-p]')) PICS[cv.dataset.p]
   A.setAttribute('viewBox', `0 0 ${W} ${H}`);
   A.innerHTML = `<g fill="none" stroke="#ffce3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${svg}</g>`;
 }
+document.querySelectorAll('.ok, .x').forEach((b) => b.addEventListener('click', () => b.closest('.card').classList.add('closed')));
 document.body.dataset.ready = '1';
 </script>
 </body>
