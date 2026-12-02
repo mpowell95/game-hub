@@ -23,10 +23,14 @@ import { onViewportResize } from '../../js/viewport.js';
 import { onThemeChange } from '../../js/theme.js';
 import { backStack } from '../../js/back-stack.js';
 import { onlineGateText } from '../../js/online-gate.js';
+import { noteTipShown, noteTipDone } from '../../js/tips-log.js';
 
 const t = makeT(STRINGS);
 const KEY = 'gamehub.shoveoff.v1';
 const DRAFT_KEY = 'gamehub.shoveoff.draft.v1';
+// How to play opens by itself the first time a board opens on this phone (2026-12-02, Matt: "The How To Play should
+// auto popup the first time she opens the game or challenge"). A seen-stamp only; who saw it: tips-log 'howto'.
+const HELP_KEY = 'gamehub.shoveoff.help.v1';
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const first = (n) => String(n || '').trim().split(/\s+/)[0] || String(n || '');
 const X_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
@@ -164,7 +168,7 @@ class ShoveOff {
     else if (this.screen === 'people') this._renderPeople();
     else if (this.screen === 'challenge' && this._chThem) this._showChallenge(this._chThem, this._chDepth);
     else if (this.screen === 'play') { this._renderHud(); this._renderFoot(); this._draw(); }
-    if (!this.el('[data-ov="help"]').hidden) this._openHelp();
+    if (!this.el('[data-ov="help"]').hidden) this._openHelp('redraw');
   }
   _toast(msg, ms = 2600) {
     const el = this.el('.so-toast');
@@ -413,7 +417,7 @@ class ShoveOff {
     this.mp.shown = Number.isInteger(sv.shown) ? Math.min(sv.shown, g.resolved) : g.resolved;
     this._takeCpu(g);
     this._layout();
-    if (this._canAim()) this._roundBanner();
+    if (!(!g.over && this._autoHelp()) && this._canAim()) this._roundBanner();
     this._loop();
   }
   _takeCpu(g) {
@@ -472,7 +476,7 @@ class ShoveOff {
     if (this.destroyed || this.mp !== mp) return;
     if (!game) { this._toast(t('mp_gone')); this._showSetup(); return; }
     this._takeGame(game, true);
-    if (this._canAim()) this._roundBanner();
+    if (!(this.mp === mp && !game.over && this._autoHelp()) && this._canAim()) this._roundBanner();
     this._loop();
     mp.stop = await MP.watchGame(id, (g) => { if (this.mp === mp && !this.destroyed) this._takeGame(g, false); });
     if (this.destroyed || this.mp !== mp) { try { mp.stop && mp.stop(); } catch { /* detached */ } return; }
@@ -1121,38 +1125,43 @@ class ShoveOff {
   }
 
   // --- overlays -----------------------------------------------------------------------------------
-  _closeOverlays() { for (const o of this.root.querySelectorAll('.so-ov')) { o.hidden = true; o.innerHTML = ''; } }
-  _openHelp() {
+  _closeOverlays() {
+    const help = this.el('[data-ov="help"]');
+    if (help && !help.hidden) { try { noteTipDone('shoveoff', this._helpTip || 'howto'); } catch { /* a report only */ } }
+    for (const o of this.root.querySelectorAll('.so-ov')) { o.hidden = true; o.innerHTML = ''; }
+  }
+  /** The first board this phone ever opens (a challenge or vs the computer) gets How to play on top, once. */
+  _autoHelp() {
+    try { if (localStorage.getItem(HELP_KEY)) return false; } catch { return false; }
+    if (this.screen !== 'play' || this.anim) return false;
+    try { localStorage.setItem(HELP_KEY, String(Date.now())); } catch { /* shown again next time, never lost */ }
+    this._openHelp('auto');
+    return true;
+  }
+  _openHelp(how = 'tap') {
     const ov = this.el('[data-ov="help"]');
+    const step = (i, b, s2) => `<li><canvas class="so-stepart" data-step="${i}" aria-hidden="true"></canvas>
+        <span class="so-steptxt"><b>${esc(b)}</b>${s2 ? `<span>${esc(s2)}</span>` : ''}</span></li>`;
     ov.innerHTML = `<div class="so-card so-help" role="dialog" aria-modal="true" aria-label="${esc(t('help'))}">
       <button type="button" class="so-x" data-act="close" aria-label="${esc(t('close'))}">${X_SVG}</button>
       <p class="so-goal">${esc(t('help_goal'))}</p>
-      <canvas class="so-diagram" data-help role="img" aria-label="${esc(t('help_aria'))}"></canvas>
-      <p class="so-hl">${esc(t('help_aim'))}</p>
-      <p class="so-hl">${esc(t('help_off'))}</p>
+      <ol class="so-steps">
+        ${step(0, t('help_s1'), t('help_s1b'))}
+        ${step(1, t('help_s2'), t('help_s2b'))}
+        ${step(2, t('help_s3'), '')}
+      </ol>
     </div>`;
     ov.hidden = false;
-    const cv = ov.querySelector('canvas[data-help]');
-    if (cv) {
-      const w = Math.max(200, cv.getBoundingClientRect().width || 300);
-      const hh = Math.round(Math.min(w * 0.66, window.innerHeight * 0.34));
-      cv.style.height = hh + 'px';
-      A.drawHelp(cv, (this.mp && this.mp.game && this._myLook()) || this.s.look, w, hh, Math.min(2, window.devicePixelRatio || 1));
+    const look = (this.mp && this.mp.game && this._myLook()) || this.s.look;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const cv of ov.querySelectorAll('canvas[data-step]')) {
+      const r = cv.getBoundingClientRect();
+      A.drawHelpStep(cv, look, +cv.dataset.step, Math.max(60, r.width || 96), Math.max(60, r.height || 96), dpr);
     }
-    this._fitLines(ov);
-  }
-  /** Every line of How to play on ONE row: the goal and the lines each shrink to fit (goal floor 17px, lines
-   *  15px), the lines all to the SAME size (the smallest any of them needs); never wrapped unless 15px fails. */
-  _fitLines(scope) {
-    const fit = (els, min) => {
-      if (!els.length) return;
-      let fs = parseFloat(getComputedStyle(els[0]).fontSize) || 17;
-      const over = () => els.some((p) => p.scrollWidth > p.clientWidth + 1);
-      while (over() && fs > min) { fs -= 0.5; for (const p of els) p.style.fontSize = fs + 'px'; }
-      for (const p of els) if (p.scrollWidth > p.clientWidth + 1) p.style.whiteSpace = 'normal';
-    };
-    fit([...scope.querySelectorAll('.so-goal')], 17);
-    fit([...scope.querySelectorAll('.so-hl')], 15);
+    if (how !== 'redraw') {
+      this._helpTip = how === 'auto' ? 'howto-auto' : 'howto';
+      try { noteTipShown('shoveoff', this._helpTip); } catch { /* a report only */ }
+    }
   }
   async _openMenu() {
     const mp = this.mp, g = mp && mp.game;
