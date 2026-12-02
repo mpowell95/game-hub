@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1695';
+const CACHE = 'game-hub-v1696';
 
 const ASSETS = [
   './',
@@ -101,6 +101,7 @@ const ASSETS = [
   './js/name-history.js',
   './js/play-voids.js',
   './js/open-log.js',
+  './js/page-watch.js',
   './js/contexto-history.js',
   './js/server-time.js',
   './js/challenge-clock.js',
@@ -862,7 +863,7 @@ const REST_MANIFEST = {
   './css/hub.css': '042be6c9bc',
   './css/name-gate.css': 'ed0001bef0',
   './css/ui.css': '967c4f25e3',
-  './js/hub.js': '1a21280c06',
+  './js/hub.js': 'e572f69358',
   './js/new-dock-log.js': '4d32e770a7',
   './js/name-gate.js': '155a842e7d',
   './js/signin-ask.js': '85f21e8a5d',
@@ -925,13 +926,14 @@ const REST_MANIFEST = {
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'a09855fed8',
   './js/admin-ui.js': 'ceede3d35e',
-  './js/play-log-queue.js': 'd39ab453b3',
+  './js/play-log-queue.js': '0598563eb1',
   './js/play-log.js': 'f304f3e524',
   './js/seams.js': '4c27ccaeae',
   './js/integrity-view.js': '8881edbe98',
   './js/name-history.js': '5a5f607cdc',
   './js/play-voids.js': '665020c979',
   './js/open-log.js': 'e3fe2ad39c',
+  './js/page-watch.js': '0f5dfe5980',
   './js/contexto-history.js': '343da78a44',
   './js/server-time.js': '3c47cee4a4',
   './js/challenge-clock.js': 'dea6da61f2',
@@ -1218,10 +1220,10 @@ const REST_MANIFEST = {
   './dots-boxes/js/strings.js': '3dbd1717e2',
   './ball-run/index.html': '5907192c6a',
   './ball-run/css/ball-run.css': '99e29fa753',
-  './ball-run/js/ui.js': 'a5c07b25fb',
+  './ball-run/js/ui.js': '7d1b245c72',
   './ball-run/js/config.js': '95ac0ebcda',
   './ball-run/js/track.js': '7e7c04a63d',
-  './ball-run/js/sim.js': 'c52bc9c3b1',
+  './ball-run/js/sim.js': 'd0a7a30c9c',
   './ball-run/js/input.js': 'a6b2d0d7b0',
   './ball-run/js/render.js': '19d43a934b',
   './ball-run/js/strings.js': 'd722abd6d2',
@@ -1253,8 +1255,8 @@ const REST_MANIFEST = {
   './snake/': 'cdc67fe34f',
   './snake/index.html': 'cdc67fe34f',
   './snake/css/snake.css': '2d15a57146',
-  './snake/js/ui.js': '7b26a68c43',
-  './snake/js/game.js': '2f8c7b1de5',
+  './snake/js/ui.js': 'efb91a5460',
+  './snake/js/game.js': 'e3608a9cb8',
   './snake/js/strings.js': '7d8a6ccce9',
   './brick-blitz/': 'e317493d38',
   './brick-blitz/index.html': 'e317493d38',

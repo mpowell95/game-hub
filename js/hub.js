@@ -6,6 +6,7 @@
 //
 // Adding a game = drop its folder under the hub and add an entry to GAMES.
 
+import './page-watch.js';   // starts watching for added scripts from the first moment (2026-12-02; startPageWatch below)
 import { setHubRef, exposeSeam } from './seams.js';
 import { loadProfile, hasName } from './profile-store.js';
 import { isChallengeActive, isAdmin, isDevProfile } from './challenge/hooks.js';
@@ -1345,6 +1346,7 @@ class Hub {
       import('./play-log.js').then((m) => m.startPlayLog()).catch((err) => console.error('[hub] play log could not start', err));
       // Every app open and every return after 5+ minutes away, per device (2026-11-25, js/open-log.js).
       import('./open-log.js').then((m) => m.startOpenLog()).catch((err) => console.error('[hub] open log could not start', err));
+      import('./page-watch.js').then((m) => m.startPageWatch()).catch((err) => console.error('[hub] page watch could not start', err));
     } else {
       import('./play-log.js').then((m) => m.flushPlayLog()).catch(() => {});
     }
