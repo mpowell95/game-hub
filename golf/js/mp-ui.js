@@ -236,7 +236,9 @@ export function challengeTo(ui, MP, them) { confirm(ui, MP, them); }
  * golf's own chips and tiles. The unlock ladder does NOT gate a challenge. Then Send.
  */
 function confirm(ui, MP, them, sel = null, back = null) {
-  const open = COURSES.slice();   // every course (Matt, 2026-11-15: challenges offer them all)
+  // every course (Matt, 2026-11-15: challenges offer them all), except one still admin only (Bay Club,
+  // 2026-12-02): an opponent who cannot see it must never be sent it.
+  const open = COURSES.filter((c) => !ui._courseTesting(c.id));
   if (!open.length) return;
   const s = sel || {};
   const course = open.find((c) => c.id === (s.course || ui.settings.lastCourse)) || open[0];

@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1688';
+const CACHE = 'game-hub-v1689';
 
 const ASSETS = [
   './',
@@ -614,6 +614,7 @@ const ASSETS = [
   './golf/courses/redmesa.js',
   './golf/courses/oasissands.js',
   './golf/courses/coralkeys.js',
+  './golf/courses/bayclub.js',
   './golf/courses/tutorial.js',
 
   // Baseball, phase 0 (BB-0-phase-0-handoff.md): a devOnly placeholder tile, no game yet.
@@ -896,7 +897,7 @@ const REST_MANIFEST = {
   './js/game-stats.js': '7ae7c6fdfe',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': 'a034e7639b',
+  './js/game-stats-ui.js': 'f1ac971480',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -947,7 +948,7 @@ const REST_MANIFEST = {
   './js/leaderboard2-ui.js': 'f76951b049',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
-  './js/leaderboard-rank.js': 'aa4d6adac9',
+  './js/leaderboard-rank.js': 'da66db7f08',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
   './js/word-weaver-points.js': 'e5f235fb00',
@@ -1357,7 +1358,7 @@ const REST_MANIFEST = {
   './golf/index.html': 'cc7a73041c',
   './golf/css/golf.css': '505d26e93a',
   './golf/js/ui.js': '9818098e22',
-  './golf/js/strings.js': '9cfc74ff01',
+  './golf/js/strings.js': 'b92ce1f9c8',
   './golf/js/holes.js': '6011b2a797',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
@@ -1366,18 +1367,19 @@ const REST_MANIFEST = {
   './golf/js/shot.js': '04cb5ce654',
   './golf/js/render.js': 'd9a7f0b4de',
   './golf/js/holegen.js': 'f5ad10ce1d',
-  './golf/js/rounds.js': 'b6455879b1',
+  './golf/js/rounds.js': '8c4df83829',
   './golf/js/board.js': '4bdebaa52e',
   './golf/js/save.js': 'ff5f0f70ab',
-  './golf/js/progress.js': 'f68fd5dc8d',
+  './golf/js/progress.js': 'ff5cfe9387',
   './golf/js/tutorial.js': '750f5299f7',
   './golf/js/mp.js': 'fb043d2c2b',
-  './golf/js/mp-ui.js': 'cc18ac15e5',
+  './golf/js/mp-ui.js': '934185247c',
   './golf/js/alert.js': '266a8282ad',
   './golf/courses/pinevalley.js': 'aabb5248b9',
   './golf/courses/redmesa.js': '633a4b2521',
   './golf/courses/oasissands.js': 'b26e3a67c2',
   './golf/courses/coralkeys.js': 'ef13657708',
+  './golf/courses/bayclub.js': '2e75f8eb58',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',

@@ -66,7 +66,8 @@ export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[co
  *  would hide it. It is a DEFAULT under that override, never a second switch: an explicit
  *  `golf.courses.<id>.testing` written by the admin page wins either way (ui.js `_courseTesting`).
  *  Opening the course to everyone is deleting its line here (and adding it to the map above). */
-export const COURSE_ADMIN_ONLY_BY_DEFAULT = {};   // Coral Keys released 2026-11-15 with the rest
+// Bay Club (2026-12-02, the real course's holes 1-3): admin only until Matt says "release it".
+export const COURSE_ADMIN_ONLY_BY_DEFAULT = { bayclub: true };   // Coral Keys released 2026-11-15 with the rest
 
 export function courseAdminOnlyByDefault(courseId) { return COURSE_ADMIN_ONLY_BY_DEFAULT[courseId] === true; }
 
