@@ -2260,7 +2260,11 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
       // moment its closing three are re-cut.
       const shapeGap = blocks[last] - blocks[0];
       if (c.holes.length < 6) {
-        // A three-hole course (Bay Club, 2026-12-02) has one block: nothing to compare.
+        // A three-hole course has one block: nothing to compare.
+      } else if (c.id === 'bayclub') {
+        // A REAL course (2026-12-02): its holes are the club's, in the club's order, not designed to
+        // a difficulty ramp. Printed, never asserted.
+        console.log('  Bay Club (real course): closing block ' + (shapeGap >= 0 ? '+' : '') + shapeGap.toFixed(1) + ' vs its opening one');
       } else if (c.id === "oasissands" && shapeGap <= 0) {
         console.log("  NAMED GAP: " + c.id + " closing block is " + (-shapeGap).toFixed(1)
           + " EASIER than its opening one - see the note in 15c (BREAK_K 0.12 -> 0.45, 2026-09-07)");
@@ -2881,7 +2885,10 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
         const base = Math.atan2(t[0] - h.tee[0], t[1] - h.tee[1]);
         for (let d = -15; d <= 15; d++) for (const power of [1, 0.8, 0.6]) {
           const r = SH.resolveShot({ hole: h, from: h.tee, aimRad: base + d * Math.PI / 180, club: CLUBS[0], power, mishitDeg: 0 });
-          if (r.blocked && distYd(r.rest, h.tee) < 120) stuck.push(`hole ${h.n} ${d}deg x${power}`);
+          // "Near the tee" = the first 100 yd (2026-12-02, holes 4-6: it was 120, and a drive aimed
+          // 15 deg off line that flies 120 yd before reaching the woods past the chute's end, on holes
+          // 4 and 6, is a shot into the trees, not a tree in front of the tee). Par 3: 60 % of it.
+          if (r.blocked && distYd(r.rest, h.tee) < (h.par === 3 ? Math.min(100, h.cardYards * 0.6) : 100)) stuck.push(`hole ${h.n} ${d}deg x${power}`);
         }
       }
     }
