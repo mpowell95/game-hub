@@ -2486,6 +2486,46 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
     near('...feet to the pin on a climb (4 % over 235 yd = 28.2 ft)', SH.slopeRead(upH, [0, 60], 0, CLUBS[6], 150).feet, 0.04 * 235 * 3, 0.3);
     ok('slopeRead is null on a designed hole', SH.slopeRead(COURSES[0].holes[0], [0, 60], 0, CLUBS[6], 150) === null);
     void cUp;
+
+    // THE BOUNCE AND THE RUN-OUT ON REAL GROUND (2026-12-02, Matt: "Check the bounce/rollout as
+    // well. It should be realistic"). Physics: a slope pushes a rolling ball by its grade against the
+    // surface's rolling friction (fairway mu 0.114), so a 4 % slope is 0.35 of the friction.
+    const roll = (hh, dir, yd) => distYd([0, 150], SH.rollWatchingCup(hh, [0, 150], dir, yd).rest);
+    near('real ground: a fairway run-out on the flat is exactly as asked', roll(flatH, 0, 20), 20, 0.1);
+    near('...4 % downhill runs 1 / (1 - 0.35) = 1.54 x as far', roll(upH, Math.PI, 20) / 20, 1 / (1 - 0.04 / (SH.ROLL_MU_GREEN * SH.PUTT_DRAG.fairway)), 0.04);
+    near('...4 % uphill runs 1 / (1 + 0.35) = 0.74 x as far', roll(upH, 0, 20) / 20, 1 / (1 + 0.04 / (SH.ROLL_MU_GREEN * SH.PUTT_DRAG.fairway)), 0.04);
+    {
+      const bendR = SH.rollWatchingCup(sideH, [0, 150], 0, 20).rest;   // ground rises to the right
+      ok(`...a side slope bends it to the low side (${bendR[0].toFixed(1)} yd)`, bendR[0] < -1);
+    }
+    {
+      // A fairway ball running into rough slows down there (it did not, before).
+      const rh = mk(() => 10); rh.surfaces = [{ kind: 'lightRough', poly: [[-80, -60], [80, -60], [80, 380], [-80, 380]] },
+        { kind: 'fairway', poly: [[-80, -60], [80, -60], [80, 160], [-80, 160]] }, ...rh.surfaces.slice(1)];
+      const r = roll(rh, 0, 30);
+      near('...a fairway ball runs 10 yd, then into rough at 1.79 x the drag: 10 + 20 / 1.79', r, 10 + 20 / (SH.PUTT_DRAG.lightRough / SH.PUTT_DRAG.fairway), 0.4);
+    }
+    {
+      const bank = mk((x, y) => 10 + Math.max(0, y - 150) * 0.25);     // a 25 % bank from y 150 up
+      const back = SH.rollWatchingCup(bank, [0, 154], 0, 0.06).rest;
+      ok(`...a ball stopped on a 25 % fairway bank trickles back down it (to y ${back[1].toFixed(1)})`, back[1] < 151);
+      const gentle = SH.rollWatchingCup(upH, [0, 150], 0, 0.06).rest;
+      ok('...and one on a 4 % slope stays put', distYd(gentle, [0, 150]) < 0.2);
+      const rb = mk((x, y) => 10 + Math.max(0, y - 150) * 0.25); rb.surfaces = [{ kind: 'lightRough', poly: [[-80, -60], [80, -60], [80, 380], [-80, 380]] }, ...rb.surfaces.slice(1)];
+      ok('...rough holds a ball on a 25 % bank (it sits down in the grass)', distYd(SH.rollWatchingCup(rb, [0, 154], 0, 0.06).rest, [0, 154]) < 0.2);
+    }
+    {
+      const ap = SH.apexYd(CLUBS[CLUBS.length - 2], 80);
+      const dn = SH.landingBounce(upH, [0, 150], Math.PI, ap, 80, 'fairway');
+      const upb = SH.landingBounce(upH, [0, 150], 0, ap, 80, 'fairway');
+      const side = SH.landingBounce(sideH, [0, 150], 0, ap, 80, 'fairway');
+      ok(`...a wedge landing on a downslope kicks on (x${dn.mul.toFixed(2)}), into an upslope checks up (x${upb.mul.toFixed(2)})`, dn.mul > 1.05 && upb.mul < 0.95);
+      ok(`...a side slope kicks it toward the low side (${(side.kick / (Math.PI / 180)).toFixed(1)} deg)`, side.kick < -0.03);
+      const drv = SH.landingBounce(sideH, [0, 150], 0, SH.apexYd(CLUBS[0], 200), 200, 'fairway');
+      ok(`...a driver skims, so it kicks less than a wedge (${(drv.kick / (Math.PI / 180)).toFixed(1)} deg)`, Math.abs(drv.kick) < Math.abs(side.kick));
+      ok('...flat ground and a designed hole: no change', SH.landingBounce(flatH, [0, 150], 0, ap, 80, 'fairway').mul === 1
+        && SH.landingBounce(COURSES[0].holes[0], [0, 150], 0, ap, 80, 'fairway').mul === 1);
+    }
   }
 }
 
