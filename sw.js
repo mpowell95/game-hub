@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1693';
+const CACHE = 'game-hub-v1694';
 
 const ASSETS = [
   './',
@@ -897,7 +897,7 @@ const REST_MANIFEST = {
   './js/game-stats.js': '7ae7c6fdfe',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': 'f1ac971480',
+  './js/game-stats-ui.js': 'e18bb9122c',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -948,7 +948,7 @@ const REST_MANIFEST = {
   './js/leaderboard2-ui.js': 'f76951b049',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
-  './js/leaderboard-rank.js': 'da66db7f08',
+  './js/leaderboard-rank.js': 'b8f78023f9',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
   './js/word-weaver-points.js': 'e5f235fb00',
@@ -1358,7 +1358,7 @@ const REST_MANIFEST = {
   './golf/index.html': 'cc7a73041c',
   './golf/css/golf.css': '692510ceb9',
   './golf/js/ui.js': 'ebba4842aa',
-  './golf/js/strings.js': 'd231f7c8fa',
+  './golf/js/strings.js': 'b60bc33099',
   './golf/js/holes.js': '064415357f',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
@@ -1379,7 +1379,7 @@ const REST_MANIFEST = {
   './golf/courses/redmesa.js': '633a4b2521',
   './golf/courses/oasissands.js': 'b26e3a67c2',
   './golf/courses/coralkeys.js': 'ef13657708',
-  './golf/courses/bayclub.js': '173c630ef7',
+  './golf/courses/bayclub.js': 'dbef401232',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',
