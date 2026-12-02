@@ -713,6 +713,7 @@ class ShoveOff {
 
   // --- the board ----------------------------------------------------------------------------------
   _layout() {
+    this._layoutHelp();
     // The stylesheet can land after the first paint (in the hub): the thumbnails are re-drawn at their real size.
     if (this.screen === 'setup' || this.screen === 'challenge') this._paintThumbs(this.el(`[data-scr="${this.screen}"]`));
     if (this.screen === 'setup') { const l = this.el('[data-scr="setup"] .so-rows'); if (l && l._all) this._fitRows(l, (r) => this._rowHTML(r)); }
@@ -1145,29 +1146,93 @@ class ShoveOff {
     return true;
   }
   _openHelp(how = 'tap') {
+    // 2026-12-02, Matt: "build it" on docs/mockups/knockout/howto-ring.html: the turn as a loop of five one-word steps
+    // on a circle (Aim, Launch, Wait, Watch, Shrink), curved arrows between them, then "51% off = skull" and Got it!
     const ov = this.el('[data-ov="help"]');
-    const step = (i, b, s2) => `<li><canvas class="so-stepart" data-step="${i}" aria-hidden="true"></canvas>
-        <span class="so-steptxt"><b>${esc(b)}</b>${s2 ? `<span>${esc(s2)}</span>` : ''}</span></li>`;
+    const tile = (i, art, word) => `<div class="so-rst" data-i="${i}">${art}<span>${esc(word)}</span></div>`;
+    const pic = (n) => `<canvas class="so-stepart" data-step="${n}" aria-hidden="true"></canvas>`;
     ov.innerHTML = `<div class="so-card so-help" role="dialog" aria-modal="true" aria-label="${esc(t('help'))}">
       <button type="button" class="so-x" data-act="close" aria-label="${esc(t('close'))}">${X_SVG}</button>
-      <p class="so-goal">${esc(t('help_goal'))}</p>
-      <ol class="so-steps">
-        ${step(0, t('help_s1'), t('help_s1b'))}
-        ${step(1, t('help_s2'), t('help_s2b'))}
-        ${step(2, t('help_s3'), '')}
-      </ol>
+      <p class="so-goal">${esc(t('help_title'))}</p>
+      <div class="so-ring">
+        <svg class="so-ringarrows" aria-hidden="true"></svg>
+        ${tile(0, pic(0), t('help_aim'))}
+        ${tile(1, `<div class="so-stepart so-rlaunch" aria-hidden="true"><span>${esc(t('launch'))}</span></div>`, t('launch'))}
+        ${tile(2, pic(3), t('help_wait'))}
+        ${tile(3, pic(1), t('help_watch'))}
+        ${tile(4, pic(4), t('help_shrink'))}
+        <svg class="so-ringrep" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+      </div>
+      <div class="so-offrow">${pic(2)}<b>${esc(t('help_off'))} <span class="so-skull" role="img" aria-label="${esc(t('help_out'))}">☠️</span></b></div>
+      <button type="button" class="so-go so-helpok" data-act="close">${esc(t('help_ok'))}</button>
     </div>`;
     ov.hidden = false;
-    const look = (this.mp && this.mp.game && this._myLook()) || this.s.look;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    for (const cv of ov.querySelectorAll('canvas[data-step]')) {
-      const r = cv.getBoundingClientRect();
-      A.drawHelpStep(cv, look, +cv.dataset.step, Math.max(60, r.width || 96), Math.max(60, r.height || 96), dpr);
-    }
+    this._layoutHelp();
     if (how !== 'redraw') {
       this._helpTip = how === 'auto' ? 'howto-auto' : 'howto';
       try { noteTipShown('shoveoff', this._helpTip); } catch { /* a report only */ }
     }
+  }
+  /** How to play's circle: tiles sized to the room the card has (width and height), every arrow a piece of ONE circle. */
+  _layoutHelp() {
+    const ov = this.el('[data-ov="help"]');
+    const card = ov && !ov.hidden && ov.querySelector('.so-help');
+    const ring = card && card.querySelector('.so-ring');
+    if (!ring) return;
+    const W = ring.clientWidth;
+    if (W < 10) return;
+    // the height the ring may take: the overlay's room less everything else on the card
+    const ovs = getComputedStyle(ov), room = ov.clientHeight - parseFloat(ovs.paddingTop) - parseFloat(ovs.paddingBottom);
+    ring.style.height = '0px';
+    card.style.setProperty('--so-offts', '64px');
+    const rest = card.scrollHeight;
+    const els = [...ring.querySelectorAll('.so-rst')];
+    const lab = 28;                                        // the word under a tile and its gap
+    let ts = Math.min(82, Math.floor(W * 0.25)), R = 0, bh = 0;
+    for (;; ts -= 2) {
+      bh = ts + lab;
+      const Rw = Math.min(140, (W / 2 - ts / 2 - 2) / Math.cos(Math.PI / 10));
+      const Rh = (room - rest - bh - 8) / (1 + Math.cos(Math.PI / 5));
+      R = Math.min(Rw, Rh);
+      if (R >= (ts + 62) / (2 * Math.sin(Math.PI / 5)) || ts <= 56) break;   // neighbours keep room for a real arrow
+    }
+    R = Math.max(R, (ts + 20) / (2 * Math.sin(Math.PI / 5)));
+    ring.style.setProperty('--so-ts', ts + 'px');
+    card.style.setProperty('--so-offts', Math.min(64, Math.round(ts * 0.78)) + 'px');
+    const cx = W / 2, cy = R + bh / 2 + 4, H = Math.round(cy + R * Math.cos(Math.PI / 5) + bh / 2 + 4);
+    ring.style.height = H + 'px';
+    const ang = [0, 1, 2, 3, 4].map((i) => -Math.PI / 2 + i * 2 * Math.PI / 5);
+    els.forEach((el) => { const i = +el.dataset.i; el.style.left = cx + R * Math.cos(ang[i]) + 'px'; el.style.top = cy + R * Math.sin(ang[i]) + 'px'; });
+    const rep = ring.querySelector('.so-ringrep'); rep.style.left = cx + 'px'; rep.style.top = cy + 'px';
+    const look = (this.mp && this.mp.game && this._myLook()) || this.s.look;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // layout sizes, not getBoundingClientRect: the card is mid scale-in animation when this runs
+    for (const cv of card.querySelectorAll('canvas[data-step]')) {
+      A.drawHelpStep(cv, look, +cv.dataset.step, Math.max(40, cv.offsetWidth || ts), Math.max(40, cv.offsetHeight || ts), dpr);
+    }
+    // the arrows: arcs of the circle the tiles sit on, from where it leaves one tile (and its word) to where it meets the next
+    const M = 7;
+    const B = els.map((el) => {
+      const x = el.offsetLeft, y = el.offsetTop, w2 = el.offsetWidth / 2 + M, h2 = el.offsetHeight / 2 + M;   // left/top = the tile's centre
+      return { i: +el.dataset.i, l: x - w2, t: y - h2, r: x + w2, b: y + h2 };
+    }).sort((p, q) => p.i - q.i);
+    const at = (a) => [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+    const inside = (b, [x, y]) => x > b.l && x < b.r && y > b.t && y < b.b;
+    const step = Math.PI / 720, f = (n) => n.toFixed(1);
+    let d = '';
+    for (let i = 0; i < 5; i++) {
+      let a0 = ang[i], a1 = ang[i] + 2 * Math.PI / 5;
+      while (a0 < a1 && inside(B[i], at(a0))) a0 += step;
+      while (a1 > a0 && inside(B[(i + 1) % 5], at(a1))) a1 -= step;
+      if (a1 - a0 < 0.05) continue;
+      const [sx, sy] = at(a0), [ex, ey] = at(a1);
+      const ta = Math.atan2(Math.cos(a1), -Math.sin(a1)), L = 11, sp = 0.5;
+      d += `M${f(sx)},${f(sy)} A${f(R)},${f(R)} 0 0 1 ${f(ex)},${f(ey)} `;
+      d += `M${f(ex - L * Math.cos(ta - sp))},${f(ey - L * Math.sin(ta - sp))} L${f(ex)},${f(ey)} L${f(ex - L * Math.cos(ta + sp))},${f(ey - L * Math.sin(ta + sp))} `;
+    }
+    const svg = ring.querySelector('.so-ringarrows');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = `<path d="${d.trim()}"/>`;
   }
   async _openMenu() {
     const mp = this.mp, g = mp && mp.game;
