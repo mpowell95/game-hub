@@ -366,11 +366,60 @@ export function treesOf(hole) {
 export function slopeAt(hole, x, y) {
   const g = hole.green;
   const bb = greenBox(hole);
-  if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) return [0, 0];
+  if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) return hole.terrain ? terrainSlope(hole, x, y) : [0, 0];
   const { cols, rows, cells } = g.slope;
   const c = Math.min(cols - 1, Math.max(0, Math.floor(((x - bb.minX) / (bb.maxX - bb.minX)) * cols)));
   const r = Math.min(rows - 1, Math.max(0, Math.floor(((y - bb.minY) / (bb.maxY - bb.minY)) * rows)));
   return cells[r * cols + c] || [0, 0];
+}
+
+// --- REAL GROUND: a whole-hole height grid (2026-12-02, Bay Club) -------------------------------
+//
+// Matt: "the entire hole should have this information. The fairways should have breaks etc."
+// An optional `hole.terrain` = { x0, y0, step, cols, rows, z } carries the ground's HEIGHT (yards)
+// at every node of a square grid over the hole, from the USGS lidar map (tools/build-bayclub.mjs,
+// private repo). Off the green's bounding box `slopeAt` reads it, so a run-out and a putt from off
+// the green bend and speed up or slow down exactly as they do on a green; inside the box the green's
+// own `cells` (built from the same map, finer) still rule. A hole without `terrain` is flat off the
+// green, as every designed course always was.
+//
+// GRADE_TO_SLOPE turns a real grade (rise over run) into the game's -1..+1 slope units. 12 puts a
+// typical real green (1-3 %) at 0.12-0.36, the range of the designed presets Matt already plays
+// (`gentle` ~0.15-0.25, `spine` ~0.25-0.45), so a real green breaks like the greens he knows.
+export const GRADE_TO_SLOPE = 12;
+const T64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Unpack a course file's terrain: `h` is two characters per node (0..4095 hundredths of a yard
+ *  above `base`), row 0 = lowest y, x fastest. Returns the object `slopeAt` reads. */
+export function decodeTerrain({ x0, y0, step, cols, rows, base, h }) {
+  const z = new Float32Array(cols * rows);
+  for (let i = 0; i < z.length; i++) z[i] = base + (T64.indexOf(h[2 * i]) * 64 + T64.indexOf(h[2 * i + 1])) / 100;
+  return { x0, y0, step, cols, rows, z };
+}
+
+/** The ground's height (yards) at a point, bilinear; null off the grid. */
+export function terrainHeight(hole, x, y) {
+  const t = hole.terrain;
+  if (!t) return null;
+  const fx = (x - t.x0) / t.step; const fy = (y - t.y0) / t.step;
+  if (fx < 0 || fy < 0 || fx > t.cols - 1 || fy > t.rows - 1) return null;
+  const c = Math.min(t.cols - 2, Math.floor(fx)); const r = Math.min(t.rows - 2, Math.floor(fy));
+  const u = fx - c; const v = fy - r; const z = t.z; const i = r * t.cols + c;
+  return (z[i] * (1 - u) + z[i + 1] * u) * (1 - v) + (z[i + t.cols] * (1 - u) + z[i + t.cols + 1] * u) * v;
+}
+
+/** The downhill slope under a point, in the game's units ([dx, dy], -1..+1), from `hole.terrain`. */
+export function terrainSlope(hole, x, y) {
+  const t = hole.terrain;
+  const fx = (x - t.x0) / t.step; const fy = (y - t.y0) / t.step;
+  if (fx < 0 || fy < 0 || fx > t.cols - 1 || fy > t.rows - 1) return [0, 0];
+  const c = Math.min(t.cols - 2, Math.floor(fx)); const r = Math.min(t.rows - 2, Math.floor(fy));
+  const u = fx - c; const v = fy - r; const z = t.z; const i = r * t.cols + c;
+  const a = z[i]; const b = z[i + 1]; const d = z[i + t.cols]; const e = z[i + t.cols + 1];
+  const gx = ((b - a) * (1 - v) + (e - d) * v) / t.step;     // uphill grade along +x
+  const gy = ((d - a) * (1 - u) + (e - b) * u) / t.step;     // uphill grade along +y
+  const k = -GRADE_TO_SLOPE;
+  return [Math.max(-1, Math.min(1, gx * k)), Math.max(-1, Math.min(1, gy * k))];
 }
 
 export function greenBox(hole) {
@@ -429,6 +478,11 @@ export function validateHole(hole) {
     } else checkPoly(d && d.poly, `decor[${i}]`);
   }
 
+  if (hole.terrain) {
+    const t = hole.terrain;
+    if (!(t.step > 0) || !(t.cols >= 2) || !(t.rows >= 2) || !t.z || t.z.length !== t.cols * t.rows || ![...t.z].every(Number.isFinite)) at('terrain is not a whole height grid');
+    else if (t.x0 > hole.bounds.minX + 0.01 || t.y0 > hole.bounds.minY + 0.01 || t.x0 + (t.cols - 1) * t.step < hole.bounds.maxX - 0.01 || t.y0 + (t.rows - 1) * t.step < hole.bounds.maxY - 0.01) at('terrain does not cover bounds');
+  }
   const sl = hole.green && hole.green.slope;
   if (!sl || !Array.isArray(sl.cells)) at('green.slope.cells is missing');
   else {

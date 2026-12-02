@@ -1079,6 +1079,46 @@ function drawWire(ctx, hole, toPx) {
   }
 }
 
+/** Hillshade strength: grades are exaggerated this many times before lighting, and a face lit
+ *  square-on or turned fully away reaches this alpha. A 3 % fairway roll reads; a bank reads dark. */
+export const TERRAIN_SHADE_EXAG = 7;
+export const TERRAIN_SHADE_ALPHA = 0.26;
+
+/** Light minus flat for one terrain node: > 0 faces the light (top left of the screen), < 0 away. */
+export function terrainShadeAt(t, c, r) {
+  const z = t.z; const at = (cc, rr) => z[Math.max(0, Math.min(t.rows - 1, rr)) * t.cols + Math.max(0, Math.min(t.cols - 1, cc))];
+  const gx = (at(c + 1, r) - at(c - 1, r)) / (2 * t.step) * TERRAIN_SHADE_EXAG;   // uphill grade, +x
+  const gy = (at(c, r + 1) - at(c, r - 1)) / (2 * t.step) * TERRAIN_SHADE_EXAG;   // uphill grade, +y
+  const n = Math.hypot(gx, gy, 1);
+  const L = [-0.5, 0.5, 0.707];                     // from up-left (screen), 45 deg high
+  return (-gx * L[0] - gy * L[1] + L[2]) / n - L[2];
+}
+
+function paintTerrainShade(ctx, hole, toPx) {
+  const t = hole.terrain;
+  const make = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
+  const cv = make(t.cols, t.rows);
+  const c2 = cv.getContext('2d');
+  const img = c2.createImageData(t.cols, t.rows);
+  for (let r = 0; r < t.rows; r++) {
+    for (let c = 0; c < t.cols; c++) {
+      const v = terrainShadeAt(t, c, r);
+      const k = ((t.rows - 1 - r) * t.cols + c) * 4;  // canvas rows run DOWN the hole's y
+      const a = Math.min(1, Math.abs(v) / 0.35) * TERRAIN_SHADE_ALPHA;
+      const lum = v > 0 ? 255 : 0;
+      img.data[k] = lum; img.data[k + 1] = lum; img.data[k + 2] = v > 0 ? 235 : 20;
+      img.data[k + 3] = Math.round(a * 255);
+    }
+  }
+  c2.putImageData(img, 0, 0);
+  const [x0, y0] = toPx(t.x0 - t.step / 2, t.y0 + (t.rows - 0.5) * t.step);
+  const [x1, y1] = toPx(t.x0 + (t.cols - 0.5) * t.step, t.y0 - t.step / 2);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(cv, x0, y0, x1 - x0, y1 - y0);
+  ctx.restore();
+}
+
 /** Rasterise a whole hole. Returns { canvas, ppy, minX, minY, w, h }. */
 export function buildMap(hole, theme) {
   const pal = paletteFor(theme);
@@ -1289,6 +1329,12 @@ export function buildMap(hole, theme) {
     const [px, py] = toPx(d.at[0], d.at[1]);
     drawDecorSprite(ctx, d.kind, px, py, MAP_PPY, ((d.rot || 0) * Math.PI) / 180, pal);
   }
+
+  // THE REAL GROUND, SHADED (2026-12-02, Matt: "The fairways should have breaks etc."). A hole that
+  // carries `terrain` (Bay Club, from the lidar map) gets a soft hillshade over the whole ground, lit
+  // from the top left, so a slope the ball will feel is a slope the player can see. One pixel per
+  // terrain node, scaled up smoothed; the wood is its own layer above it.
+  if (hole.terrain) paintTerrainShade(ctx, hole, toPx);
 
   // THE SLOPE READ IS NOT IN THE MAP ANY MORE. It is drawn per frame, at screen resolution, by
   // `drawSlope` below - see its header for why a raster at MAP_PPY could not carry it.

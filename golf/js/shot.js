@@ -1185,7 +1185,8 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
   // by exactly as much as a putt of that length would. That is the same argument this function was
   // written on: one physics model, so "a 3 wood can be holed" needs no second one.
   //
-  // Off the green the gradient is zero and this is the straight line it always was. Measured cost:
+  // Off the green the gradient is zero (unless the hole has `terrain`) and this is the straight line
+  // it always was. Measured cost:
   // 3.6 -> 5.7 ms per shot, well inside a frame.
   // ============================================================================================
   const near = [];
@@ -1206,8 +1207,9 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
     if (v2 <= 0) break;
     const speed = Math.sqrt(v2);
     if (cupCheck(hole, x, y, speed)) return { rest: [x, y], holed: true };
-    // Only inside the green's own bounding box can the ground be anything but flat.
-    if (x >= gb.minX && x <= gb.maxX && y >= gb.minY && y <= gb.maxY) {
+    // Only inside the green's own bounding box can the ground be anything but flat - unless the
+    // hole carries its REAL ground (`hole.terrain`, Bay Club 2026-12-02): then the fairway breaks too.
+    if (hole.terrain || (x >= gb.minX && x <= gb.maxX && y >= gb.minY && y <= gb.maxY)) {
       const g = slopeAt(hole, x, y);
       if (g[0] || g[1]) {
         const along = g[0] * dx + g[1] * dy;
