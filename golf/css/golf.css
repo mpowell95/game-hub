@@ -157,6 +157,13 @@
 .gf-root .gf-power { margin-top: 2px; color: var(--gf-dim); font-size: 11px; padding: 2px 7px; }
 .gf-root .gf-power[hidden] { display: none; }
 .gf-root .gf-dist { margin-top: 4px; font-size: 22px; font-weight: 800; text-shadow: var(--gf-shadow); }
+/* THE GROUND, READ OUT (2026-12-02, docs/mockups/golf/slopes.html): feet up or down to the pin,
+   then an arrow per way the lie pushes the shot. One chip a line, centred under the yardage. */
+.gf-root .gf-slope { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6px; }
+.gf-root .gf-slope[hidden] { display: none; }
+.gf-root .gf-slopechip { display: flex; align-items: center; gap: 8px; padding: 3px 10px; font-size: 17px; font-weight: 800; white-space: nowrap; }
+.gf-root .gf-slopechip svg { flex: none; display: block; }
+.gf-root .gf-slopechip b { font-size: 17px; font-weight: 800; }
 
 .gf-root .gf-tr {
   position: absolute;

@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1691';
+const CACHE = 'game-hub-v1692';
 
 const ASSETS = [
   './',
@@ -1356,15 +1356,15 @@ const REST_MANIFEST = {
   './skeeball/js/strings.js': 'd1dfd2526f',
   './golf/': 'cc7a73041c',
   './golf/index.html': 'cc7a73041c',
-  './golf/css/golf.css': '505d26e93a',
-  './golf/js/ui.js': '9818098e22',
-  './golf/js/strings.js': 'b92ce1f9c8',
+  './golf/css/golf.css': '4f83263afc',
+  './golf/js/ui.js': '5b59f5421b',
+  './golf/js/strings.js': 'd231f7c8fa',
   './golf/js/holes.js': '064415357f',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
   './golf/js/clubs.js': '5de8b3cac0',
   './golf/js/swing.js': '50dfc9ca97',
-  './golf/js/shot.js': '6a5a855602',
+  './golf/js/shot.js': 'd1fcd124c8',
   './golf/js/render.js': '5fb7fcc4f5',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': '8c4df83829',

@@ -8,9 +8,9 @@
 // The reference measured the game for FEEL, not for coefficients, so almost everything below is
 // ours (golf-reference-spec.md §20). The two numbers that are not are marked.
 
-import { CLUBS, lieOf, rollFactor } from './clubs.js';
+import { CLUBS, lieOf, rollFactor, isPutter } from './clubs.js';
 import { payingPower } from './swing.js';
-import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly } from './holes.js';
+import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight } from './holes.js';
 
 const DEG = Math.PI / 180;
 
@@ -561,20 +561,25 @@ export function dropNear(hole, from, isBad) {
 export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distanceMul = 1 }) {
   const lieKind = surfaceAt(hole, from[0], from[1]);
   const lie = lieOf(lieKind);
+  // THE GROUND UNDER THE BALL (2026-12-02, real-ground holes only): an uphill lie comes up short,
+  // a downhill one runs long, a ball above the feet goes left and below them right.
+  const tilt = lieTilt(hole, from, aimRad, club, lieKind);
   // `payingPower` is the power that becomes DISTANCE. Past the over-swing block's edge only a
   // fraction of each extra unit pays, so holding to the top of the arc is worth far less than the
   // raw number suggests - see swing.js's BLOCK_KEEPS_DIST.
-  const struck = club.carry * payingPower(power) * lie.power * distanceMul;
+  const struck = club.carry * payingPower(power) * lie.power * distanceMul * tilt.mul;
   // THE WIND, folded in before anything else looks at where the ball goes. The flight time is taken
   // from the UNWINDED carry: a headwind that shortens the shot also shortens the time it has to act
   // over, and solving that properly would need an iteration to buy a fraction of a yard.
   const wind = windEffect(hole, aimRad, flightMs(struck) / 1000);
-  const carry = Math.max(1, struck + wind.alongYd);
+  // ...then UPHILL AND DOWNHILL: a ball coming down onto lower ground flies on until it meets it.
+  const carry = elevatedCarry(hole, from, aimRad, Math.max(1, struck + wind.alongYd), club);
   const apex = apexYd(club, carry);
   // The miss is expressed as a lateral offset at the landing point, so the curve above and the
   // straight-line geometry agree on where the ball ends up. The wind's cross component joins it,
-  // for the same reason: one number for "how far off the aim line did it finish".
-  const sideYd = Math.tan(mishitDeg * DEG) * carry + wind.sideYd;
+  // for the same reason: one number for "how far off the aim line did it finish". The lie's own
+  // curve joins the miss: a ball above the feet is pulled exactly as a pulled swing is.
+  const sideYd = Math.tan((mishitDeg + tilt.deg) * DEG) * carry + wind.sideYd;
 
   // A tree or a power line, whichever the ball meets FIRST (2026-09-22). A wire block resolves
   // exactly like a canopy block - the ball falls where it met the wire, no penalty stroke - and
@@ -1247,6 +1252,83 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
     }
   }
   return { rest: [x, y], holed: false };
+}
+
+// ================================================================================================
+// UNEVEN LIES AND UPHILL / DOWNHILL HOLES (2026-12-02, Matt: "Uneven lies and uphill downhill
+// holes. We'll need some sort of on screen indicator as well"; numbers agreed with him on the
+// mockup docs/mockups/golf/slopes.html, "Build it"). Only a hole with REAL ground (`hole.terrain`)
+// has either; every designed course is untouched. Never on the tee box (tees are level) and never
+// with a putter in hand (a putt already reads the slope through `slopeAt`).
+//
+//   sideways   ball ABOVE the feet curves LEFT, below them RIGHT: LIE_CURVE_DEG_PER_PCT per 1 % of
+//              cross-slope, at most LIE_CURVE_MAX_DEG. The golfer is right-handed and stands on the
+//              LEFT of the aim line, so ground rising to the RIGHT of the line puts the ball above
+//              the feet.
+//   along      an UPHILL lie loses LIE_UP_PER_PCT of distance per 1 % (at most LIE_UP_MAX), a
+//              DOWNHILL lie gains LIE_DOWN_PER_PCT (at most LIE_DOWN_MAX).
+//   elevation  every yard the landing spot sits below the ball adds ELEV_YD_PER_YD of carry, every
+//              yard above takes it off (the common golf rule of thumb, not a flight model).
+// ================================================================================================
+export const LIE_CURVE_DEG_PER_PCT = 0.75;
+export const LIE_CURVE_MAX_DEG = 6;
+export const LIE_UP_PER_PCT = 0.015;
+export const LIE_UP_MAX = 0.10;
+export const LIE_DOWN_PER_PCT = 0.01;
+export const LIE_DOWN_MAX = 0.06;
+export const ELEV_YD_PER_YD = 1;
+const LIE_PROBE_YD = 2;
+
+/** The lie's effect on a full shot: { mul (distance), deg (curve, + = right), alongPct, acrossPct }.
+ *  alongPct > 0 = uphill toward the aim; acrossPct > 0 = ground rising to the RIGHT of the aim
+ *  (ball above the feet). Flat (mul 1, deg 0) wherever there is no real ground to read. */
+export function lieTilt(hole, from, aimRad, club, lieKind) {
+  const none = { mul: 1, deg: 0, alongPct: 0, acrossPct: 0 };
+  if (!hole.terrain || isPutter(club)) return none;
+  const kind = lieKind || surfaceAt(hole, from[0], from[1]);
+  if (kind === 'tee') return none;
+  const ux = Math.sin(aimRad); const uy = Math.cos(aimRad);   // along the aim
+  const rx = uy; const ry = -ux;                               // to its right
+  const r = LIE_PROBE_YD;
+  const H = (dx, dy) => terrainHeight(hole, from[0] + dx, from[1] + dy);
+  const fa = H(ux * r, uy * r); const ba = H(-ux * r, -uy * r);
+  const rr = H(rx * r, ry * r); const ll = H(-rx * r, -ry * r);
+  if (fa == null || ba == null || rr == null || ll == null) return none;
+  const alongPct = ((fa - ba) / (2 * r)) * 100;
+  const acrossPct = ((rr - ll) / (2 * r)) * 100;
+  const mul = alongPct > 0
+    ? 1 - Math.min(LIE_UP_MAX, alongPct * LIE_UP_PER_PCT)
+    : 1 + Math.min(LIE_DOWN_MAX, -alongPct * LIE_DOWN_PER_PCT);
+  const deg = -Math.max(-LIE_CURVE_MAX_DEG, Math.min(LIE_CURVE_MAX_DEG, acrossPct * LIE_CURVE_DEG_PER_PCT));
+  return { mul, deg, alongPct, acrossPct };
+}
+
+/** A carry over flat ground, landed on the REAL ground instead: lower ground further away, higher
+ *  ground sooner. Three fixed-point passes (the landing height depends on where it lands). */
+export function elevatedCarry(hole, from, aimRad, carry, club) {
+  if (!hole.terrain || isPutter(club)) return carry;
+  const h0 = terrainHeight(hole, from[0], from[1]);
+  if (h0 == null) return carry;
+  const ux = Math.sin(aimRad); const uy = Math.cos(aimRad);
+  let c = carry;
+  for (let i = 0; i < 3; i++) {
+    const h1 = terrainHeight(hole, from[0] + ux * c, from[1] + uy * c);
+    if (h1 == null) break;
+    c = Math.max(1, carry + (h0 - h1) * ELEV_YD_PER_YD);
+  }
+  return c;
+}
+
+/** What the HUD shows (2026-12-02): feet up (+) or down (-) to the pin, and what the lie does to
+ *  a shot of `shotYd` with this club along this aim: `sideYd` (+ = right), `lenYd` (+ = long).
+ *  Null on a hole without real ground. */
+export function slopeRead(hole, from, aimRad, club, shotYd) {
+  if (!hole.terrain) return null;
+  const h0 = terrainHeight(hole, from[0], from[1]);
+  const hp = terrainHeight(hole, hole.pin[0], hole.pin[1]);
+  const feet = h0 == null || hp == null ? 0 : (hp - h0) * 3;
+  const tilt = lieTilt(hole, from, aimRad, club);
+  return { feet, sideYd: Math.tan(tilt.deg * DEG) * shotYd, lenYd: (tilt.mul - 1) * shotYd, tilt };
 }
 
 /**
