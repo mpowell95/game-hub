@@ -1302,11 +1302,11 @@ function baReplay(E, x) {
   for (const m of x.mv) {
     const [who, k, a, b, , t] = m;
     if (!cur || cur.side !== who) { cur = { side: who, moves: 0, dealt: 0, specials: [], evolved: [], extra: 0, bombs: 0 }; turns.push(cur); }
-    const move = k === 's' ? { type: 'swap', a, b } : k === 'e' ? { type: 'evolve', mon: a } : { type: 'pass' };
+    const move = k === 's' ? { type: 'swap', a, b } : k === 'e' ? { type: 'evolve', mon: a } : k === 'a' ? { type: 'aim', q: a } : k === 'k' ? { type: 'pick', to: a } : k === 'b' ? { type: 'buy', item: a } : { type: 'pass' };   // a/k/b: rules v6
     const r = E.apply(s, { ...move, side: who });
     if (!r.ok) { ok = false; break; }
     const T = tot[who] || side();
-    T.moves++; cur.moves++;
+    if (k === 's' || k === 'e' || k === 'p') { T.moves++; cur.moves++; }
     if (t != null) { T.times.push(Math.max(0, (+t || 0) - lastT)); lastT = +t || 0; }
     for (const e of r.events) {
       if (e.t === 'special') { const nm = baName(e.id, e.evo); tot[e.side].specials[nm] = (tot[e.side].specials[nm] || 0) + 1; if (e.side === cur.side) cur.specials.push(nm); }

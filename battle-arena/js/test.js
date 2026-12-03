@@ -4,6 +4,7 @@
 import {
   apply, newMatch, findRuns, legalMoves, adjacent, idx, COLS, ROWS, evolveOptions,
 } from './engine.js';
+import * as E from './engine.js';
 import { chooseMove, chooseTeam, LEVELS } from './cpu.js';
 import { MONSTERS, BY_ID, unlockedIds, STARTERS, specialOf, costOf, RULES_VERSION } from './monsters.js';
 // These rules tests play version-1 matches (newMatch with no rv), so they read version 1's numbers.
@@ -379,6 +380,78 @@ const TEAM = [['emberkit', 'driplet'], ['zapup', 'sproutle']];
   }
   ok(`3,000 hard openings: none ends the match, none leaves the other side under 40 (lowest ${low})`, ended === 0 && low >= 40);
   ok(`...and no opening turn is longer than 3 moves (longest ${longest})`, longest <= 3);
+}
+
+
+// --- rules v6 (2026-12-03, admin devices only) ----------------------------------------------------------------------------
+{
+  const v6 = (teams, seed = 11) => E.newMatch({ seed, teams, first: 0, rv: 6 });
+  // A board attack waits for its aim, then charges only the partner.
+  let s = v6([['emberkit', 'sproutle'], ['driplet', 'hexowl']]);
+  s.sides[0].mons[0].energy = costOf('emberkit', 6);
+  s.sides[0].mons[0].went = false;
+  let fired = null;
+  for (const mv of E.legalMoves(s)) { const r = E.apply(s, { type: 'swap', a: mv.a, b: mv.b, side: 0 }); if (r.ok && r.state.wait && r.state.wait.t === 'aim') { fired = r; break; } }
+  ok('rules v6: a board attack waits to be aimed', !!fired && fired.state.wait.mon === 0);
+  if (fired) {
+    const before = fired.state.sides[0].mons[0].energy;
+    ok('rules v6: nothing else moves while it waits', !E.apply(fired.state, { type: 'swap', a: 0, b: 1, side: 0 }).ok && E.evolveOptions(fired.state).length === 0);
+    const r = E.apply(fired.state, { type: 'aim', q: 1, side: 0 });
+    const self = r.events.filter((e) => e.t === 'energy' && e.side === 0 && e.mon === 0).reduce((n, e) => n + e.gained, 0);
+    const cols = r.events.find((e) => e.t === 'cols');
+    ok('rules v6: the aimed column lands in the chosen half', r.ok && cols && cols.cols.every((c) => c >= 3));
+    ok('rules v6: the attacker gets nothing from its own attack', r.ok && self === 0 && r.state.sides[0].mons[0].energy === before);
+    ok('rules v6: the same aim on the same match lands the same (seeded)', JSON.stringify(E.apply(fired.state, { type: 'aim', q: 1, side: 0 }).state.board) === JSON.stringify(r.state.board));
+  }
+  // Pieces past a full bar are kept (one more bar at most); a special spends its cost.
+  s = v6([['driplet', 'sproutle'], ['emberkit', 'hexowl']]);
+  const cost = costOf('driplet', 6);
+  s.sides[0].mons[0].energy = cost + 3; s.sides[0].mons[0].went = false;
+  const r2 = E.apply(s, { type: 'swap', ...E.legalMoves(s)[0], side: 0 });
+  const sp = r2.events.find((e) => e.t === 'special' && e.side === 0 && e.mon === 0);
+  ok('rules v6: what is past a full bar stays after the attack', !!sp && r2.state.sides[0].mons[0].energy >= 3);
+  // Chill: the next attack does half damage; nothing takes a move away.
+  s = v6([['frostling', 'sproutle'], ['driplet', 'hexowl']]);
+  s.sides[0].mons[0].energy = costOf('frostling', 6);
+  const r3 = E.apply(s, { type: 'swap', ...E.legalMoves(s)[0], side: 0 });
+  ok('rules v6: Frostling chills instead of freezing', r3.events.some((e) => e.t === 'chill' && e.side === 1) && !r3.events.some((e) => e.t === 'freeze'));
+  // The bomb pot and the berry shop.
+  s = v6([['driplet', 'sproutle'], ['emberkit', 'hexowl']]);
+  s.pot = { side: 0, n: 6 }; s.wait = { t: 'pick', side: 0, n: 6 };
+  const r4 = E.apply(s, { type: 'pick', to: 1, side: 0 });
+  ok('rules v6: a bomb\'s pieces go to the monster picked', r4.ok && r4.events.some((e) => e.t === 'energy' && e.mon === 1 && e.gained === 6) && !r4.state.wait && !r4.state.pot);
+  const r5 = E.apply(s, { type: 'pick', to: 'b', side: 0 });
+  ok('rules v6: or +2 berries', r5.ok && r5.state.sides[0].berries === 2);
+  s = v6([['driplet', 'sproutle'], ['emberkit', 'hexowl']]);
+  s.sides[0].berries = 2; s.sides[0].hp = 60;
+  const r6 = E.apply(s, { type: 'buy', item: 'heal', side: 0 });
+  ok('rules v6: 2 berries buy Heal 5 and no move is spent', r6.ok && r6.state.sides[0].hp === 65 && r6.state.sides[0].berries === 0 && r6.state.movesLeft === s.movesLeft);
+  ok('rules v6: no shop on an older match', !E.apply({ ...s, rv: 5 }, { type: 'buy', item: 'heal', side: 0 }).ok);
+  // A soak: never under 2 moves, never fed by its own attack, never a bomb timer, nothing after a blast lines up.
+  let r0 = 5; const R = () => (r0 = (Math.imul(r0, 1103515245) + 12345) >>> 0) / 4294967296;
+  let under = 0, selfFed = 0, ticks = 0, errs = 0;
+  for (let g = 0; g < 120; g++) {
+    const ids = MONSTERS.map((m) => m.id);
+    let a, b; do { a = [ids[g % 12], ids[(g * 5 + 3) % 12]]; b = [ids[(g * 7 + 1) % 12], ids[(g * 11 + 6) % 12]]; } while (false);
+    if (new Set(a.concat(b)).size < 4 || BY_ID[a[0]].el === BY_ID[a[1]].el || BY_ID[b[0]].el === BY_ID[b[1]].el) continue;
+    let m = E.newMatch({ seed: 900 + g, teams: [a, b], first: g % 2, rv: 6 });
+    let atk = null;
+    for (let i = 0; i < 900 && m.winner == null; i++) {
+      const mv = chooseMove(m, 'medium', R); const r = E.apply(m, { ...mv, side: m.turn });
+      if (!r.ok) { errs++; break; }
+      for (const e of r.events) {
+        if (e.t === 'turn' && e.moves < 2) under++;
+        if (e.t === 'tick') ticks++;
+        if (e.t === 'aimWait') atk = [e.side, e.mon];
+        if (e.t === 'energy' && mv.type === 'aim' && atk && e.side === atk[0] && e.mon === atk[1]) selfFed += e.gained;
+      }
+      m = r.state;
+    }
+  }
+  ok('rules v6 soak: no errors', errs === 0);
+  ok('rules v6 soak: every turn has 2+ moves', under === 0, String(under));
+  ok('rules v6 soak: no attacker feeds itself', selfFed === 0, String(selfFed));
+  ok('rules v6 soak: bombs have no timer', ticks === 0);
 }
 
 // --- unlocks --------------------------------------------------------------------------------------------
