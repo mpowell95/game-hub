@@ -1183,6 +1183,9 @@ console.log('\n-- 10e. A PENALTY DROP MOVES THE BALL --');
         const dist = distYd([x, y], target);
         const r = SH.resolveShot({ hole, from: [x, y], aimRad: aim, club: wedge, power: Math.min(1, dist / (wedge.carry * lieOf(surfaceAt(hole, x, y)).power)), mishitDeg: 0, distanceMul: 1 });
         if (!r.penalty) continue;
+        // A ball that finished OUT OF BOUNDS (a house beside the pond, Bay Club 7) is stroke and
+        // distance: played again from where it was struck, by the rule. Not this probe's business.
+        if (r.oob) continue;
         tried++;
         const moved = distYd([x, y], r.rest);
         worst = Math.min(worst, moved);
@@ -2317,13 +2320,18 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
       const trees = treesOf(h);
       for (let a = -25; a <= 25; a += 3) {
         for (const club of [CLUBS[0], CLUBS[1], CLUBS[4]]) {
-          const r = SH.resolveShot({ hole: h, from: [...h.tee], aimRad: a * DEGR, club, power: 1, mishitDeg: 0 });
+          const trace = [];
+          const r = SH.resolveShot({ hole: h, from: [...h.tee], aimRad: a * DEGR, club, power: 1, mishitDeg: 0, trace });
           if (!(r.rollYd > 0.5) || r.blocked || r.penalty) continue;
+          // The ball's own path (2026-12-03): on real ground a run-out CURVES, and a straight line
+          // from landing to rest crossed a Bay Club 5 trunk the ball itself missed by 0.14 yd.
           const N = 120;
-          for (let i = 0; i <= N; i++) {
+          // (its last 0.4 yd left out: a ball a trunk STOPS ends its walk just inside it, then backs off)
+          const pts = h.terrain ? trace.slice(0, -8).filter((_, k) => k % 4 === 0) : null;
+          for (let i = 0; i <= (pts ? pts.length - 1 : N); i++) {
             const q = i / N;
-            const x = r.landing[0] + (r.rest[0] - r.landing[0]) * q;
-            const y = r.landing[1] + (r.rest[1] - r.landing[1]) * q;
+            const x = pts ? pts[i][0] : r.landing[0] + (r.rest[0] - r.landing[0]) * q;
+            const y = pts ? pts[i][1] : r.landing[1] + (r.rest[1] - r.landing[1]) * q;
             if (surfaceAt(h, x, y) === 'water') {
               dryAcrossWater++;
               if (!firstWet) firstWet = `${c.id} hole ${h.n}, ${club.id} rolling ${r.rollYd.toFixed(0)} yds`;
@@ -2953,7 +2961,11 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
           // "Near the tee" = the first 100 yd (2026-12-02, holes 4-6: it was 120, and a drive aimed
           // 15 deg off line that flies 120 yd before reaching the woods past the chute's end, on holes
           // 4 and 6, is a shot into the trees, not a tree in front of the tee). Par 3: 60 % of it.
-          if (r.blocked && distYd(r.rest, h.tee) < (h.par === 3 ? Math.min(100, h.cardYards * 0.6) : 100)) stuck.push(`hole ${h.n} ${d}deg x${power}`);
+          // Measured at the TREE (2026-12-03, hole 7): a drive across the pond that hits a tree 160 yd
+          // out and drops in the water is replayed from where it crossed in, beside the tee - real
+          // golf's water rule, not a tree in front of the tee.
+          const hitAt = r.blocked && r.blocked.at ? r.blocked.at : r.rest;
+          if (r.blocked && distYd(hitAt, h.tee) < (h.par === 3 ? Math.min(100, h.cardYards * 0.6) : 100)) stuck.push(`hole ${h.n} ${d}deg x${power}`);
         }
       }
     }

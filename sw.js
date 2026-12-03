@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1699';
+const CACHE = 'game-hub-v1700';
 
 const ASSETS = [
   './',
@@ -899,7 +899,7 @@ const REST_MANIFEST = {
   './js/game-stats.js': '7ae7c6fdfe',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': 'e18bb9122c',
+  './js/game-stats-ui.js': '80c5c6d501',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -951,7 +951,7 @@ const REST_MANIFEST = {
   './js/leaderboard2-ui.js': 'f76951b049',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
-  './js/leaderboard-rank.js': 'b8f78023f9',
+  './js/leaderboard-rank.js': 'f3c06d4ebe',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
   './js/word-weaver-points.js': 'e5f235fb00',
@@ -1361,14 +1361,14 @@ const REST_MANIFEST = {
   './golf/index.html': 'cc7a73041c',
   './golf/css/golf.css': '692510ceb9',
   './golf/js/ui.js': '1db01d5f9e',
-  './golf/js/strings.js': 'b60bc33099',
+  './golf/js/strings.js': 'c9338e5e9d',
   './golf/js/holes.js': '15611533f0',
   './golf/js/world.js': '2622063f5a',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
   './golf/js/clubs.js': '5de8b3cac0',
   './golf/js/swing.js': '50dfc9ca97',
-  './golf/js/shot.js': '2c244206da',
+  './golf/js/shot.js': '11a9592a27',
   './golf/js/render.js': 'c542dbfd16',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': '8c4df83829',
@@ -1383,7 +1383,7 @@ const REST_MANIFEST = {
   './golf/courses/redmesa.js': '633a4b2521',
   './golf/courses/oasissands.js': 'b26e3a67c2',
   './golf/courses/coralkeys.js': 'ef13657708',
-  './golf/courses/bayclub.js': 'a079230645',
+  './golf/courses/bayclub.js': 'd0e00dce45',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',

@@ -318,6 +318,8 @@ export const GOLF_COURSE_PAR = {
   coralkeys3: 11, coralkeys3b: 12, coralkeys3c: 12, coralkeys9: 35,
   bayclub3: 12,
   bayclub3b: 12,   // Bay Club holes 4-6 (2026-12-02): 3 4 5
+  bayclub3c: 11,   // Bay Club holes 7-9 (2026-12-03): 4 4 3
+  bayclub9: 35,    // Bay Club's front nine: 4 4 4 3 4 5 4 4 3
 };
 
 /** Golf's board number: the player's best round on the named course, as a score to par.
