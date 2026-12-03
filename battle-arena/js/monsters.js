@@ -134,7 +134,7 @@ const V4 = {
 };
 /** Version 6 (2026-12-03, Matt: "Go. Admin only"): the redesign (engine.js `v6`), ADMIN DEVICES ONLY, vs the computer, until Matt
  *  says "release it". Not yet RULES_VERSION: players and online stay on 5. Only what differs from MONSTERS is listed. */
-export const NEXT_RULES = 6;
+export const NEXT_RULES = 7;   // 6 until 2026-12-03 evening; v6 matches keep V6
 const V6 = {
   frostling: { cost: 6, sp: { dmg: 11, chill: true }, evo: { dmg: 16, chill: true } },
   driplet: { cost: 5, sp: { dmg: 13 }, evo: { dmg: 18 } },
@@ -147,7 +147,18 @@ const V6 = {
   thornpaw: { cost: 6, sp: { dmg: 5, heal: 6, convert: 3 }, evo: { dmg: 8, heal: 10, convert: 4 } },
   sproutle: { cost: 6, sp: { dmg: 11, heal: 5 }, evo: { dmg: 16, heal: 9 } },
 };
-const OLD = { 1: V1, 2: V2, 3: V3, 4: V4, 6: V6 };
+/** Version 7 (2026-12-03, Matt: "build all 5. admin only"): engine.js `v7`. V6's numbers plus these. */
+const V7 = {
+  ...V6,
+  driplet: { cost: 5, sp: { dmg: 13 }, evo: { dmg: 17 } },
+  frostling: { cost: 6, sp: { dmg: 11, chill: true }, evo: { dmg: 16, chill: true } },
+  prismote: { cost: 11, sp: { dmg: 17 }, evo: { dmg: 26 } },
+  gloomite: { cost: 6, sp: { dmg: 8, drain: 2 }, evo: { dmg: 14, drain: 3 } },
+  stormhorn: { cost: 5, sp: { dmg: 10, chain: 1 }, evo: { dmg: 15, chain: 2 } },
+  zapup: { cost: 4, sp: { dmg: 6, block: 2 }, evo: { dmg: 10, block: 3 } },
+  thornpaw: { cost: 6, sp: { dmg: 5, heal: 7, convert: 3 }, evo: { dmg: 8, heal: 11, convert: 4 } },
+};
+const OLD = { 1: V1, 2: V2, 3: V3, 4: V4, 6: V6, 7: V7 };
 /** The numbers a match of rules version `rv` uses (absent = 1). The current version reads MONSTERS. */
 const defOf = (id, rv) => { const v = OLD[rv || 1]; return (v && v[id]) || BY_ID[id]; };
 export const costOf = (id, rv = RULES_VERSION) => { const d = defOf(id, rv); return d ? d.cost : 1; };

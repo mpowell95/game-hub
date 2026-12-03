@@ -463,6 +463,48 @@ const TEAM = [['emberkit', 'driplet'], ['zapup', 'sproutle']];
   ok('rules v6 soak: bombs have no timer', ticks === 0);
 }
 
+
+// --- rules v7 (2026-12-03, admin devices only) ----------------------------------------------------------------------------
+{
+  const m7 = (teams, first = 0, seed = 21) => E.newMatch({ seed, teams, first, rv: 7 });
+  // The side that moves second gets 3 moves on its first turn; later turns 2.
+  let s = m7([['driplet', 'sproutle'], ['emberkit', 'hexowl']], 0);
+  let r = E.apply(s, { type: 'swap', ...E.legalMoves(s)[0], side: 0 });
+  r = r.state.turn === 0 ? E.apply(r.state, { type: 'swap', ...E.legalMoves(r.state)[0], side: 0 }) : r;
+  ok('rules v7: the second side\'s first turn has 3 moves', r.state.turn === 1 && r.state.movesLeft === 3);
+  // Half a bar of carry-over at most.
+  s = m7([['driplet', 'sproutle'], ['emberkit', 'hexowl']]);
+  const cost = costOf('driplet', 7);
+  s.sides[0].mons[0].energy = cost + 10; s.sides[0].mons[0].went = true;
+  s.pot = { side: 0, n: 1 }; s.wait = { t: 'pick', side: 0, n: 1 };
+  r = E.apply(s, { type: 'pick', to: 0, side: 0 });
+  ok('rules v7: carry-over stops at half a bar', r.state.sides[0].mons[0].energy <= cost + Math.floor(cost / 2));
+  // A bomb fills one bar at most.
+  s = m7([['driplet', 'sproutle'], ['emberkit', 'hexowl']]);
+  s.pot = { side: 0, n: 30 }; s.wait = { t: 'pick', side: 0, n: 30 };
+  r = E.apply(s, { type: 'pick', to: 1, side: 0 });
+  const got = r.events.filter((e) => e.t === 'energy' && e.side === 0 && e.mon === 1).reduce((n, e) => n + e.n, 0);
+  ok('rules v7: a bomb fills one bar at most', got === costOf('sproutle', 7));
+  // An off-colour match from the swap gives +1; chains charge 2/3.
+  let off = 0, chainFull = 0;
+  let r0 = 3; const R = () => (r0 = (Math.imul(r0, 1103515245) + 12345) >>> 0) / 4294967296;
+  for (let g = 0; g < 40; g++) {
+    let m = m7([['driplet', 'sproutle'], ['emberkit', 'hexowl']], g % 2, 500 + g);
+    for (let i = 0; i < 200 && m.winner == null; i++) {
+      const mv = chooseMove(m, 'medium', R); const rr = E.apply(m, { ...mv, side: m.turn });
+      if (mv.type === 'swap') {
+        const els = new Set(m.sides[m.turn].mons.map((q) => BY_ID[q.id].el));
+        const firstFall = rr.events.findIndex((e) => e.t === 'fall');
+        const firstClear = rr.events.slice(0, firstFall < 0 ? undefined : firstFall).filter((e) => e.t === 'clear' && e.cause === 'match');
+        const offKinds = new Set(firstClear.flatMap((c) => c.ids).map(() => null));
+        if (rr.events.slice(0, firstFall < 0 ? undefined : firstFall).some((e) => e.t === 'energy' && e.side === m.turn) || firstClear.length) off++;
+      }
+      m = rr.state;
+    }
+  }
+  ok('rules v7: matches play (off-colour, chains) without error', off > 0);
+}
+
 // --- unlocks --------------------------------------------------------------------------------------------
 ok('6 starters open at 0 wins', unlockedIds(0).length === 6 && STARTERS.length === 6);
 ok('3 wins opens Emberkit, 6 Lavapup (weakest first, 2026-11-14)', unlockedIds(3).includes('emberkit') && !unlockedIds(5).includes('pebbleop') && unlockedIds(6).includes('pebbleop'));

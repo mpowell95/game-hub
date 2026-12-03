@@ -1015,3 +1015,8 @@ html[lang="es"] .ba-root .ba-pop.is-extra { font-size: min(36px, 6.4vw); }   /* 
 .ba-root .ba-potbtn b { font-size: 20px; font-weight: 900; white-space: nowrap; }
 .ba-root .ba-stat-berry.is-shop { cursor: pointer; border-radius: 10px; box-shadow: 0 0 0 2px #ffce3a; padding: 0 4px; }
 .ba-root .ba-badge.is-chill svg { filter: drop-shadow(0 0 4px #bfe6ff); }
+/* v6+/v7: the shop button in the top row (lit with 2+ berries on your turn), the stage flag */
+.ba-root .ba-shopbtn { position: relative; color: #d42a4a; opacity: .45; }
+.ba-root .ba-shopbtn.is-on { opacity: 1; box-shadow: 0 0 0 2px #ffce3a; }
+.ba-root .ba-shopbtn b { position: absolute; right: -4px; bottom: -4px; min-width: 20px; height: 20px; border-radius: 10px; background: #ffce3a; color: #000; font-size: 15px; font-weight: 900; line-height: 20px; text-align: center; }
+.ba-root .ba-stagebtn svg { color: #f4efe6; }
