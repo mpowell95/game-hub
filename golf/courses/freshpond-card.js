@@ -9,7 +9,7 @@ export const FRESH_POND_CARD = {
   name: 'Fresh Pond',
   theme: 'pine',
   blurbKey: 'blurb_freshpond',
-  v: 'cf38cb4e4ec1',   // the course files this scorecard belongs with (freshpond.js `V`)
+  v: '4436783975e4',   // the course files this scorecard belongs with (freshpond.js `V`)
   holes: [
     { n: 1, par: 4, cardYards: 404.4, view: {"minX":-64,"maxX":65,"minY":-55,"maxY":472} },
     { n: 2, par: 4, cardYards: 314.7, view: {"minX":-63,"maxX":107,"minY":-55,"maxY":353} },

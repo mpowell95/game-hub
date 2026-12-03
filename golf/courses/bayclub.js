@@ -20,12 +20,13 @@
 
 import { offsetOutline, slopeFrom } from '../js/holegen.js';
 import { courseMap } from '../js/world.js';
-import { MAP_HASH, BOUNDS, GREENS, SURFACES, DECOR, DEEP } from './bayclub-map.js';
+import { MAP_HASH, BOUNDS, GREENS, SURFACES, DECOR, DEEP, GRASS, TREES } from './bayclub-map.js';
 import { GROUND_HASH, TERRAIN } from './bayclub-ground.js';
 
 const TREE_TYPES = [
   { name: 'oak', trunk: 1.0, canopy: 8.0, height: 13 },     // the hardwoods that line every hole
   { name: 'pine', trunk: 0.6, canopy: 4.5, height: 18 },
+  { name: 'shrub', shape: 'bush', trunk: 0.5, canopy: 1.8, height: 2.4 },   // the grass types' bushes (2026-12-03): a low shot is stopped, a lofted one clears
 ];
 
 /** The whole map as woods: trees grow wherever the map has no grass (holes.js NO_BELT_TREE). */
@@ -48,9 +49,9 @@ const collar = (g) => {
 // bayclub-ground.js (the lidar heights). A phone keeps each and re-downloads only the one whose bytes
 // changed. Each part states its own content hash; this file checks them, so a phone can never play
 // a new hole list on an old map.
-if (MAP_HASH !== "419560020d9c" || GROUND_HASH !== "eb808ed06a4f") throw new Error('[golf] Bay Club: a part of the course is out of date');
+if (MAP_HASH !== "2a9a5e170738" || GROUND_HASH !== "eb808ed06a4f") throw new Error('[golf] Bay Club: a part of the course is out of date');
 
-const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, deep: DEEP },
+const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, deep: DEEP, grass: GRASS, trees: TREES },
   { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 9100), collar, slopeFrom });
 
 // -------------------------------------------------------------------- hole 1 ----
@@ -301,4 +302,4 @@ export const BAY_CLUB = {
 export default BAY_CLUB;
 
 /** This file's own content hash (before this line); bayclub-card.js names the one it expects. */
-export const V = '4ea2302a2e61';
+export const V = '47e26f189ed5';

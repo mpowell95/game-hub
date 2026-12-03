@@ -296,6 +296,7 @@ export const TREE_FILL = {
   cypress: ['#25502c', '#16321b'],
   deadtree: ['#7a6a55', '#4a3f30'],    // NO green - see treeShapes' `dead` row
   bush: ['#5fae3a', '#3a7522'],
+  shrub: ['#3f6024', '#1f3313'],   // the real courses' bushes (2026-12-03, grass-types mockup)
   palm: ['#4f9a4a', '#2e6b2c'],
   saguaro: ['#3f7a3a', '#22421f'],
   paloverde: ['#7f9a3f', '#4c6224'],
@@ -365,6 +366,11 @@ export function fillsFor(pal) {
     // Tall grass (2026-09-23): the rough's own colour, a shade deeper and yellower, so it reads as
     // longer grass of the same field on every look rather than as a new material.
     tallGrass: pal.tallGrass || grassDeeper(pal.heavyRough),
+    // The grass types (2026-12-03, docs/mockups/golf/grass-types.html): the mockup's colours.
+    longRough: pal.longRough || '#5a6b22',
+    fescue: pal.fescue || '#9d9a52',
+    pineStraw: pal.pineStraw || '#9a6a3a',
+    wasteArea: pal.wasteArea || '#d6c79c',
     // Out of bounds (2026-09-24): the light rough's own ground, washed paler; the stakes say the rest.
     oob: pal.oob || pal.lightRough,
     fairwayBunker: pal.sand,
@@ -412,6 +418,95 @@ function drawHedges(ctx, hole, toPx) {
 }
 
 export function paletteFor(theme) { return THEMES[theme] || PALETTE; }
+
+/** THE GRASS TYPES' TEXTURES (2026-12-03, Matt: "build the grass types mockup"; the mockup's
+ *  drawing, in yards). Paints `kind`'s detail over box `bb` (yards) into an already clipped `ctx`.
+ *  Seeded per 8 yd cell of the ground itself, so two map tiles that share an edge draw the same
+ *  blades there. Strokes of one colour go in one path (a tile holds tens of thousands of them). */
+export const GRASS_KINDS = new Set(['longRough', 'fescue', 'pineStraw', 'wasteArea']);
+function grassTexture(ctx, kind, bb, toPx, coarse) {
+  const C = 8;
+  const P = MAP_PPY;
+  const cells = [];
+  for (let cy = Math.floor(bb.minY / C); cy <= Math.floor(bb.maxY / C); cy++) {
+    for (let cx = Math.floor(bb.minX / C); cx <= Math.floor(bb.maxX / C); cx++) cells.push([cx, cy]);
+  }
+  const rndOf = (cx, cy, k) => mulberry32(((cx * 73856093) ^ (cy * 19349663) ^ (k * 83492791)) >>> 0);
+  const blobs = (alphaA, alphaB, per, rmin, rmax) => {
+    for (const [cx, cy] of cells) {
+      const r = rndOf(cx, cy, 1);
+      for (let i = 0; i < per; i++) {
+        const [px, py] = toPx(cx * C + r() * C, cy * C + r() * C);
+        ctx.fillStyle = r() < 0.5 ? alphaA : alphaB;
+        ctx.beginPath(); ctx.ellipse(px, py, (rmin + r() * (rmax - rmin)) * P, (rmin + r() * (rmax - rmin)) * P * 0.75, r() * 3, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  };
+  const strokes = (cols, per, draw, lw) => {
+    ctx.lineWidth = Math.max(1, P * lw); ctx.lineCap = 'round';
+    const paths = cols.map(() => []);
+    for (const [cx, cy] of cells) {
+      const r = rndOf(cx, cy, 2);
+      for (let i = 0; i < per; i++) { const k = (r() * cols.length) | 0; paths[k].push(draw(cx * C + r() * C, cy * C + r() * C, r)); }
+    }
+    cols.forEach((col, k) => {
+      ctx.strokeStyle = col; ctx.beginPath();
+      for (const seg of paths[k]) seg(ctx);
+      ctx.stroke();
+    });
+  };
+  if (kind === 'longRough') {
+    blobs('rgba(40,52,14,.35)', 'rgba(120,140,50,.18)', 1, 3, 6);
+    if (coarse) return;
+    const V = (x, y, r, size) => { const [px, py] = toPx(x, y); const a = size * P; const l = (r() - 0.5) * 0.5;
+      return (c) => { c.moveTo(px - a * 0.5 + l * a, py - a); c.lineTo(px, py); c.lineTo(px + a * 0.5 + l * a, py - a); }; };
+    strokes(['#76893a'], 14, (x, y, r) => V(x, y, r, 1.0), 0.32);
+    strokes(['#3f4c16'], 10, (x, y, r) => V(x, y, r, 0.9), 0.3);
+  } else if (kind === 'fescue') {
+    blobs('rgba(200,190,120,.25)', 'rgba(90,95,40,.25)', 1, 3, 6);
+    if (coarse) return;
+    // wispy blades in clumps, leaning with the wind, a few seed heads
+    strokes(['#e0d592', '#cfc27a', '#7d7a3a', '#b9b067'], 40, (x, y, r) => {
+      const [px, py] = toPx(x, y); const len = (0.9 + r() * 1.2) * P; const lean = -0.6 + r() * 0.5;
+      return (c) => { c.moveTo(px, py); c.quadraticCurveTo(px + lean * len * 0.4, py - len * 0.6, px + lean * len, py - len); };
+    }, 0.26);
+    ctx.fillStyle = '#efe6b0';
+    for (const [cx, cy] of cells) {
+      const r = rndOf(cx, cy, 3);
+      for (let i = 0; i < 5; i++) { const [px, py] = toPx(cx * C + r() * C, cy * C + r() * C); ctx.fillRect(px, py, Math.max(1.5, P * 0.6), Math.max(1.5, P * 0.6)); }
+    }
+  } else if (kind === 'pineStraw') {
+    blobs('rgba(70,45,20,.25)', 'rgba(70,45,20,.18)', 1, 2, 5);
+    if (coarse) return;
+    strokes(['#c48c52', '#6e4a26', '#d9a467', '#8a5a2e'], 70, (x, y, r) => {
+      const [px, py] = toPx(x, y); const a = r() * Math.PI; const l = (0.4 + r() * 0.6) * P;
+      return (c) => { c.moveTo(px, py); c.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); };
+    }, 0.22);
+  } else if (kind === 'wasteArea') {
+    if (!coarse) {
+      for (const [col, k] of [['#c2b183', 4], ['#e6dab6', 5]]) {
+        ctx.fillStyle = col;
+        for (const [cx, cy] of cells) {
+          const r = rndOf(cx, cy, k);
+          for (let i = 0; i < 70; i++) { const [px, py] = toPx(cx * C + r() * C, cy * C + r() * C); ctx.fillRect(px, py, Math.max(1, P * 0.4), Math.max(1, P * 0.4)); }
+        }
+      }
+    }
+    // scrub clumps and a few pebbles
+    strokes(['#6e812c', '#8a9a40'], 3, (x, y, r) => {
+      const segs = []; for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (r() - 0.5) * 1.8; const l = (0.9 + r() * 1.1) * P; segs.push([a, l]); }
+      const [px, py] = toPx(x, y);
+      return (c) => { for (const [a, l] of segs) { c.moveTo(px, py); c.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); } };
+    }, 0.3);
+    ctx.fillStyle = '#9b9a8e';
+    for (const [cx, cy] of cells) {
+      const r = rndOf(cx, cy, 6);
+      if (r() < 0.6) continue;
+      const [px, py] = toPx(cx * C + r() * C, cy * C + r() * C);
+      ctx.beginPath(); ctx.ellipse(px, py, P * 0.6, P * 0.48, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
 
 function tracePoly(ctx, poly, toPx) {
   ctx.beginPath();
@@ -1149,6 +1244,24 @@ export function buildMap(hole, theme, win = null) {
   const near = (bb) => !big || (bb.maxX > b.minX - PAD && bb.minX < b.maxX + PAD && bb.maxY > b.minY - PAD && bb.minY < b.maxY + PAD);
   const inWin = (bb) => (win ? { minX: Math.max(bb.minX, b.minX - 2), maxX: Math.min(bb.maxX, b.maxX + 2), minY: Math.max(bb.minY, b.minY - 2), maxY: Math.min(bb.maxY, b.maxY + 2) } : bb);
   const winSeed = win ? Math.round(b.minX * 31 + b.minY * 17) : 0;
+  // THE GRASS FIELD (2026-12-03, world.js / holes.js grassReader): over ground `under`, each entry's
+  // loops filled EVEN-ODD with its kind, lowest first, clipped by the caller to that ground. The same
+  // rule the lie reads, so what is painted is what the ball lies on.
+  const grassOver = (ctx, under, bb) => {
+    for (const g of hole.grass || []) {
+      if (g.within !== under) continue;
+      const loops = g.loops.filter((l) => { const lb = bboxOf(l); return lb.maxX > bb.minX && lb.minX < bb.maxX && lb.maxY > bb.minY && lb.minY < bb.maxY; });
+      if (!loops.length) continue;
+      ctx.save();
+      ctx.beginPath();
+      for (const l of loops) l.forEach((p, i) => { const [x, y] = toPx(p[0], p[1]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      ctx.clip('evenodd');
+      ctx.fillStyle = FILL[g.kind];
+      ctx.fillRect(0, 0, w, h);
+      if (K > 0.6 || coarse) grassTexture(ctx, g.kind, bb, toPx, coarse || K <= 0.6);
+      ctx.restore();
+    }
+  };
   const nearTrees = !big ? treesOf(hole)
     : treesOf(hole).filter((t) => t.x > b.minX - PAD && t.x < b.maxX + PAD && t.y > b.minY - PAD && t.y < b.maxY + PAD);
   const w = Math.ceil((b.maxX - b.minX) * MAP_PPY);
@@ -1174,6 +1287,7 @@ export function buildMap(hole, theme, win = null) {
   if (hole.base === 'lightRough' || hole.base === 'heavyRough' || hole.base === 'trees') {
     if (K > 0.6) scatterTufts(ctx, b, toPx, tintOf(FILL[hole.base] || pal.heavyRough, 1.18), (hole.n | 0) * 733 + 11 + winSeed);
   }
+  if (hole.grass) grassOver(ctx, hole.base, b);   // pine straw on the woods floor
   // AN OCEAN BASE (2026-09-29, Coral Keys): swell lines across the open water, and a band of pale
   // SHALLOWS round every island, drawn as a wide stroke of each land outline before the land is
   // painted over its inner half. Art only - the lie is still `water` everywhere no land covers.
@@ -1217,6 +1331,10 @@ export function buildMap(hole, theme, win = null) {
       ctx.clip();
       if (K > 0.6) scatterTufts(ctx, inWin(bboxOf(poly)), toPx, tintOf(FILL[s.kind] || pal.heavyRough, 1.18),
         (hole.n | 0) * 733 + s.kind.length * 97 + Math.round(bboxOf(poly).minX) + winSeed);
+      if (hole.grass && s.kind === 'lightRough') grassOver(ctx, 'lightRough', inWin(bboxOf(poly)));
+    } else if (GRASS_KINDS.has(s.kind)) {
+      ctx.clip();
+      grassTexture(ctx, s.kind, inWin(bboxOf(poly)), toPx, coarse || K <= 0.6);
     } else if (s.kind === 'water') {
       // WATER IS BANDED, AND IT DOES NOT MEET THE GRASS DIRECTLY. See PALETTE's water block for the
       // column that was measured. Painted from the outside in: the dirt bank first, wide, so the

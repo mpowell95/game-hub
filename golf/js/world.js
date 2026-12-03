@@ -15,7 +15,7 @@
 // A ball that lands on another hole is played from there: that hole's grass, sand and trees are in
 // this hole's surfaces too. Another hole's green plays as fringe (it is not this hole's green).
 
-import { treesOf, worldToHole, decodeTerrain } from './holes.js';
+import { treesOf, worldToHole, decodeTerrain, grassReader } from './holes.js';
 
 /** Build a course's map and a hole factory.
  *  `M` = { bounds, greens: [{n, poly}], surfaces: [{kind, poly} | {kind, of}], decor, terrain, trees? }
@@ -29,9 +29,12 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
     : { kind: s.kind, poly: s.kind === 'fringe' ? collars[s.of] : greens[s.of], of: s.of }));
   const terrain = decodeTerrain(M.terrain);
   const deepAt = deepReader(M.deep);
+  // The grass types (2026-12-03): long rough, fescue and pine straw, as even-odd loops on the map.
+  const grass = M.grass || null;
+  const grassAt = grassReader(grass);
   const map = {
     n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces,
-    treeTypes, trees: M.trees || [], treeBelts: belts, decor: M.decor, terrain, deepAt,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
+    treeTypes, trees: M.trees || [], treeBelts: belts, decor: M.decor, terrain, deepAt, grass, grassAt,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
   };
   let mapTrees = null;
   const allTrees = () => mapTrees || (mapTrees = treesOf(map));
@@ -57,6 +60,7 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
       n, par, cardYards, route, tee: [0, 5], pin: [...pins[0]], pins, bounds, view, frame, map, bigMap: true,
       // The deep woods, read through this hole's frame (holes.js surfaceAt / treesOf, render.js).
       deepAt: deepAt ? (x, y) => { const s = Math.sin(frame.phi); const c = Math.cos(frame.phi); const yy = y - 5; return deepAt(frame.e0 + x * c + yy * s, frame.n0 - x * s + yy * c); } : null,
+      grassAt: grassAt ? (x, y, under) => { const s = Math.sin(frame.phi); const c = Math.cos(frame.phi); const yy = y - 5; return grassAt(frame.e0 + x * c + yy * s, frame.n0 - x * s + yy * c, under); } : null,
       base: 'trees',
       surfaces: hs,
       green: { poly: TP(greens[gi]), slope: slopeFrom(slope) },
@@ -65,6 +69,12 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
       decor: M.decor.map((d) => ({ kind: d.kind, poly: TP(d.poly) })),
       terrain: { ...terrain, f: frame },
     };
+    // The grass loops in this frame, for a picture of the hole (render.js), made when first asked.
+    let myGrass = null;
+    Object.defineProperty(h, 'grass', {
+      enumerable: false,
+      get() { return grass && (myGrass || (myGrass = grass.map((g) => ({ ...g, loops: g.loops.map(TP) })))); },
+    });
     // The map's trees, in this frame, made the first time anything asks (a few thousand of them).
     let mine = null;
     Object.defineProperty(h, 'trees', {
