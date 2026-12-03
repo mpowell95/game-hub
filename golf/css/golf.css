@@ -950,3 +950,11 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-roundbtn 
 html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-card-meta { font-size: 15px; }
 html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-card-blurb { font-size: 17px; }
 html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { gap: 12px; }
+
+/* THE COURSE MAP (2026-12-03): the setup card's Map button, and the map view itself. */
+.gf-root .gf-card.gf-hasmap { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.gf-root .gf-card.gf-hasmap .gf-card-text { flex: 1; min-width: 0; }
+.gf-root .gf-mapbtn { flex: none; min-height: 44px; padding: 0 18px; font-size: 17px; }
+.gf-root .gf-mapview { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+.gf-root .gf-mapview__cv { display: block; width: 100%; height: 100%; touch-action: none; }
+.gf-root .gf-mapview__wait { position: absolute; left: 0; right: 0; top: 45%; text-align: center; pointer-events: none; }

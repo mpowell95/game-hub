@@ -13,7 +13,7 @@ import { validateHole, surfaceAt, pointInPoly, slopeAt, treesOf, distYd, SURFACE
   greenBox as greenBoxOf } from './holes.js';
 import * as H from './holes.js';
 import { PINE_VALLEY } from '../courses/pinevalley.js';
-import { RED_MESA } from '../courses/redmesa.js';
+import { RED_MESA } from '../../archive/golf-courses/redmesa.js';
 import { COURSES, ROUNDS, MODES, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundRange, holeKey, stablefordPoints, maxStrokes, ensureCourse, courseReady } from './rounds.js';
 import { GOLF_COURSE_PAR, GOLF_BOARD_COURSE } from '../../js/leaderboard-rank.js';
 import { CLUBS, PUTTER, autoSelectClub, stepClub, lieOf, LIES, mustPutt, canPutt } from './clubs.js';
@@ -28,6 +28,16 @@ const BAY_CARD = COURSES.find((c) => c.id === 'bayclub');
 const BAY_CARD_HOLES = BAY_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
 const BAY_WAS_READY = courseReady(BAY_CARD);
 for (const c of COURSES) await ensureCourse(c);
+// THE ARCHIVED COURSES STAY IN THE ENGINE TESTS (2026-12-03): Red Mesa, Oasis Sands and Coral Keys left
+// the game (archive/golf-courses/), but their designed holes are the best physics fixtures there are
+// (boulders, logs, islands, wind, swamp, tall grass). They are added to THIS PROCESS's course list,
+// after the game's own list is checked.
+const SHIPPED_COURSE_IDS = COURSES.map((c) => c.id);
+COURSES.push(
+  (await import('../../archive/golf-courses/redmesa.js')).default,
+  (await import('../../archive/golf-courses/oasissands.js')).default,
+  (await import('../../archive/golf-courses/coralkeys.js')).default,
+);
 
 let fail = 0;
 const ok = (label, cond, extra) => {
@@ -1795,7 +1805,7 @@ console.log('\n-- 12e. THE COURSE ART PASS --');
     /SHADOW_LEN/.test(rn) && /const th = t\.h != null \? t\.h : type\.height/.test(rn)
       && /th \* SHADOW_LEN/.test(rn) && /th \* SHADOW_DROP/.test(rn));
   ok('...composited once at SHADOW_ALPHA, not drawn per tree',
-    /ctx\.globalAlpha = SHADOW_ALPHA;\s*\n\s*ctx\.drawImage\(sh, 0, 0\)/.test(rn));
+    /ctx\.globalAlpha = SHADOW_ALPHA;\s*\n\s*ctx\.drawImage\(sh, 0, 0(, w, h)?\)/.test(rn));
 
   // The mow stripes, re-measured: a 3.8 yd period at a third dark, against a pair seven levels
   // apart. The old build drew 7-on-7-off at sixteen levels - 3.7x the width, 2.3x the contrast.
@@ -2505,8 +2515,17 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
       COURSES.filter((c) => c.id !== 'bayclub').every((c) => c.holes.every((hh) => { const t = SH.lieTilt(hh, hh.route[2] || hh.tee, 0, CLUBS[6]); return t.mul === 1 && t.deg === 0 && SH.elevatedCarry(hh, hh.tee, 0, 150, CLUBS[6]) === 150; })));
     const rd = SH.slopeRead(sideH, [0, 60], 0, CLUBS[6], 150);
     near('the HUD reads what the shot does: 3 deg left over 150 yd', rd.sideYd, Math.tan(side.deg * Math.PI / 180) * 150, 0.001);
-    near('...and the feet to the pin (flat ground: 0)', SH.slopeRead(flatH, [0, 60], 0, CLUBS[6], 150).feet, 0, 0.01);
-    near('...feet to the pin on a climb (4 % over 235 yd = 28.2 ft)', SH.slopeRead(upH, [0, 60], 0, CLUBS[6], 150).feet, 0.04 * 235 * 3, 0.3);
+    near('...and the feet to the landing (flat ground: 0)', SH.slopeRead(flatH, [0, 60], 0, CLUBS[6], 150).feet, 0, 0.01);
+    // WHERE THE AIM LANDS, NOT THE PIN (2026-12-03, Matt: "as I move my aim from the left to the right,
+    // the elevation figure should increase accordingly").
+    near('...feet to where the shot lands on a climb (4 % over 150 yd = 18 ft)', SH.slopeRead(upH, [0, 60], 0, CLUBS[6], 150).feet, 0.04 * 150 * 3, 0.3);
+    {
+      const leftLow = mk((x) => 10 + x * 0.06);   // the right side of the fairway is higher
+      const fl = SH.slopeRead(leftLow, [0, 60], -0.15, CLUBS[6], 150).feet;
+      const fm = SH.slopeRead(leftLow, [0, 60], 0, CLUBS[6], 150).feet;
+      const fr = SH.slopeRead(leftLow, [0, 60], 0.15, CLUBS[6], 150).feet;
+      ok(`the feet climb as the aim moves to the higher side (${fl.toFixed(1)} -> ${fm.toFixed(1)} -> ${fr.toFixed(1)})`, fl < fm && fm < fr && fr > 3);
+    }
     ok('slopeRead is null on a designed hole', SH.slopeRead(COURSES[0].holes[0], [0, 60], 0, CLUBS[6], 150) === null);
     void cUp;
 
@@ -3238,6 +3257,10 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   ok('missing roundStats is refused', v({ roundStats: null }) === null);
   ok('a NaN in roundStats is refused', v({ roundStats: { birdies: NaN, eagles: 0, aces: 0, points: 0, longestDriveYd: 0 } }) === null);
   ok('a negative counter in roundStats is refused', v({ roundStats: { birdies: -1, eagles: 0, aces: 0, points: 0, longestDriveYd: 0 } }) === null);
+  // [KNOWN-BUG PROBE] (2026-12-03, the Bay Club review): a bogey is -1 point and a double -3, so a round
+  // stands below zero all the time; this save used to be refused, the Resume button vanished and the
+  // next round overwrote it.
+  ok('[KNOWN-BUG PROBE] a round whose points are below zero still resumes', v({ roundStats: { birdies: 0, eagles: 0, aces: 0, points: -3, longestDriveYd: 210 } }) !== null);
   ok('shotN below 1 is refused', v({ shotN: 0 }) === null);
   ok('a one-axis ball is refused', v({ ball: [3.5] }) === null);
   ok('a NaN in the ball position is refused', v({ ball: [3.5, NaN] }) === null);
@@ -3772,7 +3795,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     TM.tiles.forEach((t) => { t.m = null; t.onScreen = false; });
   }
   const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
-  ok('the first hole\'s own tiles are painted before it shows, the rest in the background', /m\.ensureBox\(box\)/.test(uiSrc) && /m\.fillIn\(/.test(uiSrc));
+  ok('the tiles around the green are painted before the hole shows (the flyover starts there), the rest in the background', /m\.ensureBox\(\{ minX: pe - 70/.test(uiSrc) && /m\.fillIn\(\[pe, pn\]\)/.test(uiSrc));
   // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf
   // player's phone gets the scorecard, never the 456 KB course, until Bay Club is picked or played.
   ok('Bay Club starts as its scorecard, not the course', !BAY_WAS_READY && BAY_CARD_HOLES.length === BAY.holes.length);
@@ -3798,6 +3821,38 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   const rn = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
   ok('the cup is drawn at CUP_DRAW_YD, at least 4 px', /cupR = Math\.max\(4, CUP_DRAW_YD \* cam\.ppy\)/.test(rn));
   ok(`...which is bigger than the catch (${RN.CUP_DRAW_YD} vs ${SH.CUP_CAPTURE_YD} yd), the catch unchanged`, RN.CUP_DRAW_YD > SH.CUP_CAPTURE_YD && SH.CUP_CAPTURE_YD === 0.30);
+}
+
+console.log('\n-- 28. ONLY THE COURSES WE PLAY SHIP (2026-12-03) --');
+ok(`the game ships Pine Valley and Bay Club only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub');
+{
+  const sw = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
+  ok('...no archived course is in the service worker\'s list', !/'\.\/golf\/courses\/(redmesa|oasissands|coralkeys)\.js',/.test(sw));
+  const names = fs.readFileSync(new URL('../../js/game-stats-ui.js', import.meta.url), 'utf8');
+  ok('...and their stored rounds still have names on My Stats', ['redmesa3', 'oasissands9', 'coralkeys3'].every((k) => names.includes(`${k}: '`)));
+}
+
+console.log('\n-- 29. MATT\'S 2026-12-03 NOTES: woods, golfer, swipe, map view --');
+{
+  const BAYc = COURSES.find((c) => c.id === 'bayclub');
+  const h1 = BAYc.holes[0];
+  const W = await import('./world.js');
+  // THE DEEP WOODS: no single tree stands in them, and a ball at rest there is out of bounds.
+  let deepPts = 0; let deepOob = 0;
+  for (let x = -300; x <= 300; x += 9) for (let y = -300; y <= 700; y += 9) { if (h1.deepAt(x, y)) { deepPts++; if (H.surfaceAt(h1, x, y) === 'oob') deepOob++; } }
+  ok(`the deep woods are out of bounds (${deepOob} of ${deepPts} points)`, deepPts > 100 && deepOob === deepPts);
+  const inDeep = treesOf(h1.map).filter((t) => h1.map.deepAt(t.x, t.y)).length;
+  ok(`no single tree stands in the deep woods (${inDeep}), and far fewer trees in all (${treesOf(h1.map).length})`, inDeep === 0 && treesOf(h1.map).length < 16000);
+  ok('...and every tee and green is clear of them', BAYc.holes.every((hh) => !hh.deepAt(hh.tee[0], hh.tee[1]) && hh.pins.every((p) => !hh.deepAt(p[0], p[1]))));
+  ok('deepReader decodes what the builder wrote', typeof W.deepReader === 'function' && W.deepReader(null) === null);
+  // THREE CUPS A HOLE, each on a green.
+  ok('every Bay Club hole has three cups, each on its green', BAYc.holes.every((hh) => hh.pins.length === 3 && hh.pins.every((p) => H.surfaceAt(hh, p[0], p[1]) === 'green')));
+  const rnSrc = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
+  const uiS = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+  ok('the golfer is drawn at his real height (GOLFER_YD at the camera\'s scale, never under GOLFER_MIN_PX)', /drawGolfer\(ctx, gx, gy, Math\.max\(GOLFER_MIN_PX, GOLFER_YD \* cam\.ppy\)/.test(rnSrc));
+  ok('a touch at the screen\'s edge cannot start the phone\'s back/forward swipe during play', /t\.clientX < EDGE_PX \|\| t\.clientX > window\.innerWidth - EDGE_PX\)\) ev\.preventDefault\(\)/.test(uiS));
+  ok('the course map view zooms between the whole course and the play view, never closer', /V\.maxPpy = V\.w \/ VIEW_W_YDS/.test(uiS) && /_renderCourseMap\(\)/.test(uiS));
+  ok('...and zoomed out it never paints every tile at once', /if \(!overview && cam\.ppy < MAP_OVERVIEW_PPY\) return;/.test(rnSrc));
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);

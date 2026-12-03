@@ -34,7 +34,7 @@
         if (doc && doc.version === 1 && doc.courseId === courseId) {
           const { makeHole } = await import('./js/holegen.js');
           let defaults;
-          if (courseId === 'redmesa') ({ RM_DEFAULTS: defaults } = await import('./courses/redmesa.js'));
+          if (courseId === 'redmesa') ({ RM_DEFAULTS: defaults } = await import('../archive/golf-courses/redmesa.js'));
           else { const { THEME_DEFAULTS } = await import('../hole-editor/js/starter.js'); defaults = THEME_DEFAULTS[(doc.course && doc.course.theme) || 'parkland'] || THEME_DEFAULTS.parkland; }
           const holes = doc.order.map((id, i) => makeHole({ ...defaults, ...doc.holes[id].spec, n: i + 1 }));
           globalThis.__gfCourseOverride = {

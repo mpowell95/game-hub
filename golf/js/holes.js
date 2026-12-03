@@ -107,23 +107,50 @@ export function polyOf(surface, hole) {
  *  ordering drives the paint and the lie - what the player sees is what they are standing on.
  *  Anything no polygon covers is `hole.base`. */
 export function surfaceAt(hole, x, y) {
+  // A real course (Bay Club, 2026-12-03) carries every shape on the map, several hundred of them, and
+  // almost none are anywhere near the ball: a grid of 40 yd cells lists, per cell, the shapes whose box
+  // touches it (highest paint order first), so a lookup tests a handful. Only on such a map
+  // (`bigMap`): its shapes are fixed at load, while the hole editor moves a designed hole's points in
+  // place, which a cached index would not see.
+  if (hole.bigMap) {
+    const G = surfaceGrid(hole);
+    const cell = G.cells.get(`${Math.floor(x / 40)},${Math.floor(y / 40)}`);
+    if (cell) {
+      for (const i of cell) {
+        const s = hole.surfaces[i]; const bb = G.boxes[i];
+        if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) continue;
+        if (pointInPoly([x, y], polyOf(s, hole))) return s.kind;
+      }
+    }
+    if (hole.deepAt && hole.deepAt(x, y)) return 'oob';
+    return hole.base;
+  }
   for (let i = hole.surfaces.length - 1; i >= 0; i--) {
     const s = hole.surfaces[i];
     const poly = polyOf(s, hole);
-    // A box test first: a real course (Bay Club, 2026-12-03) carries every shape on the map, a few
-    // hundred of them, and almost none are anywhere near the ball. Same answer, far fewer tests.
-    // Only on such a map (`bigMap`): its shapes are fixed at load, while the hole editor moves a
-    // designed hole's points in place, which a cached box would not see.
-    if (hole.bigMap) {
-      let bb = BBOX.get(poly);
-      if (!bb) { bb = bboxOf(poly); BBOX.set(poly, bb); }
-      if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) continue;
-    }
     if (pointInPoly([x, y], poly)) return s.kind;
   }
+  // THE DEEP WOODS (2026-12-03, a real course's map; world.js `deepReader`): out of bounds.
+  if (hole.deepAt && hole.deepAt(x, y)) return 'oob';
   return hole.base;
 }
-const BBOX = new WeakMap();
+const GRIDS = new WeakMap();
+function surfaceGrid(hole) {
+  let G = GRIDS.get(hole.surfaces);
+  if (G) return G;
+  G = { cells: new Map(), boxes: [] };
+  for (let i = hole.surfaces.length - 1; i >= 0; i--) {
+    const bb = bboxOf(polyOf(hole.surfaces[i], hole));
+    G.boxes[i] = bb;
+    for (let cx = Math.floor(bb.minX / 40); cx <= Math.floor(bb.maxX / 40); cx++) {
+      for (let cy = Math.floor(bb.minY / 40); cy <= Math.floor(bb.maxY / 40); cy++) {
+        const k = `${cx},${cy}`; let a = G.cells.get(k); if (!a) G.cells.set(k, a = []); a.push(i);
+      }
+    }
+  }
+  GRIDS.set(hole.surfaces, G);
+  return G;
+}
 
 // --- A HOLE ON A REAL MAP (2026-12-03, Bay Club) -------------------------------------------------
 //
@@ -370,6 +397,8 @@ export function treesOf(hole) {
   const all = [...(hole.trees || [])];
   for (const belt of hole.treeBelts || []) {
     for (const t of expandBelt(belt, (hole.treeTypes || [])[belt.type])) {
+      // No single trees in the deep woods (2026-12-03): that ground is one solid forest.
+      if (hole.deepAt && hole.deepAt(t.x, t.y)) continue;
       // The belt's own `inner` edge keeps strays off the fairway side on a GENERATED hole, but
       // holes 1 and 3 are hand-authored and their belts carry no `inner` - so the bleed put a pine
       // out in hole 3's light rough, 47 yards up the shot line, and section 10's lob-wedge probe
