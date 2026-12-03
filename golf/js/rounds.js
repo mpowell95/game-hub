@@ -9,6 +9,7 @@ import RED_MESA from '../courses/redmesa.js';
 import OASIS_SANDS from '../courses/oasissands.js';
 import CORAL_KEYS from '../courses/coralkeys.js';
 import { BAY_CLUB_CARD } from '../courses/bayclub-card.js';
+import { FRESH_POND_CARD } from '../courses/freshpond-card.js';
 
 /** A COURSE LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"). Bay Club
  *  is a real course on one big map (456 KB), admin only, and every golf player's phone downloaded
@@ -43,8 +44,11 @@ export function ensureCourse(c) {
   return c._loading;
 }
 const BAY_CLUB = lazyCourse(BAY_CLUB_CARD, () => import('../courses/bayclub.js'));
+// Fresh Pond, Cambridge MA (2026-12-03, Matt: "Build Fresh Pond Golf Course ... the same way Bay Club was
+// built"): the second real course, 9 holes, loaded only when picked like Bay Club.
+const FRESH_POND = lazyCourse(FRESH_POND_CARD, () => import('../courses/freshpond.js'));
 
-export const COURSES = [PINE_VALLEY, RED_MESA, OASIS_SANDS, CORAL_KEYS, BAY_CLUB];
+export const COURSES = [PINE_VALLEY, RED_MESA, OASIS_SANDS, CORAL_KEYS, BAY_CLUB, FRESH_POND];
 // A Course Creator preview (golf/index.html, `?editor=custom`) is a course that exists nowhere
 // else: index.html pushes its override onto this list for that page load only, AFTER the static
 // import graph (this file included) has evaluated - so nothing here can see it at module time.

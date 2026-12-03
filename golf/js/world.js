@@ -18,7 +18,7 @@
 import { treesOf, worldToHole, decodeTerrain } from './holes.js';
 
 /** Build a course's map and a hole factory.
- *  `M` = { bounds, greens: [{n, poly}], surfaces: [{kind, poly} | {kind, of}], decor, terrain }
+ *  `M` = { bounds, greens: [{n, poly}], surfaces: [{kind, poly} | {kind, of}], decor, terrain, trees? }
  *  (`of` = an index into `greens`: a `fringe` is that green's collar, a `green` the green itself).
  *  Returns `{ map, hole(spec) }`; `map` is a hole-shaped object of the whole map (what render.js
  *  paints), `hole` makes one playable hole. */
@@ -30,7 +30,7 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
   const terrain = decodeTerrain(M.terrain);
   const map = {
     n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces,
-    treeTypes, trees: [], treeBelts: belts, decor: M.decor, terrain,
+    treeTypes, trees: M.trees || [], treeBelts: belts, decor: M.decor, terrain,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
   };
   let mapTrees = null;
   const allTrees = () => mapTrees || (mapTrees = treesOf(map));

@@ -322,6 +322,8 @@ export const GOLF_COURSE_PAR = {
   bayclub9: 35,    // Bay Club's front nine: 4 4 4 3 4 5 4 4 3
   // ...and the back nine (2026-12-03): 4 5 3 | 4 3 5 | 4 4 4
   bayclub3d: 12, bayclub3e: 12, bayclub3f: 12, bayclub9b: 36, bayclub18: 71,
+  // Fresh Pond (par 35 over NINE, 2026-12-03, the real course in Cambridge): 4 4 3 | 4 5 3 | 4 3 5
+  freshpond3: 11, freshpond3b: 12, freshpond3c: 12, freshpond9: 35,
 };
 
 /** Golf's board number: the player's best round on the named course, as a score to par.

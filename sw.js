@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1703';
+const CACHE = 'game-hub-v1704';
 
 const ASSETS = [
   './',
@@ -620,6 +620,10 @@ const ASSETS = [
   './golf/courses/bayclub-map.js',
   './golf/courses/bayclub-ground.js',
   './golf/courses/bayclub-card.js',
+  './golf/courses/freshpond.js',
+  './golf/courses/freshpond-map.js',
+  './golf/courses/freshpond-ground.js',
+  './golf/courses/freshpond-card.js',
   './golf/courses/tutorial.js',
 
   // Baseball, phase 0 (BB-0-phase-0-handoff.md): a devOnly placeholder tile, no game yet.
@@ -727,7 +731,7 @@ const SHELL = ASSETS.filter(isShellAsset);
 const REST = ASSETS.filter((p) => !isShellAsset(p));
 
 // --- the LAZY tier: in ASSETS, but never downloaded until somebody opens the game (2026-09-... [docs/SW-NOTES.md #10]
-const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/bayclub(-map|-ground)?\.js)$/;
+const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/(bayclub|freshpond)(-map|-ground)?\.js)$/;
 const isLazyAsset = (p) => LAZY_REST.test(p);
 
 const LAZY = REST.filter(isLazyAsset);
@@ -902,7 +906,7 @@ const REST_MANIFEST = {
   './js/game-stats.js': '7ae7c6fdfe',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': '90d8c1e721',
+  './js/game-stats-ui.js': 'de80feb1ea',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -954,7 +958,7 @@ const REST_MANIFEST = {
   './js/leaderboard2-ui.js': 'f76951b049',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
-  './js/leaderboard-rank.js': 'a0a3aa5d19',
+  './js/leaderboard-rank.js': '2ca604b6e7',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
   './js/word-weaver-points.js': 'e5f235fb00',
@@ -1364,9 +1368,9 @@ const REST_MANIFEST = {
   './golf/index.html': 'cc7a73041c',
   './golf/css/golf.css': '692510ceb9',
   './golf/js/ui.js': 'f6661000b0',
-  './golf/js/strings.js': '6a5dae71f8',
+  './golf/js/strings.js': '7abba5e030',
   './golf/js/holes.js': '15611533f0',
-  './golf/js/world.js': '965f63b104',
+  './golf/js/world.js': '0937509688',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
   './golf/js/clubs.js': '5de8b3cac0',
@@ -1374,10 +1378,10 @@ const REST_MANIFEST = {
   './golf/js/shot.js': '11a9592a27',
   './golf/js/render.js': '4772e02ba7',
   './golf/js/holegen.js': 'f5ad10ce1d',
-  './golf/js/rounds.js': 'dc0a33c9f9',
+  './golf/js/rounds.js': '784b4045ed',
   './golf/js/board.js': '4bdebaa52e',
   './golf/js/save.js': 'ff5f0f70ab',
-  './golf/js/progress.js': 'ff5cfe9387',
+  './golf/js/progress.js': 'ef29c8e351',
   './golf/js/tutorial.js': '750f5299f7',
   './golf/js/mp.js': 'fb043d2c2b',
   './golf/js/mp-ui.js': '934185247c',
@@ -1390,6 +1394,10 @@ const REST_MANIFEST = {
   './golf/courses/bayclub-map.js': '5492842da7',
   './golf/courses/bayclub-ground.js': '15e1d05cfe',
   './golf/courses/bayclub-card.js': 'e3e4ece0cc',
+  './golf/courses/freshpond.js': 'cfef5ff089',
+  './golf/courses/freshpond-map.js': '9a3f1990c6',
+  './golf/courses/freshpond-ground.js': '39eaac6c2f',
+  './golf/courses/freshpond-card.js': 'ff0f740c78',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',
