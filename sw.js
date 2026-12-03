@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1719';
+const CACHE = 'game-hub-v1720';
 
 const ASSETS = [
   './',
@@ -1163,14 +1163,14 @@ const REST_MANIFEST = {
   './eight-ball/js/alert.js': 'c69860d012',
   './battle-arena/': '7ca18e3ee7',
   './battle-arena/index.html': '7ca18e3ee7',
-  './battle-arena/css/battle-arena.css': 'dcba93c6b6',
-  './battle-arena/js/ui.js': '21644ae8ae',
-  './battle-arena/js/engine.js': '90937edf9a',
-  './battle-arena/js/monsters.js': 'a6c39c3f84',
-  './battle-arena/js/cpu.js': 'f1f1cbbdec',
+  './battle-arena/css/battle-arena.css': '312aa13869',
+  './battle-arena/js/ui.js': 'b6d1d771f6',
+  './battle-arena/js/engine.js': '52dad86159',
+  './battle-arena/js/monsters.js': 'f2d02e8841',
+  './battle-arena/js/cpu.js': '5b9555502c',
   './battle-arena/js/art.js': 'a8add19cd3',
   './battle-arena/js/attacks.js': '61c66b0cd5',
-  './battle-arena/js/strings.js': 'b4b7b27fe2',
+  './battle-arena/js/strings.js': '0abc5466df',
   './battle-arena/js/online.js': '19934f1bd1',
   './battle-arena/js/mp.js': '7a1586582e',
   './battle-arena/js/live.js': 'ec6cbf86b6',

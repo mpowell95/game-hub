@@ -144,6 +144,7 @@ const ICONS = {
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   online: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.4" fill="currentColor"/><circle cx="16.5" cy="9" r="2.8" fill="currentColor" opacity=".7"/><path d="M2 20c0-3.6 2.7-6 6-6s6 2.4 6 6z" fill="currentColor"/><path d="M14.6 14.4c.6-.2 1.2-.3 1.9-.3 3 0 5.5 2.2 5.5 5.9h-6.4" fill="currentColor" opacity=".7"/></svg>',
   paw: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><ellipse cx="12" cy="16.5" rx="5.6" ry="4.6"/><ellipse cx="5" cy="10.5" rx="2.2" ry="2.8"/><ellipse cx="9.2" cy="5.8" rx="2.2" ry="2.9"/><ellipse cx="14.8" cy="5.8" rx="2.2" ry="2.9"/><ellipse cx="19" cy="10.5" rx="2.2" ry="2.8"/></g></svg>',
+  flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 4h11l-3 4 3 4H7z" fill="currentColor"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
@@ -230,6 +231,24 @@ const HELP_PICS = {
   helpBomb: () => `${helpGem('fire', 0, 18, 28)}${helpGem('fire', 30, 18, 28)}${helpGem('fire', 60, 18, 28)}
     ${helpBurst(110, 32, 30)}${helpGem('bomb', 92, 14, 36, 5)}`,
 };
+
+/** Rules v7's How to play rows (admin devices): every rule the playtest said was missing, one picture each. */
+const hexPic = (x, on = true) => `<path d="M${x + 12} 18 l12 7v14l-12 7-12-7V25z" fill="${on ? '#3fa0ff' : 'none'}" stroke="#bfe3ff" stroke-width="2.2"/>`;
+const barPic = (x, txt, k = 'fire') => `<rect x="${x + 14}" y="22" width="78" height="20" rx="10" fill="${ELEMENT_COLOR[k]}" stroke="#ffce3a" stroke-width="3"/>
+    <text x="${x + 55}" y="37" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-weight="900" font-size="14" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke">${txt}</text>${helpGem(k, x, 16, 32)}`;
+const plusPic = (x, y, txt) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-weight="900" font-size="20" fill="#ffce3a" stroke="#000" stroke-width="3" paint-order="stroke">${txt}</text>`;
+const HELP7_PICS = {
+  help7Moves: () => `${hexPic(4)}${hexPic(32)}${plusPic(78, 40, '+')}${hexPic(90)}${helpGem('spark', 124, 18, 28)}`,
+  help7Carry: () => barPic(4, '7/7 +3', 'water'),
+  help7Off: () => `${helpGem('shadow', 0, 18, 28)}${helpGem('shadow', 30, 18, 28)}${helpGem('shadow', 60, 18, 28)}${helpArrow(94, 32)}${plusPic(138, 40, '+1')}`,
+  help7Aim: () => `<rect x="8" y="6" width="70" height="52" rx="8" fill="rgba(255,255,255,.08)" stroke="#bfe3ff" stroke-width="2"/>
+    <path d="M43 6v52M8 32h70" stroke="#bfe3ff" stroke-width="2" stroke-dasharray="4 4"/>
+    <rect x="44" y="33" width="33" height="24" rx="5" fill="rgba(255,206,58,.35)" stroke="#ffce3a" stroke-width="2.5"/>
+    <circle cx="60" cy="45" r="7" fill="none" stroke="#fff" stroke-width="2.2"/>${helpArrow(90, 32)}${helpMon(112, 3, 56)}`,
+  help7Bomb: () => `${helpGem('bomb', 0, 14, 36)}${helpArrow(42, 32)}${helpMon(62, 6, 50)}<text x="118" y="38" font-family="system-ui" font-weight="900" font-size="15" fill="#fff">/</text>${helpGem('berry', 128, 18, 28)}`,
+  help7Shop: () => `${helpGem('berry', 0, 18, 28)}${helpGem('berry', 26, 18, 28)}${helpArrow(60, 32)}<svg x="84" y="14" width="34" height="34" viewBox="0 0 24 24">${inner(ICONS.shield)}</svg><svg x="122" y="14" width="34" height="34" viewBox="0 0 24 24">${inner(ICONS.heart)}</svg>`,
+};
+const rules7 = () => { try { return isAdminDevice(); } catch { return false; } };
 
 /** The stage card's second picture: a bomb at 0 hits the mover for 10 (2026-11-14). */
 const STAGE_ZERO = () => `${helpGem('bomb', 6, 12, 40, 0)}${helpArrow(56, 32)}${helpBurst(112, 32, 28)}
@@ -640,10 +659,10 @@ class BattleArena {
         </div>
         <div class="ba-help-pane" data-pane="basics">
           <p class="ba-help-goal">${t('helpGoal')}</p>
-          ${Object.keys(HELP_PICS).map((k) => `<div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${HELP_PICS[k]()}</svg><span>${escapeHTML(t(k))}</span></div>`).join('')}
+          ${Object.entries(rules7() ? { helpMatch: HELP_PICS.helpMatch, help7Off: HELP7_PICS.help7Off, help7Moves: HELP7_PICS.help7Moves, helpFull: HELP_PICS.helpFull, help7Carry: HELP7_PICS.help7Carry, help7Aim: HELP7_PICS.help7Aim, helpBerry: HELP_PICS.helpBerry, help7Shop: HELP7_PICS.help7Shop, help7Bomb: HELP7_PICS.help7Bomb } : HELP_PICS).map(([k, pic]) => `<div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${pic()}</svg><span>${escapeHTML(t(k))}</span></div>`).join('')}
         </div>
         <div class="ba-help-pane" data-pane="powers" hidden>
-          ${powerKeys().map((k) => `<div class="ba-pw-row"><b>${escapeHTML(t(k))}</b><span>${escapeHTML(t(k + '_d'))}</span></div>`).join('')}
+          ${powerKeys().map((k) => { const r7 = rules7() && STRINGS.en[k + '_d7']; return `<div class="ba-pw-row"><b>${escapeHTML(t(r7 && STRINGS.en[k + '7'] ? k + '7' : k))}</b><span>${escapeHTML(t(r7 ? k + '_d7' : k + '_d'))}</span></div>`; }).join('')}
         </div>
       </div>`;
     this.root.appendChild(el);
@@ -747,7 +766,7 @@ class BattleArena {
   altPick(id) {
     if (!this.canAltPick(id)) return;
     this.picks.push(id);
-    const foe = chooseOne(this.settings.diff, this.unlocked, this.picks.concat(this.foePicks), this.foePicks);
+    const foe = chooseOne(this.settings.diff, this.unlocked, this.picks.concat(this.foePicks), this.foePicks, Math.random, screenRv());
     if (foe) this.foePicks.push(foe);
     this.paintDraft();
     const slot = this.root.querySelector(`.ba-slot[data-foe="${this.foePicks.length - 1}"]`);
@@ -1039,7 +1058,8 @@ class BattleArena {
             <span class="ba-hubspace"></span>
             <span class="ba-chatslot"><span class="ba-presence" hidden></span></span>
             <span class="ba-rowgap"></span>
-            <button type="button" class="ba-iconbtn ba-stagebtn" aria-label="${escapeHTML(t('stage'))}">${gemSVG('bomb', 5)}</button>
+            ${(this.state.rv || 1) >= 6 && !this.link ? `<button type="button" class="ba-iconbtn ba-shopbtn" aria-label="${escapeHTML(t('shop'))}">${ICONS.berry}<b class="ba-shop-n"></b></button>` : ''}
+            <button type="button" class="ba-iconbtn ba-stagebtn" aria-label="${escapeHTML(t('stage'))}">${(this.state.rv || 1) >= 7 ? ICONS.flag : gemSVG('bomb', 5)}</button>
             <button type="button" class="ba-iconbtn ba-menu" aria-label="${t('menu')}">${ICONS.menu}</button>
           </div>
           <div class="ba-teamrow">
@@ -1075,6 +1095,8 @@ class BattleArena {
     this.on(this.root.querySelector('.ba-field'), 'click', (e) => this.onMonTap(e));
     const myBerries = this.sideEl(ME) && this.sideEl(ME).querySelector('.ba-stat-berry');
     if (myBerries) this.on(myBerries, 'click', () => this.showShop());
+    const shopBtn = this.root.querySelector('.ba-shopbtn');
+    if (shopBtn) this.on(shopBtn, 'click', () => this.showShop());
     this.offViewport = onViewportResize(() => this.fit());
     this.fit();
     this.buildTiles();
@@ -1841,8 +1863,10 @@ class BattleArena {
     const sd = this.state.sides[ME];
     const el = document.createElement('div');
     el.className = 'gh-overlay ba-overlay';
+    const rv = this.state.rv || 1;
+    const gets = (m) => (rv >= 7 ? Math.min(n, BY_ID[m.id].el === 'all' ? costOf(m.id, rv) * 2 : costOf(m.id, rv)) : n);
     const monBtn = (m, mi) => `<button type="button" class="ba-potbtn" data-to="${mi}" style="--ba-el:${ELEMENT_COLOR[BY_ID[m.id].el] || '#C9A2F0'}">
-        <span class="ba-potbtn-art">${monsterSVG(m.id, m.evo)}</span><b>+${n}</b></button>`;
+        <span class="ba-potbtn-art">${monsterSVG(m.id, m.evo)}</span><b>+${gets(m)}</b></button>`;
     el.innerHTML = `
       <div class="gh-modal ba-evocard ba-potcard" role="dialog" aria-modal="true" aria-label="${escapeHTML(t('potTitle', { n }))}">
         <div class="ba-pot-title">${gemSVG('bomb')}<b>${n}</b></div>
@@ -1969,6 +1993,8 @@ class BattleArena {
     const b = el.querySelector('.ba-stat-berry');
     b.hidden = allEvo;
     b.classList.toggle('is-shop', sd === ME && this.canShop());
+    const shopBtn = sd === ME && this.root.querySelector('.ba-shopbtn');
+    if (shopBtn) { shopBtn.classList.toggle('is-on', this.canShop()); shopBtn.querySelector('.ba-shop-n').textContent = String(side.berries); }
     b.querySelector('.ba-berry-n').textContent = `${side.berries}/${BERRIES_TO_EVOLVE}`;
     b.setAttribute('aria-label', t('berries', { n: side.berries }));
     let badges = '';

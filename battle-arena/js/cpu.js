@@ -255,12 +255,26 @@ function hardMove(state, side, rand, opts = {}) {
 /** v6 team pick, one at a time (Matt, 2026-12-03: "Player locks in 1 monster, then the computer picks 1 monster, then the player,
  *  then the computer. you cannot choose a monster that's already been chosen."): ONE monster for the computer, not already picked
  *  and not of its first pick's element. Easy and Medium stick to the starters; Hard picks from everything the player has unlocked. */
-export function chooseOne(level, unlocked, taken, mine = [], rand = Math.random) {
+/** Rules v7: each legal team's win % (Medium vs Medium against random teams, 300 games a team, sides and first mover swapped;
+ *  2026-12-03). Hard picks its team from this (the playtest: "Hard picks its monsters at random"). +/- about 3 points of noise. */
+export const PAIR_V7 = { 'cinderwing+frostling': 49.3, 'cinderwing+gloomite': 54, 'cinderwing+hexowl': 45, 'cinderwing+prismote': 55.7, 'cinderwing+stormhorn': 50, 'cinderwing+zapup': 50.3, 'driplet+cinderwing': 51.3, 'driplet+emberkit': 49.7, 'driplet+gloomite': 50.7, 'driplet+hexowl': 60, 'driplet+pebbleop': 54.3, 'driplet+prismote': 47, 'driplet+stormhorn': 53.3, 'driplet+zapup': 50.3, 'emberkit+frostling': 52, 'emberkit+gloomite': 51.3, 'emberkit+prismote': 50.7, 'emberkit+zapup': 50.7, 'frostling+gloomite': 47.3, 'frostling+prismote': 49.7, 'frostling+zapup': 44.7, 'gloomite+prismote': 40.3, 'gloomite+zapup': 50.3, 'hexowl+emberkit': 50.7, 'hexowl+frostling': 48, 'hexowl+pebbleop': 54, 'hexowl+prismote': 47, 'hexowl+stormhorn': 53.3, 'hexowl+zapup': 48.3, 'pebbleop+frostling': 48.7, 'pebbleop+gloomite': 49.7, 'pebbleop+prismote': 41.7, 'pebbleop+zapup': 47.7, 'sproutle+cinderwing': 51, 'sproutle+driplet': 47.3, 'sproutle+emberkit': 54, 'sproutle+frostling': 47.3, 'sproutle+gloomite': 48.3, 'sproutle+hexowl': 53.7, 'sproutle+pebbleop': 53.3, 'sproutle+prismote': 44.7, 'sproutle+stormhorn': 52.3, 'sproutle+zapup': 53, 'stormhorn+emberkit': 54.7, 'stormhorn+frostling': 52.7, 'stormhorn+gloomite': 48.7, 'stormhorn+pebbleop': 49.7, 'stormhorn+prismote': 40.7, 'thornpaw+cinderwing': 47.3, 'thornpaw+driplet': 53, 'thornpaw+emberkit': 50.7, 'thornpaw+frostling': 54.7, 'thornpaw+gloomite': 53.7, 'thornpaw+hexowl': 48, 'thornpaw+pebbleop': 48.7, 'thornpaw+prismote': 46.7, 'thornpaw+stormhorn': 42.3, 'thornpaw+zapup': 43, 'zapup+prismote': 51.7 };
+const pairRate = (a, b) => PAIR_V7[a + '+' + b] ?? PAIR_V7[b + '+' + a] ?? 50;
+export function chooseOne(level, unlocked, taken, mine = [], rand = Math.random, rv = 1) {
   const starters = unlocked.filter((id) => !BY_ID[id].unlock);
   const okEl = (id) => !mine.some((x) => BY_ID[x].el === BY_ID[id].el);
   let pool = (level === 'hard' ? unlocked : starters).filter((id) => !taken.includes(id) && okEl(id));
   if (!pool.length) pool = unlocked.filter((id) => !taken.includes(id) && okEl(id));
   if (!pool.length) pool = Object.keys(BY_ID).filter((id) => !taken.includes(id) && okEl(id));
+  if (level === 'hard' && rv >= 7 && pool.length) {
+    // v7: the best team it can still make. First pick: the monster with the best partner still on the board (not picked, not
+    // its element); second pick: the best partner for its first. Ties broken at random.
+    const free = (id, by) => !taken.includes(id) && id !== by && BY_ID[id].el !== BY_ID[by].el;
+    const score = (id) => (mine.length ? pairRate(mine[0], id)
+      : Math.max(0, ...pool.filter((p) => free(p, id)).map((p) => pairRate(id, p))));
+    let best = null, bestV = -1;
+    for (const id of pool) { const v = score(id) + rand() * 0.5; if (v > bestV) { bestV = v; best = id; } }
+    return best;
+  }
   return pool[Math.floor(rand() * pool.length)] || null;
 }
 

@@ -49,6 +49,14 @@ const v4 = (s) => (s.rv || 1) >= 4;
  *  - the berry shop: 2 berries buy a 5 shield or a 5 heal (move {type:'buy', item}), costing no move; berries keep coming
  *    once both monsters have evolved. */
 const v6 = (s) => (s.rv || 1) >= 6;
+/** RULES VERSION 7 (2026-12-03, Matt: "build all 5. admin only", after a playtest graded v6 "not yet a skill game"). Admin devices
+ *  only, like v6 (which stays frozen for matches started on it). From v7:
+ *  1. a match YOUR SWAP makes in a colour neither of your monsters uses gives +1 to your emptier monster (no dead boards);
+ *  2. pieces from chains (anything after the swap's own match) charge 2/3, rounded down (less luck);
+ *  3. the side that moves SECOND gets 3 moves on its first turn (the first mover won 58%);
+ *  4. carry-over is half a bar (not a whole one), and a bomb's pieces fill at most one bar (no two attacks before you move). */
+const v7 = (s) => (s.rv || 1) >= 7;
+export const CHAIN_SHARE = 2 / 3;
 export const BOMB_RATE_V6 = BOMB_RATE_V4 / 2;
 export const SHOP_COST = 2;
 export const SHOP_N = 5;
@@ -299,7 +307,7 @@ function addEnergy(s, ev, side, mi, n, k) {
   const m = s.sides[side].mons[mi];
   const cost = costOf(m.id, s.rv || 1);
   const before = m.energy;
-  m.energy = Math.min(v6(s) ? 2 * cost : cost, m.energy + n);   // v6: one more full bar is kept
+  m.energy = Math.min(v7(s) ? cost + Math.floor(cost / 2) : v6(s) ? 2 * cost : cost, m.energy + n);   // v6: one more full bar is kept; v7: half a bar
   if (n > 0) ev.push({ t: 'energy', side, mon: mi, n, k, energy: m.energy, gained: m.energy - before });
 }
 
@@ -345,7 +353,7 @@ function sameEl(s, side, el) {
 }
 
 /** Remove a set of cells. `side` null = nobody is charged (a bomb going off on its own). */
-function collect(s, ev, side, set, cause, only = null) {
+function collect(s, ev, side, set, cause, only = null, chain = false) {
   const cells = [...set].filter((i) => s.board[i]).sort((a, b) => a - b);
   if (!cells.length) return;
   const counts = {};
@@ -358,6 +366,20 @@ function collect(s, ev, side, set, cause, only = null) {
   ev.push({ t: 'clear', cells, ids: cells.map((i) => s.board[i].id), cause });
   for (const i of cells) s.board[i] = null;
   if (side == null) return;
+  if (v7(s)) {
+    if (chain) for (const k of Object.keys(counts)) counts[k] = Math.floor(counts[k] * CHAIN_SHARE);   // v7: chains charge less
+    else if (cause === 'match') {
+      // v7: a colour the team does not use still gives +1 to the emptier monster (once per colour per clear).
+      const mons = s.sides[side].mons;
+      const used = new Set(mons.map((m) => BY_ID[m.id].el));
+      const off = used.has('all') ? 0 : Object.keys(counts).filter((k) => !used.has(k)).length;
+      if (off) {
+        const fill = (m) => m.energy / costOf(m.id, s.rv || 1);
+        let mi = only != null ? only : (fill(mons[0]) <= fill(mons[1] || mons[0]) ? 0 : 1);
+        if (mons[mi]) { const el = BY_ID[mons[mi].id].el; addEnergy(s, ev, side, mi, off, el); }
+      }
+    }
+  }
   charge(s, ev, side, counts, only);
   const sd = s.sides[side];
   if (berries && (v6(s) || sd.mons.some((m) => !m.evo))) {   // v6: berries also buy from the shop
@@ -441,7 +463,7 @@ function settle(s, ev, side, direct = false, only = null) {
       const blasted = [...set].filter((i) => !seed.has(i));
       let gems = 0;
       for (const i of blasted) if (isGem(s.board[i])) gems++;
-      collect(s, ev, side, seed, 'match', only);
+      collect(s, ev, side, seed, 'match', only, !(direct && loop === 0));
       collect(s, ev, null, new Set(blasted), 'blast');
       if (side != null && gems) { s.pot = { side, n: (s.pot ? s.pot.n : 0) + gems }; ev.push({ t: 'pot', side, n: s.pot.n }); }
       for (let n = 0; n < fives && s.winner == null; n++) heal(s, ev, side, FIVE_HEAL, 'five');
@@ -449,7 +471,7 @@ function settle(s, ev, side, direct = false, only = null) {
       side = null;
       continue;
     }
-    collect(s, ev, side, set, 'match', only);
+    collect(s, ev, side, set, 'match', only, !(direct && loop === 0));
     for (let n = 0; n < fives && s.winner == null; n++) heal(s, ev, side, FIVE_HEAL, 'five');
     gravity(s, ev);
   }
@@ -732,6 +754,7 @@ function endTurn(s, ev) {
   const sd = s.sides[next];
   s.turn = next;
   s.movesLeft = sd.frozen ? 1 : MOVES_PER_TURN;
+  if (v7(s) && next !== s.first && sd.turns === 0) s.movesLeft += 1;   // v7: the second side's first turn has 3 moves
   const frozen = sd.frozen;
   sd.frozen = false;
   s.extraUsed = false;
@@ -788,14 +811,16 @@ export function apply(state, move) {
       const sd = s.sides[side];
       if (!(to === 'b' || (to === 0 || to === 1) && sd.mons[to])) return refuse('bad-move');
       delete s.wait;
-      const n = s.pot ? s.pot.n : w.n;
+      const n0 = s.pot ? s.pot.n : w.n;
       delete s.pot;
-      ev.push({ t: 'pick', side, to, n });
+      ev.push({ t: 'pick', side, to, n: n0 });
       if (to === 'b') {
         sd.berries = Math.min(BERRIES_TO_EVOLVE, sd.berries + PICK_BERRIES);
         ev.push({ t: 'berry', side, n: PICK_BERRIES, berries: sd.berries });
       } else {
         const m = sd.mons[to], el = BY_ID[m.id].el;
+        const room = v7(s) ? costOf(m.id, s.rv || 1) : Infinity;   // v7: a bomb fills one bar at most
+        const n = Math.min(n0, el === 'all' ? room * 2 : room);
         if (el === 'all') { m.part += n; const g = Math.floor(m.part / 2); m.part %= 2; if (g) addEnergy(s, ev, side, to, g, 'all'); }
         else addEnergy(s, ev, side, to, n, el);
       }
