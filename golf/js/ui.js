@@ -15,7 +15,7 @@ import { onViewportResize } from '../../js/viewport.js';
 import { makeT, myName } from '../../js/i18n.js';
 import { clubArtSVG, CLUB_ART_DEFS } from './club-art.js';
 import { loadProfile } from '../../js/profile-store.js';
-import { COURSES, ROUNDS, MODES, courseById, roundById, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundsForCourse, modesForCourse, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
+import { COURSES, ROUNDS, MODES, courseById, courseReady, ensureCourse, roundById, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundsForCourse, modesForCourse, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
 import { validateHole, surfaceAt, distYd, greenBox, holeToWorld } from './holes.js';
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
@@ -787,6 +787,7 @@ class GolfGame {
         this.course = courseById(b.dataset.course);
         this.settings.lastCourse = this.course.id;
         saveSettings(this.settings);
+        ensureCourse(this.course).catch(() => {});   // picked: fetch it now (Bay Club), so Play is quick
         this._renderSetup();
       });
     }
@@ -861,6 +862,26 @@ class GolfGame {
 
   /** The setup screen's backdrop follows the course. It is chrome rather than course art, but a
    *  desert course behind a forest-green wash reads as the wrong game entirely. */
+  /** Fetch `this.course` (rounds.js `ensureCourse`), showing "Loading", then run `then`. Offline: say
+   *  so, with Back to the setup screen; the next pick tries again. */
+  _waitForCourse(then) {
+    const c = this.course;
+    this._dropStripObs();
+    this.rootEl.innerHTML = '';
+    const el = document.createElement('div');
+    el.className = 'gf-setup';
+    this._themeSetup(el);
+    el.innerHTML = `<p class="gf-mp-note">${esc(t('mp_loading'))}</p>`;
+    this.rootEl.appendChild(el);
+    ensureCourse(c).then(() => { if (!this.destroyed && this.course === c) then(); }, (e) => {
+      console.error('[golf] course failed to load', c.id, e);
+      if (this.destroyed || this.course !== c) return;
+      el.innerHTML = `<p class="gf-mp-note">${esc(t('mp_offline'))}</p>
+        <button type="button" class="gf-btn" data-role="back"><span>${esc(t('back'))}</span></button>`;
+      this._on(el.querySelector('[data-role="back"]'), 'click', () => this._renderSetup());
+    });
+  }
+
   _themeSetup(el) {
     const pal = paletteFor(this.course.theme);
     el.style.background = `linear-gradient(180deg, ${pal.setupA} 0%, ${pal.setupB} 100%)`;
@@ -905,6 +926,14 @@ class GolfGame {
       const i = +cv.dataset.holeArt;
       const hole = course.holes[i];
       if (!hole) return;
+      // A course loaded only when picked: its pictures are drawn once it has arrived.
+      if (!courseReady(course)) {
+        if (!strip._gfWait) {
+          strip._gfWait = true;
+          ensureCourse(course).then(() => { strip._gfWait = false; if (!this.destroyed && strip.isConnected) this._paintHoleStrip(strip, opts); }, () => { strip._gfWait = false; });
+        }
+        return;
+      }
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = Math.round(r.width * dpr);
       cv.height = Math.round(r.height * dpr);
@@ -1283,6 +1312,9 @@ class GolfGame {
   }
 
   _enterHole() {
+    // A COURSE LOADED ONLY WHEN PICKED (Bay Club, 2026-12-03; rounds.js `ensureCourse`): its holes
+    // are fetched before the first one is played. One word on screen while they come.
+    if (!courseReady(this.course)) { this._waitForCourse(() => this._enterHole()); return; }
     this._setMpBack(null);
     this._dropStripObs();
     const hole = this.course.holes[this.holeIdxs[this.pos]];
@@ -2172,6 +2204,8 @@ class GolfGame {
   _resumeSaved() {
     const sv = readSave();
     if (!sv) return false;
+    // Its course first, if it is one loaded only when picked (Bay Club): then the resume runs as ever.
+    if (!courseReady(sv.course)) { this.course = sv.course; this._waitForCourse(() => this._resumeSaved()); return true; }
     this.course = sv.course;
     this.settings.lastCourse = sv.course.id;
     this.settings.lastRound = sv.round.id;
@@ -3635,6 +3669,8 @@ class GolfGame {
     const MP = await this._loadMP();
     const c = courseById(courseId);
     if (!c || c.id !== courseId) return { ok: false, reason: 'bad-round' };
+    try { await ensureCourse(c); } catch { return { ok: false, reason: 'offline' }; }   // its cups are picked here
+    if (this.destroyed) return { ok: false, reason: 'gone' };
     const holes = roundHoles(c, roundId).map((i) => {
       const h = c.holes[i];
       const np = Array.isArray(h.pins) && h.pins.length > 1 ? h.pins.length : 0;

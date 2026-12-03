@@ -8,7 +8,38 @@ import PINE_VALLEY from '../courses/pinevalley.js';
 import RED_MESA from '../courses/redmesa.js';
 import OASIS_SANDS from '../courses/oasissands.js';
 import CORAL_KEYS from '../courses/coralkeys.js';
-import BAY_CLUB from '../courses/bayclub.js';
+import { BAY_CLUB_CARD } from '../courses/bayclub-card.js';
+
+/** A COURSE LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"). Bay Club
+ *  is a real course on one big map (456 KB), admin only, and every golf player's phone downloaded
+ *  it. Until it is loaded its holes are the scorecard's (`n`, `par`, `cardYards`, `view`: all the
+ *  setup screen, the rounds and the score lists read); `ensureCourse` swaps the real holes in, on
+ *  the SAME object, so everything holding the course sees them. Anything that plays a hole or
+ *  draws one awaits `ensureCourse` first (ui.js `_enterHole`, `_resumeSaved`, `_paintHoleStrip`,
+ *  `_mpSend`). The file is LAZY in sw.js: fetched the first time it is asked for, never warmed. */
+function lazyCourse(card, load) {
+  return {
+    ...card,
+    holes: card.holes.map((h) => ({ ...h, card: true })),
+    get par() { return this.holes.reduce((a, h) => a + h.par, 0); },
+    load,
+    loaded: false,
+  };
+}
+export function courseReady(c) { return !c || !c.load || c.loaded; }
+export function ensureCourse(c) {
+  if (courseReady(c)) return Promise.resolve(c);
+  if (!c._loading) {
+    c._loading = c.load().then((m) => {
+      const full = m.default || m;
+      c.holes = full.holes;
+      c.loaded = true;
+      return c;
+    }).catch((e) => { c._loading = null; throw e; });   // offline: the next pick tries again
+  }
+  return c._loading;
+}
+const BAY_CLUB = lazyCourse(BAY_CLUB_CARD, () => import('../courses/bayclub.js'));
 
 export const COURSES = [PINE_VALLEY, RED_MESA, OASIS_SANDS, CORAL_KEYS, BAY_CLUB];
 // A Course Creator preview (golf/index.html, `?editor=custom`) is a course that exists nowhere

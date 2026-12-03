@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1700';
+const CACHE = 'game-hub-v1701';
 
 const ASSETS = [
   './',
@@ -617,6 +617,7 @@ const ASSETS = [
   './golf/courses/oasissands.js',
   './golf/courses/coralkeys.js',
   './golf/courses/bayclub.js',
+  './golf/courses/bayclub-card.js',
   './golf/courses/tutorial.js',
 
   // Baseball, phase 0 (BB-0-phase-0-handoff.md): a devOnly placeholder tile, no game yet.
@@ -724,7 +725,7 @@ const SHELL = ASSETS.filter(isShellAsset);
 const REST = ASSETS.filter((p) => !isShellAsset(p));
 
 // --- the LAZY tier: in ASSETS, but never downloaded until somebody opens the game (2026-09-... [docs/SW-NOTES.md #10]
-const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg)$/;
+const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/bayclub\.js)$/;
 const isLazyAsset = (p) => LAZY_REST.test(p);
 
 const LAZY = REST.filter(isLazyAsset);
@@ -1360,7 +1361,7 @@ const REST_MANIFEST = {
   './golf/': 'cc7a73041c',
   './golf/index.html': 'cc7a73041c',
   './golf/css/golf.css': '692510ceb9',
-  './golf/js/ui.js': '1db01d5f9e',
+  './golf/js/ui.js': 'c93b4c3dc0',
   './golf/js/strings.js': 'c9338e5e9d',
   './golf/js/holes.js': '15611533f0',
   './golf/js/world.js': '2622063f5a',
@@ -1371,7 +1372,7 @@ const REST_MANIFEST = {
   './golf/js/shot.js': '11a9592a27',
   './golf/js/render.js': 'c542dbfd16',
   './golf/js/holegen.js': 'f5ad10ce1d',
-  './golf/js/rounds.js': '8c4df83829',
+  './golf/js/rounds.js': '0dc936f8fd',
   './golf/js/board.js': '4bdebaa52e',
   './golf/js/save.js': 'ff5f0f70ab',
   './golf/js/progress.js': 'ff5cfe9387',
@@ -1384,6 +1385,7 @@ const REST_MANIFEST = {
   './golf/courses/oasissands.js': 'b26e3a67c2',
   './golf/courses/coralkeys.js': 'ef13657708',
   './golf/courses/bayclub.js': 'd0e00dce45',
+  './golf/courses/bayclub-card.js': 'dd79dcd674',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',

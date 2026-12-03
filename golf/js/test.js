@@ -14,7 +14,7 @@ import { validateHole, surfaceAt, pointInPoly, slopeAt, treesOf, distYd, SURFACE
 import * as H from './holes.js';
 import { PINE_VALLEY } from '../courses/pinevalley.js';
 import { RED_MESA } from '../courses/redmesa.js';
-import { COURSES, ROUNDS, MODES, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
+import { COURSES, ROUNDS, MODES, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundRange, holeKey, stablefordPoints, maxStrokes, ensureCourse, courseReady } from './rounds.js';
 import { GOLF_COURSE_PAR, GOLF_BOARD_COURSE } from '../../js/leaderboard-rank.js';
 import { CLUBS, PUTTER, autoSelectClub, stepClub, lieOf, LIES, mustPutt, canPutt } from './clubs.js';
 import * as CL from './clubs.js';
@@ -23,6 +23,11 @@ import * as SH from './shot.js';
 import { STRINGS } from './strings.js';
 import { BEHIND_TEE_YD, makeHole, SLOPE_PRESETS } from './holegen.js';
 import fs from 'node:fs';   // section 12b reads the shipped ui.js/render.js as text
+// A course loaded only when picked (Bay Club, 2026-12-03): its scorecard first, then the course.
+const BAY_CARD = COURSES.find((c) => c.id === 'bayclub');
+const BAY_CARD_HOLES = BAY_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
+const BAY_WAS_READY = courseReady(BAY_CARD);
+for (const c of COURSES) await ensureCourse(c);
 
 let fail = 0;
 const ok = (label, cond, extra) => {
@@ -3748,6 +3753,17 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok('...and nothing is painted until it is asked for', TM.tiles.every((t) => !t.m) && !TM.ready());
   const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
   ok('the first hole\'s own tiles are painted before it shows, the rest in the background', /m\.ensureBox\(box\)/.test(uiSrc) && /m\.fillIn\(/.test(uiSrc));
+  // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf
+  // player's phone gets the scorecard, never the 456 KB course, until Bay Club is picked or played.
+  ok('Bay Club starts as its scorecard, not the course', !BAY_WAS_READY && BAY_CARD_HOLES.length === BAY.holes.length);
+  ok('...and the scorecard agrees with the course (number, par, yards)', BAY_CARD_HOLES.every((h, i) => h.n === BAY.holes[i].n && h.par === BAY.holes[i].par && h.cardYards === BAY.holes[i].cardYards));
+  const roundsSrc = fs.readFileSync(new URL('./rounds.js', import.meta.url), 'utf8');
+  const swSrc = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
+  ok('rounds.js never imports the course up front', !/^import .*courses\/bayclub\.js/m.test(roundsSrc) && /import\('\.\.\/courses\/bayclub\.js'\)/.test(roundsSrc));
+  ok('...the service worker never warms it (LAZY)', /golf\\\/courses\\\/bayclub\\\.js/.test(swSrc.match(/const LAZY_REST = .*/)[0]));
+  ok('...and a hole, a resume, the pictures, and a challenge all wait for it',
+    /_enterHole\(\) \{\n[^\n]*\n[^\n]*\n\s*if \(!courseReady\(this\.course\)\)/.test(uiSrc) && /if \(!courseReady\(sv\.course\)\)/.test(uiSrc)
+    && /if \(!courseReady\(course\)\)/.test(uiSrc) && /await ensureCourse\(c\)/.test(uiSrc));
   // The cup is DRAWN bigger than it catches (Matt: "draw it bigger so it's easy to see at any zoom").
   const rn = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
   ok('the cup is drawn at CUP_DRAW_YD, at least 4 px', /cupR = Math\.max\(4, CUP_DRAW_YD \* cam\.ppy\)/.test(rn));
