@@ -71,6 +71,21 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
         return mine;
       },
     });
+    /** Only the map's trees inside box `b` (this hole's yards) + `pad`, in this frame: for a picture
+     *  of the hole (the setup screen's), without turning all of a course's trees for every hole. */
+    Object.defineProperty(h, 'treesIn', {
+      enumerable: false,
+      value(b, pad = 0) {
+        const s = Math.sin(frame.phi); const c = Math.cos(frame.phi);
+        const out = [];
+        for (const t of allTrees()) {
+          const de = t.x - frame.e0; const dn = t.y - frame.n0;
+          const x = de * c - dn * s; const y = de * s + dn * c + 5;
+          if (x >= b.minX - pad && x <= b.maxX + pad && y >= b.minY - pad && y <= b.maxY + pad) out.push({ ...t, x, y });
+        }
+        return out;
+      },
+    });
     return h;
   }
   return { map, hole };

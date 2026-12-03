@@ -1546,6 +1546,13 @@ export function buildMap(hole, theme, win = null) {
  *  tiles of 18 holes together may still be more than a phone keeps for pictures: then far tiles will
  *  need dropping and repainting when needed. Not measured yet.) Textures are seeded per tile; the seams fall in random scatter and do not show. */
 export const TILE_YD = 250;
+// AT MOST THIS MANY TILES ARE KEPT PAINTED (2026-12-03, all 18 holes: 70 tiles, ~180 MB of pictures
+// if every one were kept - more than an iPhone gives a page). 30 tiles x 600 x 600 px x 2 layers is
+// about 86 MB. The tiles used longest ago go first, never one on screen; one scrolled back to is
+// painted again (about 30 ms).
+export const TILE_KEEP = 30;
+// The background fill paints only around the hole being played: tiles within this many yards of it.
+export const TILE_FILL_YD = 450;
 export function buildTiledMap(map, theme) {
   const b = map.bounds;
   const cols = Math.ceil((b.maxX - b.minX) / TILE_YD);
@@ -1565,11 +1572,26 @@ export function buildTiledMap(map, theme) {
     tiled: true, isMap: true, tiles, ppy: MAP_PPY, minX: b.minX, minY: b.minY, maxY: b.maxY,
     w: Math.ceil((b.maxX - b.minX) * MAP_PPY), h: Math.ceil((b.maxY - b.minY) * MAP_PPY), pal,
     canvas: null, ground: null, trees: null,
+    frame: 0,
     /** Paint tile `i` now if it is not painted yet. */
     ensure(i) {
       const t = tiles[i];
-      if (!t.m) t.m = buildMap(map, theme, t.win);
+      t.used = ++T.frame;
+      if (!t.m) { t.m = buildMap(map, theme, t.win); T.trim(); }
       return t.m;
+    },
+    painted() { return tiles.reduce((n, t) => n + (t.m ? 1 : 0), 0); },
+    /** Over TILE_KEEP painted: let go of the ones used longest ago (never one drawn this frame). */
+    trim() {
+      let n = T.painted();
+      if (n <= TILE_KEEP) return;
+      const old = tiles.filter((t) => t.m && !t.onScreen).sort((a, b) => a.used - b.used);
+      for (const t of old) {
+        if (n <= TILE_KEEP) break;
+        // Shrinking a canvas to nothing hands its memory back at once (an iPhone keeps it otherwise).
+        for (const k of ['ground', 'trees']) { try { t.m[k].width = 0; t.m[k].height = 0; } catch { /* gone */ } }
+        t.m = null; n--;
+      }
     },
     /** Paint every tile touching a box (map yards), now. */
     ensureBox(bx) {
@@ -1577,16 +1599,22 @@ export function buildTiledMap(map, theme) {
         if (t.win.maxX > bx.minX && t.win.minX < bx.maxX && t.win.maxY > bx.minY && t.win.minY < bx.maxY) T.ensure(i);
       });
     },
-    ready() { return tiles.every((t) => t.m); },
-    /** Paint the rest in the background, one tile per pause, nearest `focus` (map yards) first. */
+    /** Is every tile within TILE_FILL_YD of `focus` (map yards) painted? */
+    ready(focus) { return tiles.every((t) => t.m || (focus && T.dist(t, focus) > TILE_FILL_YD)); },
+    dist(t, f) {
+      const dx = Math.max(t.win.minX - f[0], 0, f[0] - t.win.maxX); const dy = Math.max(t.win.minY - f[1], 0, f[1] - t.win.maxY);
+      return Math.hypot(dx, dy);
+    },
+    /** Paint the tiles around `focus` (map yards) in the background, one per pause, nearest first,
+     *  up to TILE_FILL_YD away and never more than TILE_KEEP in all. A newer call takes over. */
     fillIn(focus) {
-      if (T._filling) return;
-      T._filling = true;
-      const d = (t) => Math.hypot((t.win.minX + t.win.maxX) / 2 - focus[0], (t.win.minY + t.win.maxY) / 2 - focus[1]);
-      const order = tiles.map((t, i) => i).sort((i, j) => d(tiles[i]) - d(tiles[j]));
+      const job = T._job = {};
+      const order = tiles.map((t, i) => i).filter((i) => T.dist(tiles[i], focus) <= TILE_FILL_YD)
+        .sort((i, j) => T.dist(tiles[i], focus) - T.dist(tiles[j], focus)).slice(0, TILE_KEEP - 4);
       const step = () => {
+        if (T._job !== job) return;
         const i = order.find((k) => !tiles[k].m);
-        if (i == null) { T._filling = false; return; }
+        if (i == null) return;
         T.ensure(i);
         setTimeout(step, 40);
       };
@@ -1602,13 +1630,16 @@ export function buildTiledMap(map, theme) {
 function drawTiles(ctx, map, srcX, srcY, srcW, srcH, viewW, viewH, treeAlpha = 1) {
   const kx = viewW / srcW; const ky = viewH / srcH;
   const hit = [];
+  for (const t of map.tiles) t.onScreen = false;
   map.tiles.forEach((t, i) => {
     const tw = (t.win.maxX - t.win.minX) * MAP_PPY; const th = (t.win.maxY - t.win.minY) * MAP_PPY;
     const x0 = Math.max(srcX, t.x); const x1 = Math.min(srcX + srcW, t.x + tw);
     const y0 = Math.max(srcY, t.y); const y1 = Math.min(srcY + srcH, t.y + th);
     if (x1 <= x0 || y1 <= y0) return;
-    hit.push([map.ensure(i), t, x0, x1, y0, y1]);
+    t.onScreen = true;
+    hit.push([i, t, x0, x1, y0, y1]);
   });
+  for (const h of hit) h[0] = map.ensure(h[0]);   // every tile on screen marked first, so none is let go
   for (const layer of ['ground', 'trees']) {
     if (layer === 'trees' && treeAlpha < 1) { ctx.save(); ctx.globalAlpha = treeAlpha; }
     for (const [m, t, x0, x1, y0, y1] of hit) {

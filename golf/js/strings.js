@@ -88,7 +88,7 @@ export const STRINGS = {
     blurb_redmesa: 'High desert. Narrow turf, cactus and rock.',
     blurb_oasissands: 'Desert links. Waste sand, palms, water.',
     blurb_coralkeys: 'Island hopping. Every shot is a carry.',
-    blurb_bayclub: 'The real Bay Club. Holes 1 to 9.',
+    blurb_bayclub: 'The real Bay Club. All 18 holes.',
     select_hole: 'Select practice hole:',
     back: 'back',
     // courses and rounds
@@ -406,7 +406,7 @@ export const STRINGS = {
     blurb_redmesa: 'Desierto alto. Poco césped, cactus y rocas.',
     blurb_oasissands: 'Desierto. Arena, palmeras y agua en seis.',
     blurb_coralkeys: 'De isla en isla. Todo golpe es de vuelo.',
-    blurb_bayclub: 'El Bay Club real. Hoyos 1 a 9.',
+    blurb_bayclub: 'El Bay Club real. Los 18 hoyos.',
     course_pinevalley: 'Pine Valley',
     course_redmesa: 'Red Mesa',
     course_oasissands: 'Oasis Sands',
