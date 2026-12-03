@@ -21,7 +21,23 @@ import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
-import { buildMap, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS } from './render.js';
+import { buildMap, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
+
+// A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
+// moving to the next hole scrolls over the same picture rather than painting a new one.
+const COURSE_MAPS = new WeakMap();
+function mapFor(hole, theme) {
+  if (!hole.map) return buildMap(hole, theme);
+  let byTheme = COURSE_MAPS.get(hole.map);
+  if (!byTheme) COURSE_MAPS.set(hole.map, byTheme = new Map());
+  const key = theme || '';
+  if (!byTheme.has(key)) byTheme.set(key, buildMap(hole.map, theme));
+  return byTheme.get(key);
+}
+/** A hole's own picture for its thumbnail: on a course map, just its own stretch of it. */
+function ownPicture(hole) {
+  return hole.frame ? { ...hole, bounds: hole.view || hole.bounds, terrain: null, bigMap: true } : hole;
+}
 import { recordGolf, withMode, logPlayData } from '../../js/game-stats.js';
 import { loadStats } from '../../js/game-stats.js';
 import { STRINGS } from './strings.js';
@@ -129,8 +145,9 @@ function lieArt(kind, pal) {
  *  is not a box the hole is fitted into, it IS the hole's own shape. Straight off `bounds`, which
  *  is what `buildMap` rasterises, so the number here and the picture can never disagree. */
 function holeAspect(h) {
-  const w = h.bounds.maxX - h.bounds.minX;
-  const y = h.bounds.maxY - h.bounds.minY;
+  const b = h.view || h.bounds;
+  const w = b.maxX - b.minX;
+  const y = b.maxY - b.minY;
   return (w > 0 && y > 0) ? w / y : 0.33;
 }
 
@@ -884,7 +901,7 @@ class GolfGame {
       const key = `${courseId}:${i}:${cv.width}x${cv.height}`;
       let thumb = this._stripCache.get(key);
       if (!thumb) {
-        const map = buildMap(hole, course.theme);
+        const map = buildMap(ownPicture(hole), course.theme);
         // Fit the whole hole in, letterboxed on whichever axis has room to spare - the same rule
         // the single picture used, so a hole is never cropped and the shapes stay comparable.
         const sc = Math.min(cv.width / map.w, cv.height / map.h);
@@ -1274,7 +1291,7 @@ class GolfGame {
     if (errs.length) { console.error('[golf] invalid hole data:', errs); }
 
     this.hole = hole;
-    this.map = buildMap(hole, this.course.theme);
+    this.map = mapFor(hole, this.course.theme);
     this.ball = [...hole.tee];
     this.shotN = 1;
     this._xlH = []; this._xlHt0 = Date.now(); this._xlFire = null; this._xlFinished = null;   // the private shot log (2026-11-16)
@@ -1603,8 +1620,11 @@ class GolfGame {
     this._on(this.canvas, 'pointermove', (ev) => {
       if (!this.dragging || !this.cam) return;
       moved = Math.max(moved, Math.hypot(ev.clientX - startX, ev.clientY - startY));
-      this.previewDx = baseX - (ev.clientX - startX) / this.cam.ppy;
-      this.previewDy = baseY + (ev.clientY - startY) / this.cam.ppy;
+      // The screen's right and up, as hole directions (turned on a course map, world.js).
+      const R = this.cam.right(); const U = this.cam.up();
+      const ddx = (ev.clientX - startX) / this.cam.ppy; const ddy = (ev.clientY - startY) / this.cam.ppy;
+      this.previewDx = baseX - R[0] * ddx + U[0] * ddy;
+      this.previewDy = baseY - R[1] * ddx + U[1] * ddy;
       this._clampPreview();
       // The lie tile and the yardage fade while the view is away from the ball, and snap back when
       // it returns - the reference's own idea, and a good one: it says "this is not your shot".
@@ -2692,7 +2712,8 @@ class GolfGame {
     // number. The arrow points where the wind BLOWS, which is the direction the ball is pushed.
     const w = windFor(this.hole);
     this.el.wind.textContent = w.speed.toFixed(1);
-    this.el.windarrow.innerHTML = windArrow(w.bearing * (180 / Math.PI), !(w.speed > 0));
+    // On a course map the screen is north up, so the hole's own directions turn by its bearing.
+    this.el.windarrow.innerHTML = windArrow((w.bearing + (this.cam ? this.cam.phi || 0 : 0)) * (180 / Math.PI), !(w.speed > 0));
     // AND IT IS HIDDEN ON A PUTT. `shot.js` applies no wind to `simulatePutt` at all - deliberately,
     // because wind does not move a rolling ball meaningfully and it would make the break unreadable
     // - so a wind panel over a putt is a number that cannot affect anything the player is about to
@@ -2749,8 +2770,8 @@ class GolfGame {
       this._tcRect = { l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top, w: v.width, h: v.height };
     }
     const R = this._tcRect;
-    const sx = (ballPos[0] - cam.x) * cam.ppy + R.w / 2;
-    const sy = (cam.y - ballPos[1]) * cam.ppy + R.h / 2 - Math.round((height || 0) * cam.ppy * 0.55);
+    const [sx, sy0] = cam.scr(ballPos[0], ballPos[1]);
+    const sy = sy0 - Math.round((height || 0) * cam.ppy * 0.55);
     const M = 10;
     const over = R.b > R.t && sx > R.l - M && sx < R.r + M && sy > R.t - M && sy < R.b + M ? '1' : '0';
     if (tc.getAttribute('data-over') !== over) tc.setAttribute('data-over', over);
@@ -2760,6 +2781,11 @@ class GolfGame {
    *  flat colour, which is disorienting and offers no way back. */
   _clampPreview() {
     if (!this.cam) return;
+    if (this.hole.frame && this.hole.map) {
+      const c = clampOnMap(this.hole.frame, this.hole.map.bounds, this.cam.x + this.previewDx, this.cam.y + this.previewDy, this.cam.halfW, this.cam.halfH);
+      this.previewDx = c[0] - this.cam.x; this.previewDy = c[1] - this.cam.y;
+      return;
+    }
     const b = this.hole.bounds;
     const spanX = b.maxX - b.minX;
     const minX = spanX <= this.cam.halfW * 2 ? (b.minX + b.maxX) / 2 : b.minX + this.cam.halfW;
@@ -2786,11 +2812,28 @@ class GolfGame {
     // ON THE GREEN IT IS ALMOST CENTRED. That offset exists to show a fairway the ball is about to
     // fly up; a putt's target is a few feet away, so pushing the ball to the bottom of the frame
     // just spends the top half of the screen on whatever is behind the green.
-    let want = this.ball[1] + this.cam.halfH * (this._mustPutt() ? 0.12 : 0.5);
-    want = this._keepBallAndCupClear(want);
-    this.cam.x = this.ball[0];
-    this.cam.y = snap ? want : this.cam.y + (want - this.cam.y) * 0.18;
+    //
+    // ON A COURSE MAP (world.js) "up the hole" may be across the screen - hole 3 at Bay Club plays
+    // east, so its tee sits at the LEFT - and the offset is measured along the hole, as far as the
+    // screen reaches that way (`reach`; on an unturned hole that is exactly halfH).
+    const want = this._ahead(this.ball, this._mustPutt() ? 0.12 : 0.5);
+    const c = this._keepBallAndCupClear(want);
+    // Across the screen the camera snaps to the ball (as it always has); up the screen it eases.
+    const R = this.cam.right(); const U = this.cam.up();
+    const turned = !!this.cam.phi;
+    const k = (v, now) => (snap ? v : now + (v - now) * 0.18);
+    const cr = c[0] * R[0] + c[1] * R[1]; const cu = c[0] * U[0] + c[1] * U[1];
+    const r = turned ? k(cr, this.cam.x * R[0] + this.cam.y * R[1]) : cr;
+    const u = k(cu, this.cam.x * U[0] + this.cam.y * U[1]);
+    this.cam.x = R[0] * r + U[0] * u;
+    this.cam.y = R[1] * r + U[1] * u;
     this.cam.clamp();
+  }
+
+  /** A camera centre `frac` of the view ahead of `p`, up the hole (the hole's +y). */
+  _ahead(p, frac) {
+    const k = this.cam.reach ? this.cam.reach(0, 1) : this.cam.halfH;
+    return [p[0], p[1] + k * frac];
   }
 
   /** THE HOLE IS NEVER UNDERNEATH THE CONTROLS. Matt, 2026-09-06: "the hole is behind the aim
@@ -2806,14 +2849,19 @@ class GolfGame {
    *  when a panel changes size or a phone's safe area moves it. Returns a camera y that puts the
    *  cup inside the band; if the ball and the cup cannot both fit (they are further apart than the
    *  clear band is tall) the ball wins, because that is the one the player is about to hit. */
-  _keepBallAndCupClear(wantY) {
-    if (!this.cam || !this.el || !this.canvas) return wantY;
+  _keepBallAndCupClear(want) {
+    if (!this.cam || !this.el || !this.canvas) return want;
+    // Along the SCREEN's up (the hole's +y, or turned on a course map): `want` is moved only that way.
+    const U = this.cam.up ? this.cam.up() : [0, 1];
+    const up = (p) => p[0] * U[0] + p[1] * U[1];
+    const wantY = up(want);
+    const back = (v) => [want[0] + U[0] * (v - wantY), want[1] + U[1] * (v - wantY)];
     const pin = this.hole.pin;
     // Only worth doing when the cup is actually in play for this shot; a pin 200 yds away is off
     // the top of a 95 yd frame whatever we do, and forcing it in would frame the wrong thing.
     const cupInPlay = distYd(this.ball, pin) <= this.cam.halfH * 1.6;
     const view = this.canvas.getBoundingClientRect();
-    if (view.height < 8) return wantY;
+    if (view.height < 8) return want;
     const M = 14;                                    // breathing room past the panel edge, px
     let top = 0;
     let bottom = view.height;
@@ -2829,16 +2877,16 @@ class GolfGame {
       const r = n.getBoundingClientRect();
       if (r.height > 0) bottom = Math.min(bottom, r.top - view.top - M);
     }
-    if (bottom - top < view.height * 0.25) return wantY;   // nothing sane left to aim at
+    if (bottom - top < view.height * 0.25) return want;   // nothing sane left to aim at
     // Screen y of a world y is (cam.y - Y) * ppy + height/2, so keeping a point inside
     // [top, bottom] is a range on cam.y.
     const half = view.height / 2;
     const lo = (y) => y + (top - half) / this.cam.ppy;      // lowest cam.y that keeps y above `top`
     const hi = (y) => y + (bottom - half) / this.cam.ppy;   // highest that keeps it above `bottom`
-    const loBall = lo(this.ball[1]), hiBall = hi(this.ball[1]);
+    const loBall = lo(up(this.ball)), hiBall = hi(up(this.ball));
     if (cupInPlay) {
-      const loBoth = Math.max(lo(pin[1]), loBall), hiBoth = Math.min(hi(pin[1]), hiBall);
-      if (loBoth <= hiBoth) return Math.min(hiBoth, Math.max(loBoth, wantY));
+      const loBoth = Math.max(lo(up(pin)), loBall), hiBoth = Math.min(hi(up(pin)), hiBall);
+      if (loBoth <= hiBoth) return back(Math.min(hiBoth, Math.max(loBoth, wantY)));
     }
     // THE BALL ITSELF, on every shot, cup or no cup. `_aimCamera` puts it a fixed fraction of the
     // frame up from the bottom (0.5 x halfH) so the player can see up the hole - and on a phone
@@ -2846,7 +2894,7 @@ class GolfGame {
     // button and the ball was drawn under the club tile. Matt's Pine Valley screenshots have the
     // ball off the bottom edge entirely with the aim line running out of shot. The fixed fraction
     // still decides the framing whenever it is legal; this only ever pulls it back into view.
-    return Math.min(hiBall, Math.max(loBall, wantY));
+    return back(Math.min(hiBall, Math.max(loBall, wantY)));
   }
 
   _frame = () => {
@@ -2866,7 +2914,7 @@ class GolfGame {
         this.cam.clamp();
         this.intro.from = [this.cam.x, this.cam.y];
         // The address pose this hands over to, computed once so the arrival is exact.
-        this.intro.to = [this.ball[0], this.ball[1] + this.cam.halfH * 0.5];
+        this.intro.to = this._ahead(this.ball, 0.5);
         this.el.tc.setAttribute('data-faded', '1');
       }
       const el = now - this.intro.t0;
@@ -2946,15 +2994,15 @@ class GolfGame {
         // centred and never leaves the ball behind. The ball also runs a good deal further than
         // it used to (clubs.js's roll went 0.08 -> 0.145 from the same footage), which is the
         // other half of what Matt was reporting.
-        const camY = ballPos[1] + this.cam.halfH * 0.2;
+        const [camX, camY] = this._ahead(ballPos, 0.2);
         if (winding) {
           /* the camera holds on the ball through the swing animation */
         } else if (el < this.anim.dur) {
-          this.cam.x = ballPos[0];
+          this.cam.x = camX;
           this.cam.y = camY;
           this.cam.clamp();
         } else {
-          this.cam.x += (ballPos[0] - this.cam.x) * 0.055;
+          this.cam.x += (camX - this.cam.x) * 0.055;
           this.cam.y += (camY - this.cam.y) * 0.055;
           this.cam.clamp();
         }
@@ -2967,8 +3015,9 @@ class GolfGame {
         const path = this.anim.res.path;
         ballPos = winding ? this.ball : path[Math.min(path.length - 1, Math.floor(p * (path.length - 1)))];
         if (this.anim.follow && !winding) {
-          this.cam.x += (ballPos[0] - this.cam.x) * 0.12;
-          this.cam.y += (ballPos[1] + this.cam.halfH * 0.12 - this.cam.y) * 0.12;
+          const [fx, fy] = this._ahead(ballPos, 0.12);
+          this.cam.x += (fx - this.cam.x) * 0.12;
+          this.cam.y += (fy - this.cam.y) * 0.12;
           this.cam.clamp();
         }
       }

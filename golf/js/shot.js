@@ -311,10 +311,25 @@ export function amongTrees(hole, at) {
 }
 
 export function treeHit(hole, from, dirRad, distanceYd, sideYd, apex) {
-  const trees = treesOf(hole);
+  let trees = treesOf(hole);
   if (!trees.length) return null;
   const cos = Math.cos(dirRad);
   const sin = Math.sin(dirRad);
+  // A WHOLE COURSE'S WOODS (Bay Club's real map, 2026-12-03: thousands of trees): only the ones
+  // near this flight can stop it, so the rest are dropped before the walk. A box round the start,
+  // the straight line's end and the curved landing, padded past the widest crown (and the escape
+  // reach `inWoodAt` uses, which reads the full list itself below). Same answer, far less work.
+  if (trees.length > 1500) {
+    const ex = from[0] + sin * distanceYd; const ey = from[1] + cos * distanceYd;
+    const lx = ex + cos * sideYd; const ly = ey - sin * sideYd;
+    const pad = 30;
+    const x0 = Math.min(from[0], ex, lx) - pad; const x1 = Math.max(from[0], ex, lx) + pad;
+    const y0 = Math.min(from[1], ey, ly) - pad; const y1 = Math.max(from[1], ey, ly) + pad;
+    const all = trees;
+    trees = all.filter((t) => t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1);
+    if (!trees.length) return null;
+    trees.inWood = inWoodAt(hole, from, all);
+  }
   const STEP = 0.4;                                  // yards; the narrowest trunk is 0.6 across
   const steps = Math.max(2, Math.ceil(distanceYd / STEP));
 
@@ -355,7 +370,7 @@ export function treeHit(hole, from, dirRad, distanceYd, sideYd, apex) {
   //    three or more canopies within reach means the ball is inside a stand, whatever the lie says.
   //    ONE tree ahead of you is not a stand and still blocks - which is deliberate, because that is
   //    Pine Valley 3's lone fairway oak, and being ten yards short of it is the whole hole.
-  const inWood = inWoodAt(hole, from, trees);
+  const inWood = trees.inWood != null ? trees.inWood : inWoodAt(hole, from, trees);
 
   // AND A BALL AT THE DRIPLINE IS AN UNDER-THE-BRANCHES QUESTION, NOT A FLY-OVER ONE. `treeHit`
   // models a canopy as a solid cylinder from the ground up to `height`, which is not what a tree

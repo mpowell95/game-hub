@@ -1519,9 +1519,12 @@ console.log('\n-- 12b. THE STROKE COUNT, and the cup you can actually see --');
   // into the green". One bug. The cup was drawn at 0.24 yd and floored at 2.5 px while capture is
   // 0.30 yd, so the BALL WAS BIGGER THAN THE HOLE and could cover it on screen without dropping.
   const rn = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
-  ok('[KNOWN-BUG PROBE] the cup is drawn at the radius that actually captures',
-    /CUP_CAPTURE_YD \* cam\.ppy/.test(rn) && /import \{ CUP_CAPTURE_YD\s*[,}]/.test(rn),
-    'the drawn hole and the capture test must be the same number, not two copies that can drift');
+  // 2026-12-03 (Matt: "draw it bigger so it's easy to see at any zoom"): drawn at CUP_DRAW_YD, which
+  // must stay AT LEAST the catch, so a ball can never cover a hole it would drop into unseen.
+  const RNc = await import('./render.js');
+  ok('[KNOWN-BUG PROBE] the cup is drawn at least as big as the radius that actually captures',
+    /CUP_DRAW_YD \* cam\.ppy/.test(rn) && RNc.CUP_DRAW_YD >= SH.CUP_CAPTURE_YD,
+    'a cup drawn smaller than it catches lets the ball cover it on screen without dropping');
   ok('...and it therefore scales with the zoom instead of sticking at a floor',
     !/0\.12 \* cam\.ppy \* 2/.test(rn));
 
@@ -3681,6 +3684,52 @@ console.log('\n-- 26. ISLAND HOLES: an ocean base, beaches and islands (2026-09-
   const plain = { n: 4, par: 4, path: [[0, 5], [0, 360]], cross: [{ yd: 200, depth: 30 }] };
   ok('a hole with no beach builds exactly as before',
     JSON.stringify(makeHole(plain)) === JSON.stringify(makeHole({ ...plain, beach: 0, islands: [] })));
+}
+
+console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, scroll to any hole) --');
+{
+  const RN = await import('./render.js');
+  const BAY = COURSES.find((c) => c.id === 'bayclub');
+  // The frame round-trips: a hole point goes onto the map and comes back where it started.
+  let worst = 0;
+  for (const hh of BAY.holes) for (const p of [[0, 5], [30, 120], [-40, 300], hh.pin]) {
+    const [e, n] = H.holeToWorld(hh.frame, p[0], p[1]);
+    const q = H.worldToHole(hh.frame, e, n);
+    worst = Math.max(worst, Math.hypot(q[0] - p[0], q[1] - p[1]));
+  }
+  ok(`a hole point goes onto the map and back exactly (${worst.toExponential(1)} yd)`, worst < 1e-9);
+  // Every hole is one map: its tee and its pin, seen from ANOTHER hole, are the same ground.
+  const [a, b] = [BAY.holes[0], BAY.holes[2]];
+  const [pe, pn] = H.holeToWorld(b.frame, b.pin[0], b.pin[1]);
+  const seen = H.worldToHole(a.frame, pe, pn);
+  ok(`hole 3's green is green from hole 1 too (a different hole's green plays as fringe: ${H.surfaceAt(a, seen[0], seen[1])})`,
+    H.surfaceAt(a, seen[0], seen[1]) === 'fringe');
+  ok(`...and stands at the same height (${H.terrainHeight(a, seen[0], seen[1]).toFixed(2)} vs ${H.terrainHeight(b, b.pin[0], b.pin[1]).toFixed(2)})`,
+    Math.abs(H.terrainHeight(a, seen[0], seen[1]) - H.terrainHeight(b, b.pin[0], b.pin[1])) < 1e-6);
+  ok('every Bay Club hole shares ONE map', BAY.holes.every((hh) => hh.map === BAY.holes[0].map));
+  ok('holes 3, 4 and 5 play east, south and south (as the real course lies)',
+    Math.abs(BAY.holes[2].frame.phi - Math.PI / 2) < 0.2 && Math.abs(BAY.holes[3].frame.phi) > 2.6 && Math.abs(BAY.holes[4].frame.phi) > 2.3);
+  // The camera: unturned it is exactly the old projection; turned, up the hole points the hole's way.
+  const flat = RN.makeCamera(COURSES.find((c) => c.id !== 'bayclub').holes[0], 400, 800);
+  flat.x = 10; flat.y = 200;
+  const s0 = flat.scr(30, 260);
+  ok('an unturned camera draws exactly as before', Math.abs(s0[0] - ((30 - 10) * flat.ppy + 200)) < 1e-9 && Math.abs(s0[1] - ((200 - 260) * flat.ppy + 400)) < 1e-9);
+  const c3 = RN.makeCamera(BAY.holes[2], 400, 800);
+  c3.x = 0; c3.y = 50;
+  const ahead = c3.scr(0, 80);
+  ok(`on hole 3 (plays east) up the hole is RIGHT on screen (${ahead.map((v) => v.toFixed(0))})`, ahead[0] > 200 + 100 && Math.abs(ahead[1] - 400) < 20);
+  const c4 = RN.makeCamera(BAY.holes[3], 400, 800);
+  c4.x = 0; c4.y = 50;
+  ok('on hole 4 (plays south) up the hole is DOWN the screen', c4.scr(0, 80)[1] > 400 + 100);
+  // The clamp keeps the view on the map: asked to look far past its edge, it stops at the edge.
+  c3.x = 0; c3.y = -2000; c3.clamp();
+  const [ce, cn] = H.holeToWorld(BAY.holes[2].frame, c3.x, c3.y);
+  const mb = BAY.holes[2].map.bounds;
+  ok('the camera stops at the map\'s edge', ce >= mb.minX + c3.halfW - 1e-6 && ce <= mb.maxX - c3.halfW + 1e-6 && cn >= mb.minY + c3.halfH - 1e-6 && cn <= mb.maxY - c3.halfH + 1e-6);
+  // The cup is DRAWN bigger than it catches (Matt: "draw it bigger so it's easy to see at any zoom").
+  const rn = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
+  ok('the cup is drawn at CUP_DRAW_YD, at least 4 px', /cupR = Math\.max\(4, CUP_DRAW_YD \* cam\.ppy\)/.test(rn));
+  ok(`...which is bigger than the catch (${RN.CUP_DRAW_YD} vs ${SH.CUP_CAPTURE_YD} yd), the catch unchanged`, RN.CUP_DRAW_YD > SH.CUP_CAPTURE_YD && SH.CUP_CAPTURE_YD === 0.30);
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);

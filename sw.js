@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1697';
+const CACHE = 'game-hub-v1698';
 
 const ASSETS = [
   './',
@@ -596,6 +596,7 @@ const ASSETS = [
   './golf/js/ui.js',
   './golf/js/strings.js',
   './golf/js/holes.js',
+  './golf/js/world.js',
   './golf/js/obstacles.js',
   './golf/js/club-art.js',
   './golf/js/clubs.js',
@@ -1359,15 +1360,16 @@ const REST_MANIFEST = {
   './golf/': 'cc7a73041c',
   './golf/index.html': 'cc7a73041c',
   './golf/css/golf.css': '692510ceb9',
-  './golf/js/ui.js': 'ebba4842aa',
+  './golf/js/ui.js': '5e0080e3e4',
   './golf/js/strings.js': 'b60bc33099',
-  './golf/js/holes.js': 'c734e17318',
+  './golf/js/holes.js': '15611533f0',
+  './golf/js/world.js': '2622063f5a',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
   './golf/js/clubs.js': '5de8b3cac0',
   './golf/js/swing.js': '50dfc9ca97',
-  './golf/js/shot.js': '0bc326ecd1',
-  './golf/js/render.js': 'c0015ce0f6',
+  './golf/js/shot.js': '2c244206da',
+  './golf/js/render.js': 'ca88835eb8',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': '8c4df83829',
   './golf/js/board.js': '4bdebaa52e',
@@ -1381,7 +1383,7 @@ const REST_MANIFEST = {
   './golf/courses/redmesa.js': '633a4b2521',
   './golf/courses/oasissands.js': 'b26e3a67c2',
   './golf/courses/coralkeys.js': 'ef13657708',
-  './golf/courses/bayclub.js': 'dbef401232',
+  './golf/courses/bayclub.js': 'a079230645',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',
