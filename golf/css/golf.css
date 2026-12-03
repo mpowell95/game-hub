@@ -960,3 +960,264 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
 .gf-root .gf-mapview { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
 .gf-root .gf-mapview__cv { display: block; width: 100%; height: 100%; touch-action: none; }
 .gf-root .gf-mapview__wait { position: absolute; left: 0; right: 0; top: 45%; text-align: center; pointer-events: none; }
+
+/* The flag ON TOP of a HUD panel when the panel covers the real one (2026-12-03, ui.js `_pinOverHud`).
+   The wrapper sits at the cup; the pole and the flag are drawn up from it. */
+.gf-root .gf-pinmark { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; pointer-events: none; }
+.gf-root .gf-pinmark[hidden] { display: none; }
+.gf-root .gf-pinmark i { position: absolute; left: -1px; top: -22px; width: 2px; height: 22px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.gf-root .gf-pinmark b { position: absolute; left: 1px; top: -22px; width: 0; height: 0; border-left: 13px solid #e0532f; border-top: 6px solid transparent; border-bottom: 6px solid transparent; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .8)); }
+.gf-root .gf-pinmark::after { content: ''; position: absolute; left: -5px; top: -3px; width: 10px; height: 6px; border-radius: 50%; background: #0b1006; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); }
+
+/* BIG AND BRIGHT (2026-12-03, Matt: "fix everything here in a way that it all looks good and works
+   together"; the review measured 11-14 px labels and dim grey). One scale for the whole HUD: values
+   17 px and up, labels 15 px, near-white; the yardage stays the headline at 24 px. */
+.gf-root .gf-info { font-size: 15px; min-width: 96px; }
+.gf-root .gf-info b { font-size: 17px; font-weight: 800; }
+.gf-root .gf-info .gf-mode { font-size: 15px; color: #f2f7ea; }
+.gf-root .gf-flag { font-size: 17px; }
+.gf-root .gf-lie { font-size: 15px; padding: 2px 9px; }
+.gf-root .gf-power { font-size: 15px; color: #e9f1dd; padding: 2px 9px; }
+.gf-root .gf-dist { font-size: 24px; }
+.gf-root .gf-fb { margin-top: 1px; font-size: 17px; font-weight: 800; color: #fff; text-shadow: var(--gf-shadow); white-space: nowrap; }
+.gf-root .gf-fb[hidden] { display: none; }
+.gf-root .gf-fb i { font-style: normal; font-size: 15px; color: #ffce3a; }
+.gf-root .gf-fb__sep { display: inline-block; width: 14px; }
+.gf-root .gf-slopechip svg { height: 16px; }
+.gf-root .gf-pushdir { display: inline-block; line-height: 0; transform-origin: 50% 50%; }
+.gf-root .gf-tr { font-size: 15px; min-width: 70px; }
+.gf-root .gf-tr b { font-size: 17px; }
+.gf-root .gf-aimlabel { font-size: 17px; font-weight: 800; }
+.gf-root .gf-clubname { font-size: 17px; }
+.gf-root .gf-clubyds { font-size: 15px; color: #e9f1dd; }
+/* Setup: the round tiles' par and best, the course line. */
+.gf-root .gf-roundbtn small { font-size: 15px; opacity: 1; }
+.gf-root .gf-setup .gf-roundbtn small { opacity: 1; }
+.gf-root .gf-card-meta { font-size: 15px; color: #e9f1dd; }
+.gf-root .gf-card-blurb { font-size: 17px; }
+.gf-root .gf-resume { gap: 3px; }
+.gf-root .gf-resume span, .gf-root .gf-resume small { display: block; }
+.gf-root .gf-resume small { font-size: 15px; }
+/* The scorecard / result cells: the hole number and par readable. */
+.gf-root .gf-cell span { font-size: 15px; color: #e9f1dd; }
+.gf-root .gf-cell small { display: block; font-size: 13px; color: #cfdcbf; }
+.gf-root .gf-result__done { margin-top: 6px; font-size: 17px; font-weight: 800; color: #ffce3a; }
+
+/* The course map over a hole (from pause), and the hole's name when one is framed. */
+.gf-root .gf-mapview--over { z-index: 42; background: #3c5a24; }
+.gf-root .gf-mapview__label { position: absolute; left: 50%; bottom: calc(18px + var(--gf-safe-b, 0px)); transform: translateX(-50%);
+  padding: 8px 14px; font-size: 17px; font-weight: 800; color: #fff; background: rgba(12, 18, 8, .86); border: 2px solid #fff; white-space: nowrap; pointer-events: none; }
+.gf-root .gf-mapview__label[hidden] { display: none; }
+.gf-root .gf-strip__hole[role="button"] { cursor: pointer; }
+/* The map's own close (2026-12-03): the hub's button and the back swipe also close it. */
+.gf-root .gf-mapview__x { position: absolute; top: max(calc(var(--gh-st, env(safe-area-inset-top)) + 8px), 54px); right: 10px; z-index: 2;
+  min-width: 48px; min-height: 48px; border-radius: 10px; border: 2px solid rgba(255,255,255,.85);
+  background: rgba(10, 24, 8, .72); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.gf-root .gf-result__sub { font-size: 17px; color: #e9f1dd; }
+
+/* ============================================================================================
+   THE HOUSE LOOK (2026-12-03, Matt: "I do not like the orange and green theme of Golf at all. I'm
+   not sure why this is the theme. It's not like other games we have." and, of the setup screen,
+   "ugly and confusing"). Golf now dresses like Darts, Pool and Flick Soccer: dark rounded panels,
+   white text, rounded controls, ONE yellow button for the main action, a selected option shown by
+   a yellow ring AND weight (never hue alone). The swing meter's bands are gameplay, not theme, and
+   keep their colours. Everything above stays for its layout; this block only re-dresses it.
+   ============================================================================================ */
+.gf-root {
+  --gf-hatch: linear-gradient(transparent, transparent);
+  --gf-panel: rgba(17, 23, 31, 0.84);
+  --gf-ui-line: rgba(255, 255, 255, 0.16);
+  --gf-ui-btn: rgba(17, 23, 31, 0.86);
+  --gf-ui-soft: rgba(255, 255, 255, 0.09);
+  --gf-gold: #ffce3a;
+  --gf-gold-ink: #1d1600;
+  --gf-dim: #d5dde6;
+  --gf-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.gf-root .gf-panel {
+  background: var(--gf-panel);
+  border: 1px solid var(--gf-ui-line); outline: none;
+  border-radius: 12px; box-shadow: var(--gf-shadow);
+}
+.gf-root .gf-btn {
+  background: var(--gf-ui-btn); color: #fff;
+  border: 1px solid var(--gf-ui-line); border-radius: 12px;
+  box-shadow: var(--gf-shadow); text-shadow: none;
+  font-size: 17px; font-weight: 700; letter-spacing: 0;
+}
+.gf-root .gf-btn:active,
+.gf-root .gf-btn[data-down="1"] { background: #2a3542; transform: translateY(1px); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+/* The main action: Swing, Play, Next hole, Finish. */
+.gf-root .gf-swing,
+.gf-root .gf-playbtn,
+.gf-root .gf-result .gf-btn:is([data-role="res-next"], [data-role="res-done"]) {
+  background: var(--gf-gold); color: var(--gf-gold-ink); border-color: transparent; font-weight: 800;
+}
+.gf-root .gf-swing:active, .gf-root .gf-swing[data-down="1"],
+.gf-root .gf-playbtn:active { background: #e6b62a; }
+.gf-root .gf-btn[data-armed="1"] { background: #fff1c4; color: var(--gf-gold-ink); box-shadow: 0 0 0 3px var(--gf-gold), var(--gf-shadow); }
+.gf-root .gf-btn:disabled { opacity: .45; }
+.gf-root .gf-info .gf-mode { text-transform: none; }
+.gf-root .gf-flag, .gf-root .gf-dist { text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+.gf-root .gf-lie { border-radius: 8px; }
+.gf-root .gf-skip { border-radius: 10px; border-color: var(--gf-ui-line); }
+
+/* The club tile: the name on ONE line, centred (Matt: "'pitch wedge' is left aligned in that box.
+   why? if it can't fit, just put PW"; ui.js swaps in the short name when it does not fit). */
+.gf-root .gf-clubname { display: block; width: 100%; text-align: center; white-space: nowrap; overflow: hidden; }
+.gf-root .gf-clubyds { color: #e6ecf2; }
+
+/* ---- pop-ups: the hole's result, the scorecard, pause, the drop -------------------------- */
+.gf-root .gf-result, .gf-root .gf-drop { background: rgba(6, 10, 14, 0.62); }
+.gf-root .gf-result__card, .gf-root .gf-drop__card, .gf-root .gf-mpres.gf-panel {
+  background: #18212b; border: 1px solid var(--gf-ui-line); border-radius: 18px; outline: none;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .5);
+}
+.gf-root .gf-result__name, .gf-root .gf-drop__name { text-shadow: none; font-size: 28px; }
+.gf-root .gf-result__total { font-size: 17px; font-weight: 800; margin: 10px 0 12px; }
+.gf-root .gf-actions .gf-btn { min-height: 50px; }
+.gf-root .gf-drop__actions .gf-btn { min-height: 50px; }
+.gf-root .gf-drop__actions .gf-btn:last-child { background: var(--gf-ui-soft); }
+.gf-root .gf-result .gf-btn, .gf-root .gf-drop .gf-btn { background: var(--gf-ui-soft); box-shadow: none; }
+.gf-root .gf-result .gf-btn:is([data-role="res-next"], [data-role="res-done"]) { background: var(--gf-gold); color: var(--gf-gold-ink); }
+
+/* Pause: one style of row, sentence case, Resume the one lit row. */
+.gf-root .gf-pause .gf-result__card { max-width: 320px; padding: 18px 16px 16px; }
+.gf-root .gf-pause__h { font-size: 15px; letter-spacing: .12em; color: #d5dde6; padding-bottom: 12px; }
+.gf-root .gf-pause__rows { gap: 10px; }
+.gf-root .gf-pause__row {
+  font-size: 17px; font-weight: 700; min-height: 52px; border-radius: 12px;
+  background: var(--gf-ui-soft); border: 1px solid var(--gf-ui-line); color: #fff;
+}
+.gf-root .gf-pause__row:active { background: rgba(255, 255, 255, .16); }
+.gf-root .gf-pause__row.is-lit { background: var(--gf-gold); color: var(--gf-gold-ink); border-color: transparent; font-weight: 800; }
+
+/* ---- the scorecard, a real one (ui.js `_cardTableHTML`) ----------------------------------- */
+.gf-root .gf-result__card--sc { max-width: 400px; padding: 18px 12px 14px; }
+.gf-root .gf-scard__wrap { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 0; }
+.gf-root .gf-scard { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0;
+  border: 1px solid var(--gf-ui-line); border-radius: 10px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.gf-root .gf-scard th, .gf-root .gf-scard td { padding: 5px 0; text-align: center; font-size: 15px; color: #fff;
+  border-top: 1px solid rgba(255, 255, 255, .1); }
+.gf-root .gf-scard tr:first-child th, .gf-root .gf-scard tr:first-child td { border-top: 0; }
+.gf-root .gf-scard th { width: 54px; text-align: left; padding-left: 8px; font-weight: 700; color: #d5dde6; white-space: nowrap; }
+.gf-root .gf-scard td.gf-scard__tot { width: 40px; font-weight: 800; background: rgba(255, 255, 255, .06); }
+.gf-root .gf-scard[data-n="9"] td { letter-spacing: -.3px; }
+.gf-root .gf-scard__hole th, .gf-root .gf-scard__hole td { background: rgba(255, 255, 255, .1); font-weight: 800; }
+.gf-root .gf-scard__yds td { font-size: 15px; color: #d5dde6; }
+.gf-root .gf-scard__score td { font-size: 17px; font-weight: 800; height: 32px; }
+.gf-root .gf-scard td.is-now { background: rgba(255, 206, 58, .2); box-shadow: inset 2px 0 0 var(--gf-gold), inset -2px 0 0 var(--gf-gold); }
+.gf-root .gf-scard .gf-mark { font-style: normal; }
+@media (max-width: 380px) {
+  .gf-root .gf-result__card--sc { padding-left: 8px; padding-right: 8px; }
+  .gf-root .gf-scard th { width: 48px; padding-left: 5px; }
+  .gf-root .gf-scard td.gf-scard__tot { width: 36px; }
+  .gf-root .gf-scard[data-n="9"] td { font-size: 14px; }
+  .gf-root .gf-scard[data-n="9"] .gf-scard__score td { font-size: 16px; }
+}
+
+/* ---- the Online tab and the challenge pages, the same dress --------------------------------- */
+.gf-root .gf-setup:not(.gf-setup2) { background: linear-gradient(180deg, #131b24 0%, #0c1117 100%) !important; }
+.gf-root .gf-online:not(.gf-offtab), .gf-root .gf-mp .gf-mp-body {
+  background: #18212b; border: 1px solid rgba(255, 255, 255, .1); border-radius: 20px; box-shadow: 0 16px 44px rgba(0, 0, 0, .45);
+}
+.gf-root .gf-setup .gf-btn, .gf-root .gf-setup .gf-chip, .gf-root .gf-setup .gf-roundbtn {
+  background: rgba(255, 255, 255, .07); color: #fff; border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; box-shadow: none;
+}
+.gf-root .gf-setup .gf-chip.is-on, .gf-root .gf-setup .gf-roundbtn.is-on {
+  background: rgba(255, 206, 58, .14); color: #fff; border: 2px solid var(--gf-gold); font-weight: 800; box-shadow: none;
+}
+.gf-root .gf-setup .gf-roundbtn .gf-best, .gf-root .gf-setup .gf-roundbtn.is-on .gf-best { color: var(--gf-gold); }
+.gf-root .gf-setup .gf-mrow.is-mine { border: 2px solid var(--gf-gold); }
+.gf-root .gf-setup .gf-mp-wide.is-cta { background: var(--gf-gold); color: var(--gf-gold-ink); border-color: transparent; }
+.gf-root .gf-play-pill { border-radius: 999px; border-color: transparent; }
+.gf-root .gf-mp-search { background: #0f151c; color: #fff; border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px; }
+.gf-root .gf-sc { background: transparent; }
+.gf-root .gf-sc th, .gf-root .gf-sc td { border-color: rgba(255, 255, 255, .18); }
+.gf-root .gf-mapview__label { border-radius: 12px; }
+.gf-root .gf-mapview__x { border-radius: 12px; border: 1px solid var(--gf-ui-line); background: var(--gf-ui-btn); }
+
+/* ---- the setup screen (ui.js `_renderSetup`, `.gf-setup2`) ------------------------------- */
+.gf-root .gf-setup2 {
+  justify-content: flex-start; gap: 12px;
+  background: linear-gradient(180deg, #131b24 0%, #0c1117 100%) !important;
+}
+.gf-root .gf-setup2::before, .gf-root .gf-setup2::after { content: ''; flex: 1 1 0; min-height: 0; }
+.gf-root .gf-setup2 > .gf-tabs, .gf-root .gf-setup2 > .gf-sheet, .gf-root .gf-setup2 > .gf-online { max-width: 400px; }
+.gf-root .gf-sheet {
+  box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: 12px;
+  padding: 16px; background: #18212b; border: 1px solid rgba(255, 255, 255, .1); border-radius: 20px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .45);
+}
+.gf-root .gf-sheet__title { margin: 0; text-align: center; font-size: 28px; font-weight: 800; color: #fff; text-shadow: none; }
+/* Segmented rows: the tabs, the courses, the lengths. */
+.gf-root .gf-seg { display: flex; gap: 4px; width: 100%; padding: 4px; box-sizing: border-box;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); border-radius: 14px; }
+.gf-root .gf-setup .gf-seg .gf-btn {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 4px; white-space: nowrap;
+  background: transparent; color: #e6ecf2; border: 2px solid transparent; border-radius: 10px; box-shadow: none;
+  font-size: 17px; font-weight: 600;
+}
+.gf-root .gf-setup .gf-seg .gf-btn.is-on {
+  background: rgba(255, 206, 58, .14); color: #fff; border-color: var(--gf-gold); font-weight: 800; box-shadow: none;
+}
+.gf-root .gf-setup .gf-tab .gf-tab-n { background: var(--gf-gold); color: var(--gf-gold-ink); }
+/* The sets of holes: 3 a row. */
+.gf-root .gf-setup2 .gf-rounds { display: grid; gap: 6px; width: 100%; grid-template-columns: repeat(3, 1fr); }
+.gf-root .gf-setup2 .gf-rounds--2 { grid-template-columns: 1fr 1fr; }
+.gf-root .gf-setup .gf-setup2 .gf-roundbtn, .gf-root .gf-setup2 .gf-roundbtn {
+  min-height: 56px; padding: 6px 4px; gap: 0;
+  background: rgba(255, 255, 255, .06); color: #fff; border: 2px solid rgba(255, 255, 255, .1); border-radius: 12px; box-shadow: none;
+}
+.gf-root .gf-setup2 .gf-roundbtn > span { font-size: 17px; font-weight: 800; }
+.gf-root .gf-setup2 .gf-roundbtn small { font-size: 15px; font-weight: 600; opacity: 1; color: #d5dde6; }
+.gf-root .gf-setup2 .gf-roundbtn.is-on { background: rgba(255, 206, 58, .14); border-color: var(--gf-gold); }
+.gf-root .gf-setup2 .gf-roundbtn.is-locked { opacity: .45; }
+/* The chosen holes, as pictures, and their numbers. */
+.gf-root .gf-preview { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.gf-root .gf-strip--setup { width: 100%; }
+.gf-root .gf-strip--setup .gf-strip__hole { border: 1px solid rgba(255, 255, 255, .18); border-radius: 8px; background: #1f2a1c; }
+.gf-root .gf-preview__sum { text-align: center; font-size: 17px; font-weight: 600; color: #e6ecf2; }
+.gf-root .gf-preview__sum b { color: var(--gf-gold); font-weight: 800; margin-left: 6px; }
+.gf-root .gf-setup .gf-btn.gf-playbtn { width: 100%; min-height: 54px; font-size: 20px; background: var(--gf-gold); color: var(--gf-gold-ink);
+  border: 0; border-radius: 14px; box-shadow: none; }
+.gf-root .gf-setup2 .gf-setup__foot { display: flex; gap: 6px; width: 100%; flex-wrap: nowrap; }
+.gf-root .gf-setup .gf-setup2 .gf-quiet, .gf-root .gf-setup2 .gf-quiet {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 2px; font-size: 15px; font-weight: 700; white-space: nowrap;
+  background: rgba(255, 255, 255, .06); color: #e6ecf2; border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; box-shadow: none;
+}
+.gf-root .gf-setup2 .gf-quiet.is-cta { background: var(--gf-gold); color: var(--gf-gold-ink); }
+.gf-root .gf-setup .gf-resume {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; min-height: 56px;
+  background: rgba(255, 206, 58, .14); color: #fff; border: 2px solid var(--gf-gold); border-radius: 14px; box-shadow: none;
+}
+.gf-root .gf-setup .gf-resume > span { font-size: 17px; font-weight: 800; }
+.gf-root .gf-setup .gf-resume small { display: block; font-size: 15px; font-weight: 600; color: #e6ecf2; }
+
+.gf-root .gf-sheet__head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.gf-root .gf-setup .gf-btn.gf-help { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 20px; font-weight: 800;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16); }
+.gf-root .gf-result__best { font-size: 17px; }
+/* Nine holes across a 360 px phone: the card takes the width, and the yards keep a gap. */
+@media (max-width: 400px) {
+  .gf-root .gf-result:has(.gf-result__card--sc) { padding-left: 6px; padding-right: 6px; }
+  .gf-root .gf-result__card--sc { padding-left: 6px; padding-right: 6px; }
+  .gf-root .gf-scard th { width: 46px; padding-left: 5px; }
+  .gf-root .gf-scard td.gf-scard__tot { width: 36px; }
+  .gf-root .gf-scard[data-n="9"] .gf-scard__yds td { font-size: 14px; letter-spacing: -.6px; }
+}
+/* Practice: pick a hole (the same card). */
+.gf-root .gf-sheet__sub { margin-top: -8px; text-align: center; font-size: 17px; color: #d5dde6; }
+.gf-root .gf-setup2 .gf-holes { gap: 6px; }
+.gf-root .gf-setup .gf-setup2 .gf-hole-btn, .gf-root .gf-setup2 .gf-hole-btn { min-height: 58px; border-radius: 12px; }
+.gf-root .gf-setup2 .gf-hole-btn > span { font-size: 19px; font-weight: 800; }
+.gf-root .gf-setup2 .gf-hole-btn small { font-size: 15px; font-weight: 600; opacity: 1; color: #d5dde6; white-space: nowrap; }
+/* The lesson, in the same dress (its picture of the pause menu matches the real one). */
+.gf-root .gf-tut__rail { background: rgba(17, 23, 31, .96); }
+.gf-root .gf-tut__pop { background: #18212b; border-radius: 18px; }
+.gf-root .gf-tut__pop .gf-tut__text { font-size: 15px; }
+.gf-root .gf-tut__ok { border-radius: 12px; border-color: transparent; color: var(--gf-gold-ink); }
+.gf-root .gf-tut__fakebtn { background: var(--gf-ui-btn); border: 1px solid var(--gf-ui-line); border-radius: 12px; }
+.gf-root .gf-tut__pause { border-radius: 12px; background: rgba(255, 255, 255, .04); border-color: var(--gf-ui-line); }
+.gf-root .gf-tut__pauserow { border-radius: 8px; border-color: var(--gf-ui-line); background: var(--gf-ui-soft); }
+.gf-root .gf-tut__pauserow.is-lit { border-color: transparent; }
