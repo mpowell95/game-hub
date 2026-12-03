@@ -1226,3 +1226,36 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
 .gf-root .gf-tut__pause { border-radius: 12px; background: rgba(255, 255, 255, .04); border-color: var(--gf-ui-line); }
 .gf-root .gf-tut__pauserow { border-radius: 8px; border-color: var(--gf-ui-line); background: var(--gf-ui-soft); }
 .gf-root .gf-tut__pauserow.is-lit { border-color: transparent; }
+/* Nine or eighteen holes: each nine read DOWN (holes down the side, Par / Yds / Score across),
+   eighteen = the two nines side by side (2026-12-03, Matt: the nine-across card was cluttered). */
+.gf-root .gf-scard__wrap--v { display: flex; flex-direction: row; gap: 8px; justify-content: center; }
+.gf-root .gf-scard__wrap--v:not(.is-two) .gf-scard { max-width: 260px; }
+.gf-root .gf-scard--v { flex: 1 1 0; min-width: 0; }
+.gf-root .gf-scard--v th, .gf-root .gf-scard--v td { padding: 4px 2px; font-size: 15px; letter-spacing: 0; }
+.gf-root .gf-scard--v th { width: 22%; text-align: center; padding-left: 2px; color: #fff; font-weight: 800; background: rgba(255, 255, 255, .06); }
+.gf-root .gf-scard--v td { color: #d5dde6; }
+.gf-root .gf-scard--v td:nth-child(2) { width: 20%; }
+.gf-root .gf-scard--v td:nth-child(3) { width: 28%; }
+.gf-root .gf-scard--v .gf-scard__s { width: 30%; font-size: 17px; font-weight: 800; color: #fff; }
+.gf-root .gf-scard--v .gf-scard__head th, .gf-root .gf-scard--v .gf-scard__head td { background: rgba(255, 255, 255, .1); color: #fff; font-weight: 700; font-size: 15px; }
+.gf-root .gf-scard--v .gf-scard__foot th, .gf-root .gf-scard--v .gf-scard__foot td { background: rgba(255, 255, 255, .1); color: #fff; font-weight: 800; }
+.gf-root .gf-scard--v tr.is-now th, .gf-root .gf-scard--v tr.is-now td { background: rgba(255, 206, 58, .2); }
+.gf-root .gf-scard--v tr.is-now th { box-shadow: inset 3px 0 0 var(--gf-gold); }
+.gf-root .gf-scard--v .gf-mark { line-height: 1; }
+
+/* THE BOTTOM-LEFT CONTROLS ON ONE GRID (2026-12-03, Matt: "the controls on the bottom left aren't
+   aligned ... make that look more orderly"): both rows 168 px wide; < and the club tile share a left
+   edge, > sits over the up/down column, every button 44 px wide. */
+.gf-root .gf-aimrow { width: 168px; gap: 6px; }
+.gf-root .gf-aimrow .gf-btn, .gf-root .gf-clubcol .gf-btn { width: 44px; min-width: 44px; padding: 0; flex: 0 0 44px; }
+.gf-root .gf-aimrow .gf-aimlabel { flex: 1 1 0; min-width: 0; }
+.gf-root .gf-clubrow { width: 168px; gap: 6px; align-items: stretch; }
+.gf-root .gf-clubrow .gf-clubtile { box-sizing: border-box; width: 118px; min-width: 118px; flex: 0 0 118px; }
+.gf-root .gf-clubcol { gap: 6px; }
+.gf-root .gf-clubcol .gf-btn { flex: 1 1 0; height: auto; }
+.gf-root .gf-bl { gap: 6px; }
+.gf-root .gf-scard--v th { width: 22%; }
+.gf-root .gf-scard--v td:nth-child(2) { width: 17%; }
+.gf-root .gf-scard--v td:nth-child(3) { width: 27%; }
+.gf-root .gf-scard--v .gf-scard__s { width: 34%; }
+.gf-root .gf-scard--v .gf-scard__head td, .gf-root .gf-scard--v .gf-scard__head th { padding-left: 0; padding-right: 0; overflow: visible; }
