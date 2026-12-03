@@ -3780,7 +3780,17 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   const roundsSrc = fs.readFileSync(new URL('./rounds.js', import.meta.url), 'utf8');
   const swSrc = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('rounds.js never imports the course up front', !/^import .*courses\/bayclub\.js/m.test(roundsSrc) && /import\('\.\.\/courses\/bayclub\.js'\)/.test(roundsSrc));
-  ok('...the service worker never warms it (LAZY)', /golf\\\/courses\\\/bayclub\\\.js/.test(swSrc.match(/const LAZY_REST = .*/)[0]));
+  ok('...the service worker never warms it (LAZY), nor its map or ground', /golf\\\/courses\\\/bayclub\(-map\|-ground\)\?\\\.js/.test(swSrc.match(/const LAZY_REST = .*/)[0]));
+  // ONLY WHAT CHANGED IS DOWNLOADED AGAIN (2026-12-03, Matt: "only changes are downloaded, not the full
+  // course ... over and over"): three files, each re-fetched only when its own bytes change, and a
+  // phone never plays one part against another's older copy.
+  const bcSrc = fs.readFileSync(new URL('../courses/bayclub.js', import.meta.url), 'utf8');
+  const bcMap = await import('../courses/bayclub-map.js'); const bcGround = await import('../courses/bayclub-ground.js');
+  const bcMain = await import('../courses/bayclub.js');
+  ok('the course is three files (holes, map, ground), each stating its own hash',
+    /from '\.\/bayclub-map\.js'/.test(bcSrc) && /from '\.\/bayclub-ground\.js'/.test(bcSrc) && /^[0-9a-f]{12}$/.test(bcMap.MAP_HASH) && /^[0-9a-f]{12}$/.test(bcGround.GROUND_HASH));
+  ok('...the holes file refuses parts other than its own', bcSrc.includes(`MAP_HASH !== "${bcMap.MAP_HASH}" || GROUND_HASH !== "${bcGround.GROUND_HASH}"`));
+  ok('...and the scorecard names the holes file it belongs with', BAY.v === bcMain.V && roundsSrc.includes('m.V !== c.v'));
   ok('...and a hole, a resume, the pictures, and a challenge all wait for it',
     /_enterHole\(\) \{\n[^\n]*\n[^\n]*\n\s*if \(!courseReady\(this\.course\)\)/.test(uiSrc) && /if \(!courseReady\(sv\.course\)\)/.test(uiSrc)
     && /if \(!courseReady\(course\)\)/.test(uiSrc) && /await ensureCourse\(c\)/.test(uiSrc));

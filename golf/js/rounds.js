@@ -31,6 +31,9 @@ export function ensureCourse(c) {
   if (courseReady(c)) return Promise.resolve(c);
   if (!c._loading) {
     c._loading = c.load().then((m) => {
+      // The scorecard names the course files it belongs with (`v`): a phone handed an older copy
+      // (an update still arriving) is refused rather than played on a mismatched list of holes.
+      if (c.v && m.V !== c.v) throw new Error(`[golf] ${c.id}: course ${m.V} does not match its scorecard ${c.v}`);
       const full = m.default || m;
       c.holes = full.holes;
       c.loaded = true;
