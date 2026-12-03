@@ -1170,7 +1170,9 @@ console.log('\n-- 10e. A PENALTY DROP MOVES THE BALL --');
   // away - so `ui.js` had no way to put the ball in the water and duly slid it across dry land.
   let noWater = 0; let drySplash = 0; let beforeMismatch = 0; let prevMismatch = 0; let wetPrev = 0;
   for (const c of COURSES) for (const hole of c.holes) {
-    const b = hole.bounds;
+    // A hole on a course map (Bay Club) has the WHOLE map as its bounds; its own stretch (`view`) is
+    // what this sweep is about, and sweeping 18 copies of the map took the suite past 30 minutes.
+    const b = hole.view || hole.bounds;
     for (let x = b.minX + 3; x <= b.maxX - 3; x += 7) {
       for (let y = b.minY + 3; y <= b.maxY - 3; y += 7) {
         if (surfaceAt(hole, x, y) === 'water') continue;
@@ -1196,7 +1198,7 @@ console.log('\n-- 10e. A PENALTY DROP MOVES THE BALL --');
         worst = Math.min(worst, moved);
         if (moved < SH.MIN_DROP_YD - 0.01) stuck++;
         if (surfaceAt(hole, r.rest[0], r.rest[1]) === 'water') wet++;
-        if (r.rest[0] < b.minX || r.rest[0] > b.maxX || r.rest[1] < b.minY || r.rest[1] > b.maxY) out++;
+        { const mb = hole.bounds; if (r.rest[0] < mb.minX || r.rest[0] > mb.maxX || r.rest[1] < mb.minY || r.rest[1] > mb.maxY) out++; }
         const w = r.water;
         if (!w) { noWater++; continue; }
         if (surfaceAt(hole, w.splash[0], w.splash[1]) !== 'water') drySplash++;
@@ -2250,7 +2252,12 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
     // well it plays - which is exactly what Oasis Sands did. The shape Matt asked for still applies
     // within whatever length a course has, so a shorter course is held to the same claim over the
     // blocks it actually has, rather than exempted.
-    if (c.holes.length >= 18) {
+    if (c.holes.length >= 18 && c.id === 'bayclub') {
+      // A REAL COURSE (2026-12-03, all 18 of Bay Club): its holes are in the real club's order and
+      // play as they play - printed, never asserted, like its nine-hole check below.
+      const front = vp.slice(0, 9).reduce((a, v) => a + v, 0); const back = vp.slice(9).reduce((a, v) => a + v, 0);
+      console.log(`  Bay Club (real course): back nine ${back >= 0 ? '+' : ''}${back.toFixed(1)} vs front ${front >= 0 ? '+' : ''}${front.toFixed(1)}`);
+    } else if (c.holes.length >= 18) {
       const firstHalf = blocks.slice(0, 3).reduce((a, v) => a + v, 0);
       const lastHalf = blocks.slice(3).reduce((a, v) => a + v, 0);
       ok(`${c.id}: the closing nine's three blocks are harder than the opening nine's`, lastHalf > firstHalf);
@@ -3751,6 +3758,19 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok(`the course map is ${TM.tiles.length} tiles, covering it exactly`, Math.abs(area - (mbb.maxX - mbb.minX) * (mbb.maxY - mbb.minY)) < 1e-6 && TM.tiles.length > 4);
   ok(`...none bigger than ${RN.TILE_YD} yd (${Math.round(RN.TILE_YD * 2.4)} px), so no one picture passes a phone's size limit`, TM.tiles.every((t) => t.win.maxX - t.win.minX <= RN.TILE_YD && t.win.maxY - t.win.minY <= RN.TILE_YD));
   ok('...and nothing is painted until it is asked for', TM.tiles.every((t) => !t.m) && !TM.ready());
+  // ...AND NO MORE THAN TILE_KEEP OF THEM AT ONCE (2026-12-03, all 18 holes = 70 tiles, too many for an
+  // iPhone to hold): the ones used longest ago go first, never one on screen.
+  {
+    const fake = () => ({ ground: { width: 600, height: 600 }, trees: { width: 600, height: 600 } });
+    const K = TM.tiles.length;
+    TM.tiles.forEach((t, i) => { t.m = fake(); t.used = i; t.onScreen = false; });
+    TM.tiles[0].onScreen = true;   // the oldest, but on screen
+    TM.trim();
+    const kept = TM.tiles.filter((t) => t.m);
+    ok(`the course map keeps at most ${RN.TILE_KEEP} tiles painted (${K} on the map, ${kept.length} kept)`, K > RN.TILE_KEEP && kept.length === RN.TILE_KEEP);
+    ok('...letting go of the ones used longest ago, never one on screen', !!TM.tiles[0].m && !TM.tiles[1].m && !!TM.tiles[K - 1].m);
+    TM.tiles.forEach((t) => { t.m = null; t.onScreen = false; });
+  }
   const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
   ok('the first hole\'s own tiles are painted before it shows, the rest in the background', /m\.ensureBox\(box\)/.test(uiSrc) && /m\.fillIn\(/.test(uiSrc));
   // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf

@@ -38,7 +38,8 @@ function mapFor(hole, theme) {
   const m = byTheme.get(key);
   const box = holeBoxOnMap(hole, 60);
   m.ensureBox(box);
-  if (!m.ready()) setTimeout(() => m.fillIn([(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]), 1200);
+  const focus = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
+  if (!m.ready(focus)) setTimeout(() => m.fillIn(focus), 1200);
   return m;
 }
 /** The hole's own stretch (`view`, else its tee-to-pin line), on the course map, `pad` yards out. */
@@ -52,7 +53,13 @@ function holeBoxOnMap(hole, pad) {
 }
 /** A hole's own picture for its thumbnail: on a course map, just its own stretch of it. */
 function ownPicture(hole) {
-  return hole.frame ? { ...hole, bounds: hole.view || hole.bounds, terrain: null, bigMap: true } : hole;
+  if (!hole.frame) return hole;
+  // Every field but `trees` (reading that turns ALL of the course's trees into this hole's frame):
+  // the picture gets only the trees around its own stretch.
+  const pic = {};
+  for (const k of Object.keys(hole)) if (k !== 'trees') pic[k] = hole[k];
+  const box = hole.view || hole.bounds;
+  return { ...pic, bounds: box, terrain: null, bigMap: true, trees: hole.treesIn ? hole.treesIn(box, 40) : hole.trees };
 }
 import { recordGolf, withMode, logPlayData } from '../../js/game-stats.js';
 import { loadStats } from '../../js/game-stats.js';
