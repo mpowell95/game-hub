@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1716';
+const CACHE = 'game-hub-v1717';
 
 const ASSETS = [
   './',
@@ -1373,7 +1373,7 @@ const REST_MANIFEST = {
   './golf/js/clubs.js': 'ed39f34b92',
   './golf/js/swing.js': '16bc74c2e2',
   './golf/js/shot.js': '6ecc6256d6',
-  './golf/js/render.js': '9f3333a316',
+  './golf/js/render.js': '5cfcd27ccc',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': 'd963ba045c',
   './golf/js/board.js': '4bdebaa52e',
