@@ -3838,7 +3838,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
 }
 
 console.log('\n-- 28. ONLY THE COURSES WE PLAY SHIP (2026-12-03) --');
-ok(`the game ships Pine Valley and Bay Club only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub');
+ok(`the game ships Pine Valley, Bay Club, and Fresh Pond only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub,freshpond');
 {
   const sw = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('...no archived course is in the service worker\'s list', !/'\.\/golf\/courses\/(redmesa|oasissands|coralkeys)\.js',/.test(sw));
