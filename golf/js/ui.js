@@ -713,73 +713,70 @@ class GolfGame {
       n: svHole ? svHole.n : svNext + 1,
       all: sv.holeIdxs.length,
     }) : '';
+    // THE SETUP SCREEN, REBUILT (2026-12-03, Matt: "YIKES this screen is terrible ... ugly and confusing";
+    // "I do not like the orange and green theme ... It's not like other games we have"): the house
+    // shape (Darts, Pool, Flick Soccer): Online | Solo, then ONE card: the course, the length, the
+    // set (when there is more than one), the chosen holes as pictures with their par and yards, and
+    // one Play button. A set is CHOSEN, then played (it used to start on the tap).
+    const okRound = (r) => roundState(c, r.id, gf).unlocked;
+    const sel = rounds.find((r) => r.id === this.settings.lastRound && okRound(r)) || rounds.find(okRound) || rounds[0];
+    const selIdxs = sel ? roundHoles(c, sel.id) : [];
+    const selPar = sel ? roundPar(c, sel.id) : 0;
+    const selYds = selIdxs.reduce((a, i) => a + (c.holes[i] ? c.holes[i].cardYards : 0), 0);
+    const selBest = sel ? this._bestText(roundKey(c, sel.id), selPar) : '';
     const el = document.createElement('div');
-    el.className = 'gf-setup';
-    this._themeSetup(el);
+    el.className = 'gf-setup gf-setup2';
     el.innerHTML = `
-      ${sv ? `<button type="button" class="gf-btn gf-resume is-cta" data-role="resume">
-        <span>${esc(t('resume'))}</span><small>${esc(svLine)}</small></button>` : ''}
-      <div class="gf-coursepick gf-modepick">
-        ${modes.map((m) => {
-    const open = modeUnlocked(c, m, gf);
-    return `<button type="button" class="gf-btn gf-chip${m === mode ? ' is-on' : ''}${open ? '' : ' is-locked'}"
-          data-mode="${m}"
-          aria-label="${esc(open ? t('mode_holes', { n: m }) : `${t('mode_holes', { n: m })}, ${t('locked')}`)}"><span>${esc(t('mode_holes', { n: m }))}</span>${open ? '' : `<small>${esc(t('locked'))}</small>`}</button>`;
-  }).join('')}
-      </div>
-      <div class="gf-coursepick${courses.length > 2 ? ' gf-coursegrid' : ''}">
-        ${courses.map((k) => {
+      <div class="gf-sheet">
+        <div class="gf-sheet__head">
+          ${needTutorial ? '<span></span>' : `<button type="button" class="gf-btn gf-help" data-role="tutorial" aria-label="${esc(t('tutorial'))}"><span>?</span></button>`}
+          <h1 class="gf-sheet__title">${esc(t('title'))}</h1><span></span>
+        </div>
+        ${sv ? `<button type="button" class="gf-btn gf-resume" data-role="resume">
+          <span>${esc(t('resume'))}</span><small>${esc(svLine)}</small></button>` : ''}
+        <div class="gf-seg" role="group">
+          ${courses.map((k) => {
     const open = this._courseOpen(k.id);
     return `<button type="button" class="gf-btn gf-chip${k.id === c.id ? ' is-on' : ''}${open ? '' : ' is-locked'}"
-          data-course="${esc(k.id)}"${open ? '' : ' disabled'}
-          aria-label="${esc(open ? t(`course_${k.id}`) : `${t(`course_${k.id}`)}, ${t('lock_course')}`)}"><span>${esc(t(`course_${k.id}`))}</span>${open ? '' : `<small>${esc(t('lock_course'))}</small>`}</button>`;
+            data-course="${esc(k.id)}"${open ? '' : ' disabled'} aria-pressed="${k.id === c.id}"
+            aria-label="${esc(open ? t(`course_${k.id}`) : `${t(`course_${k.id}`)}, ${t('lock_course')}`)}"><span>${esc(t(`course_${k.id}`))}</span></button>`;
   }).join('')}
-      </div>
-      <div class="gf-strip" data-role="strip" role="group" aria-label="${esc(t('every_hole', { course: t(`course_${c.id}`)}))}">
-        ${holeRows(c).map((row) => `<div class="gf-strip__row">
-          ${row.map(({ h, i }) => `<canvas class="gf-strip__hole" data-hole-art="${i}"
-            style="--gf-ar:${holeAspect(h).toFixed(4)}"
-            aria-label="${esc(t('hole_thumb', { n: h.n, par: h.par }))}"></canvas>`).join('')}
-        </div>`).join('')}
-      </div>
-      <div class="gf-card gf-panel${c.load ? ' gf-hasmap' : ''}">
-        <div class="gf-card-text">
-        <div class="gf-card-meta">
-          <span>${esc(t('course_meta', { holes: c.holes.length, par: c.par, yds: Math.round(c.holes.reduce((a, h) => a + h.cardYards, 0)) }))}</span>
         </div>
-        <div class="gf-card-blurb">${esc(t(c.blurbKey))}</div>
+        <div class="gf-seg gf-modepick" role="group">
+          ${modes.map((m) => {
+    const open = modeUnlocked(c, m, gf);
+    return `<button type="button" class="gf-btn gf-chip${m === mode ? ' is-on' : ''}${open ? '' : ' is-locked'}"
+            data-mode="${m}" aria-pressed="${m === mode}"
+            aria-label="${esc(open ? t('mode_holes', { n: m }) : `${t('mode_holes', { n: m })}, ${t('locked')}`)}"><span>${esc(t('mode_holes', { n: m }))}</span></button>`;
+  }).join('')}
         </div>
-        ${c.load ? `<button type="button" class="gf-btn gf-mapbtn" data-role="map"><span>${esc(t('map_btn'))}</span></button>` : ''}
-      </div>
-      <div class="gf-card">
-        <div class="gf-rounds${rounds.length === 1 ? ' is-one' : ''}">
+        ${rounds.length > 1 ? `<div class="gf-rounds gf-rounds--${rounds.length}" role="group">
           ${rounds.map((r) => {
     const st = roundState(c, r.id, gf);
-    const lock = st.unlocked ? '' : this._lockText(st.need);
-    return `<button type="button" class="gf-btn gf-roundbtn${st.unlocked ? '' : ' is-locked'}"
-            data-round="${esc(r.id)}"${st.unlocked ? '' : ' disabled'}
-            aria-label="${esc(st.unlocked ? t('holes_range', { range: roundRange(r) })
-    : `${t('holes_range', { range: roundRange(r) })}, ${lock}`)}">
-            <span>${esc(roundRange(r))}</span>
-            ${st.unlocked
-    ? `<small>${esc(t('round_meta', { par: roundPar(c, r.id) }))}</small>
-            <small class="gf-best">${esc(this._bestText(roundKey(c, r.id), roundPar(c, r.id)))}</small>`
-    : `<small class="gf-lock">${esc(lock)}</small>`}
-          </button>`;
+    const on = sel && r.id === sel.id;
+    return `<button type="button" class="gf-btn gf-roundbtn${on ? ' is-on' : ''}${st.unlocked ? '' : ' is-locked'}"
+            data-round="${esc(r.id)}"${st.unlocked ? '' : ' disabled'} aria-pressed="${!!on}"
+            aria-label="${esc(st.unlocked ? t('holes_range', { range: roundRange(r) }) : `${t('holes_range', { range: roundRange(r) })}, ${this._lockText(st.need)}`)}">
+            <span>${esc(roundRange(r))}</span><small>${esc(t('round_meta', { par: roundPar(c, r.id) }))}</small></button>`;
   }).join('')}
+        </div>` : ''}
+        <div class="gf-preview">
+          ${this._holeStripHTML(c, selIdxs, 'gf-strip--setup').replace('<div class="gf-strip ', '<div data-role="strip" class="gf-strip ')}
+          <div class="gf-preview__sum">${esc(t('setup_sum', { par: selPar, yds: Math.round(selYds).toLocaleString() }))}${/\d/.test(selBest) ? ` <b>${esc(selBest)}</b>` : ''}</div>
         </div>
-      </div>
-      <div class="gf-setup__foot">
-        <button type="button" class="gf-btn gf-tutbtn${needTutorial ? ' is-cta' : ''}" data-role="tutorial">
-          <span>${esc(needTutorial ? t('tutorial_cta') : t('tutorial_again'))}</span></button>
-        ${needTutorial ? '' : `<button type="button" class="gf-btn" data-role="practice"><span>${esc(t('practice'))}</span></button>`}
-        ${needTutorial ? '' : `<button type="button" class="gf-btn" data-role="board"><span>${esc(t('board'))}</span></button>`}
+        <button type="button" class="gf-btn gf-playbtn" data-role="play"${sel && okRound(sel) ? '' : ' disabled'}><span>${esc(t('play'))}</span></button>
+        <div class="gf-setup__foot">
+          ${c.load ? `<button type="button" class="gf-btn gf-quiet" data-role="map"><span>${esc(t('map_btn'))}</span></button>` : ''}
+          ${needTutorial ? '' : `<button type="button" class="gf-btn gf-quiet" data-role="practice"><span>${esc(t('practice'))}</span></button>`}
+          ${needTutorial ? '' : `<button type="button" class="gf-btn gf-quiet" data-role="board"><span>${esc(t('board'))}</span></button>`}
+          ${needTutorial ? `<button type="button" class="gf-btn gf-quiet gf-tutbtn is-cta" data-role="tutorial"><span>${esc(t('tutorial_cta'))}</span></button>` : ''}
+        </div>
         ${ALL_UNLOCKED ? '' : `<div class="gf-ladder">${esc(t('ladder_progress', ladder))}</div>`}
       </div>`;
-    // THE TABS (2026-11-10, Darts' and Cup Pong's shape): Online first, then Solo = everything above,
-    // unchanged. Online holds the matches and Challenge (golf/js/mp-ui.js fillOnline).
+    // THE TABS (2026-11-10, Darts' and Cup Pong's shape): Online first, then Solo = the card above.
+    // Online holds the matches and Challenge (golf/js/mp-ui.js fillOnline).
     const tabs = document.createElement('div');
-    tabs.className = 'gf-tabs';
+    tabs.className = 'gf-tabs gf-seg';
     tabs.setAttribute('role', 'group');
     tabs.innerHTML = `<button type="button" class="gf-btn gf-tab" data-gtab="online" aria-pressed="false"><span>${esc(t('tab_online'))}</span><b class="gf-tab-n" hidden></b></button>
       <button type="button" class="gf-btn gf-tab" data-gtab="solo" aria-pressed="true"><span>${esc(t('tab_solo'))}</span></button>`;
@@ -795,7 +792,10 @@ class GolfGame {
     this.rootEl.appendChild(el);
     this._showTab(this._tab || (ACTIVE_HINT ? 'online' : 'solo'), true);
     this._countOnline(onlineBox);
-    this._paintHoleStrip(el.querySelector('[data-role="strip"]'));
+    const strip = el.querySelector('[data-role="strip"]');
+    strip._gfMaxH = 190;
+    this.stripEl = strip;
+    this._paintHoleStrip(strip, { maxH: strip._gfMaxH, keep: true });
     for (const b of el.querySelectorAll('[data-mode]')) {
       this._on(b, 'click', () => {
         this.settings.lastMode = +b.dataset.mode;
@@ -815,22 +815,24 @@ class GolfGame {
     const resume = el.querySelector('[data-role="resume"]');
     if (resume) this._on(resume, 'click', () => { if (!this._resumeSaved()) this._renderSetup(); });
     for (const b of el.querySelectorAll('[data-round]')) {
-      this._on(b, 'click', () => this._askDiscard(() => this._startRound(b.dataset.round)));
+      this._on(b, 'click', () => {
+        this.settings.lastRound = b.dataset.round;
+        saveSettings(this.settings);
+        this._renderSetup();
+      });
     }
-    // PRACTICE IS HIDDEN UNTIL THE TUTORIAL IS DONE, because before it there is nothing to
-    // practise: every hole on the course is locked, so the screen would open on eighteen locked
-    // buttons and read as a broken game rather than as a ladder.
+    const play = el.querySelector('[data-role="play"]');
+    if (play && sel) this._on(play, 'click', () => this._askDiscard(() => this._startRound(sel.id)));
+    // PRACTICE IS HIDDEN UNTIL THE TUTORIAL IS DONE (ladder on only), because before it there is
+    // nothing to practise.
     const prac = el.querySelector('[data-role="practice"]');
     if (prac) this._on(prac, 'click', () => this._askDiscard(() => this._renderHoleSelect()));
-    // THE BOARD DOES NOT DISCARD A SAVED ROUND. It is a screen you look at and close, so it is not
-    // behind `_askDiscard` the way starting something is - a player checking where they stand
-    // mid-round must not be asked to throw that round away to do it.
+    // THE BOARD DOES NOT DISCARD A SAVED ROUND: it is a screen you look at and close.
     const board = el.querySelector('[data-role="board"]');
     if (board) this._on(board, 'click', () => this._openBoard());
     const mapBtn = el.querySelector('[data-role="map"]');
     if (mapBtn) this._on(mapBtn, 'click', () => this._renderCourseMap());
-    // A hole's picture opens the Map on that hole (a course on one map; 2026-12-03, the review:
-    // the pictures "do nothing when tapped").
+    // A hole's picture opens the Map on that hole (a course on one map).
     if (c.load) {
       for (const cvh of el.querySelectorAll('[data-hole-art]')) {
         cvh.setAttribute('role', 'button');
@@ -949,6 +951,7 @@ class GolfGame {
     // the chosen course, sized by `_sizeChStrip`, never by the setup screen's own measurement.
     const course = opts.course || this.course;
     const courseId = course.id;
+    if (!opts.maxH && strip._gfMaxH) opts = { ...opts, maxH: strip._gfMaxH };
 
     const paint = (cv) => {
       if (this.destroyed || !cv.isConnected || cv.dataset.painted) return;
@@ -1102,6 +1105,7 @@ class GolfGame {
   _sizeStripRows() {
     const strip = this.stripEl;
     if (!strip || !strip.isConnected) return;
+    if (strip._gfMaxH) { this._sizeChStrip(strip, strip._gfMaxH); return; }   // the setup card's chosen holes
     const setup = strip.closest('.gf-setup');
     const rows = [...strip.querySelectorAll('.gf-strip__row')];
     if (!rows.length) return;
@@ -1194,11 +1198,11 @@ class GolfGame {
     const c = this.course;
     const playable = practisableHoles(c, this._gf());
     const el = document.createElement('div');
-    el.className = 'gf-setup';
-    this._themeSetup(el);
+    el.className = 'gf-setup gf-setup2';
     el.innerHTML = `
-      <h1>${esc(t(`course_${c.id}`))}</h1>
-      <div class="gf-card gf-panel"><div class="gf-card-blurb">${esc(t('select_hole'))}</div>
+      <div class="gf-sheet">
+        <h1 class="gf-sheet__title">${esc(t('practice'))}</h1>
+        <div class="gf-sheet__sub">${esc(t(`course_${c.id}`))}</div>
         <div class="gf-holes">${c.holes.map((h, i) => {
     // A HOLE IS PRACTISABLE ONCE THE SET THAT INTRODUCES IT IS UNLOCKED. Without this, practice
     // is a way to walk the whole course without earning any of it, which would make the ladder
@@ -1207,11 +1211,10 @@ class GolfGame {
     return `
           <button type="button" class="gf-btn gf-hole-btn${open ? '' : ' is-locked'}" data-hole="${i}"${open ? '' : ' disabled'}
             aria-label="${esc(`${t('hole_abbr')} ${h.n}, ${t('par_n', { n: h.par })}${open ? '' : `, ${t('locked')}`}`)}">
-            <span>${h.n}</span><small>${open ? h.par : '&#128274;'}</small></button>`;
+            <span>${h.n}</span><small>${open ? esc(t('par_n', { n: h.par })) : '&#128274;'}</small></button>`;
   }).join('')}</div>
-        <div class="gf-card-meta"><span>${esc(t('not_counted'))}</span></div>
-      </div>
-      <button type="button" class="gf-btn" data-role="back"><span>${esc(t('back'))}</span></button>`;
+        <button type="button" class="gf-btn gf-quiet" data-role="back"><span>${esc(t('back'))}</span></button>
+      </div>`;
     this.rootEl.appendChild(el);
     for (const b of el.querySelectorAll('[data-hole]')) {
       this._on(b, 'click', () => this._startPractice(Number(b.dataset.hole)));
@@ -1363,7 +1366,7 @@ class GolfGame {
     if (!courseReady(this.course)) { this._waitForCourse(() => this._enterHole()); return; }
     this._setMpBack(null);
     this._dropStripObs();
-    this.trace = null;
+    this.trace = null; this.lastFrom = null;
     this._pinMark = null;         // `_renderPlay` rebuilds the screen, and the marker with it
     const hole = this.course.holes[this.holeIdxs[this.pos]];
     // TODAY'S PIN (2026-09-16). Matt: *"3-4 possible pin locations that the course randomly
@@ -2151,7 +2154,7 @@ class GolfGame {
     const el = document.createElement('div');
     el.className = 'gf-result';
     el.innerHTML = `
-      <div class="gf-result__card gf-panel">
+      <div class="gf-result__card gf-panel${practice ? '' : ' gf-result__card--sc'}">
         <button type="button" class="gf-result__x" data-role="res-close" aria-label="${esc(t('back'))}">&times;</button>
         <div class="gf-result__name">${esc(this.tutorialRun ? t('tut_complete')
     : this.pickedUp ? t('picked_up') : this._scoreName(strokes, hole.par))}</div>
@@ -2159,16 +2162,7 @@ class GolfGame {
     ? t('picked_up_in', { n: strokes })
     : t('holed_in', { n: strokes }))}</div>
         ${last && !practice && !this.tutorialRun ? `<div class="gf-result__done">${esc(t('round_done'))}</div>` : ''}
-        ${practice ? '' : `<div class="gf-result__card-grid" data-n="${this.holeIdxs.length}">
-          ${this.holeIdxs.map((hi, i) => {
-            const sc = this.scores[i];
-            const mark = this._scoreMark(sc, this.course.holes[hi].par);
-            return `<div class="gf-cell${i === this.pos ? ' is-now' : ''}">
-            <span>${this.course.holes[hi].n}</span>
-            <b><i class="gf-mark${mark ? ` is-${mark}` : ''}">${Number.isFinite(sc) ? sc : '-'}</i></b></div>`;
-          }).join('')}
-        </div>`}
-        <div class="gf-result__total">${esc(toParTxt)}</div>
+        ${practice ? '' : this._cardTableHTML()}
         ${this.tutorialRun ? `<div class="gf-result__best">${esc(t('tut_unlocked'))}</div>` : ''}
         ${this.newBest ? `<div class="gf-result__best">${esc(t('saved_best'))}</div>` : ''}
         ${unlockedNow && !this.tutorialRun ? `<div class="gf-result__best">${esc(unlockedNow)}</div>` : ''}
@@ -2483,6 +2477,8 @@ class GolfGame {
     this.anim = null;
     this.pendingShot = null;
     try { this.trace = this._traceOf(a); } catch { this.trace = null; }
+    // Where this shot was struck from, for "Re-hit +1" (stroke and distance) in the trees prompt.
+    this.lastFrom = a && Array.isArray(a.from) ? [a.from[0], a.from[1]] : null;
     // A look-around DURING the shot ends with the shot. Holding it would leave the next address
     // framed on wherever the player was watching from, which is not where their ball is now.
     if (this.previewDx || this.previewDy) {
@@ -2743,6 +2739,7 @@ class GolfGame {
         <div class="gf-drop__name">${esc(t('in_trees'))}</div>
         <div class="gf-drop__actions">
           <button type="button" class="gf-btn" data-role="drop-take" aria-label="${esc(`${t('take_drop')}, ${t('drop_costs')}`)}"><span>${esc(t('drop_plus1'))}</span></button>
+          ${this.lastFrom ? `<button type="button" class="gf-btn" data-role="drop-rehit" aria-label="${esc(t('a11y_rehit'))}"><span>${esc(t('rehit_plus1'))}</span></button>` : ''}
           <button type="button" class="gf-btn" data-role="drop-play" aria-label="${esc(t('play_from_lie'))}"><span>${esc(t('play_it'))}</span></button>
         </div>
       </div>`;
@@ -2750,25 +2747,34 @@ class GolfGame {
     this.dropEl = el;
     const close = () => { if (this.dropEl) { this.dropEl.remove(); this.dropEl = null; } };
     this._on(el.querySelector('[data-role="drop-play"]'), 'click', close);
+    // RE-HIT +1 (2026-12-03, Matt: "add a 'rehit +1' option to try another shot from your previous
+    // location for a 1 stroke penalty"): stroke and distance, back to where the last shot was struck.
+    const rehit = el.querySelector('[data-role="drop-rehit"]');
+    if (rehit) this._on(rehit, 'click', () => this._moveForPenalty(this.lastFrom, 'rehit', close));
     this._on(el.querySelector('[data-role="drop-take"]'), 'click', () => {
       // Out of the trees AND never into the water; a stroke either way.
       const moved = dropNear(this.hole, this.ball, (k, p) => k === 'trees' || k === 'water' || k === 'oob' || amongTrees(this.hole, p));
-      if (moved) {
-        this.ball = [...moved.rest];
-        this._xlEv('treedrop', moved.rest);
-        this.shotN += 1;
-        // A challenge's hole ends at its cap even when a drop is what reached it (the match log
-        // refuses a score past double par plus one).
-        if (this.mp && this._capReached()) { close(); this._pickUp(); return; }
-        this.aimRad = this._bearingToPin();
-        this.club = autoSelectClub(this._distToPin(), this._lie());
-        this._syncTempo();
-        this._aimCamera(false);
-        this._paintHud();
-        this._saveRound();          // the drop moved the ball and cost a stroke: both are state
-      }
-      close();
+      this._moveForPenalty(moved && moved.rest, 'treedrop', close);
     });
+  }
+
+  /** One penalty stroke, the ball moved to `to` (a drop, or back to the last shot's spot). */
+  _moveForPenalty(to, kind, close) {
+    if (to) {
+      this.ball = [to[0], to[1]];
+      this._xlEv(kind, to);
+      this.shotN += 1;
+      // A challenge's hole ends at its cap even when a drop is what reached it (the match log
+      // refuses a score past double par plus one).
+      if (this.mp && this._capReached()) { close(); this._pickUp(); return; }
+      this.aimRad = this._bearingToPin();
+      this.club = autoSelectClub(this._distToPin(), this._lie());
+      this._syncTempo();
+      this._aimCamera(false);
+      this._paintHud();
+      this._saveRound();          // the drop moved the ball and cost a stroke: both are state
+    }
+    close();
   }
 
   // ---------------------------------------------------------------- painting ----
@@ -2834,7 +2840,11 @@ class GolfGame {
     this._paintSlope(d, club, putting, L);
 
     this.el.clubart.innerHTML = clubArtSVG(club.id);
-    this.el.clubname.textContent = t(`club_${club.id}`);
+    // ONE LINE, CENTRED; the short name only when the full one does not fit (2026-12-03, Matt:
+    // "'pitch wedge' is left aligned in that box. why? if it can't fit, just put PW").
+    const nm = this.el.clubname;
+    nm.textContent = t(`club_${club.id}`);
+    if (nm.clientWidth > 0 && nm.scrollWidth > nm.clientWidth + 1) nm.textContent = t(`clubshort_${club.id}`);
     // HOW FAR THIS CLUB GOES, ON THIS LIE, printed under its name. The reference's tile carries a
     // number and ours did not, so the only way to know what a 6 iron was worth here was to swing
     // it. It is the LIE-ADJUSTED full-power carry, so it drops as the lie worsens - which makes
@@ -4610,29 +4620,51 @@ class GolfGame {
     });
   }
 
+  /** A REAL SCORECARD (2026-12-03, Matt: "this scorecard is trash. What do the numbers mean? there are
+   *  no labels ... adapt a real scorecard. Hole number, par, yardage, score"): a table per nine, rows
+   *  Hole / Yards / Par / Score, an Out (or In, or Total) column, then one total line under it.
+   *  Birdies circled, bogeys boxed (`_scoreMark`), the hole being played lit. */
+  _cardTableHTML() {
+    const idx = this.holeIdxs || [];
+    const holes = idx.map((i) => this.course.holes[i]);
+    const groups = [];
+    for (let i = 0; i < idx.length; i += 9) groups.push([i, Math.min(idx.length, i + 9)]);
+    const multi = groups.length > 1;
+    const now = (i) => (i === this.pos ? ' class="is-now"' : '');
+    const total = (a, b, f) => { let s = 0; for (let i = a; i < b; i++) s += f(i); return s; };
+    const tables = groups.map(([a, b], gi) => {
+      const cols = []; for (let i = a; i < b; i++) cols.push(i);
+      const lbl = !multi ? (idx.length === 9 && holes[0] && holes[0].n === 10 ? t('sc_in') : idx.length === 9 ? t('sc_out') : t('sc_total')) : gi === 0 ? t('sc_out') : t('sc_in');
+      let got = 0; let any = false;
+      for (const i of cols) if (Number.isFinite(this.scores[i])) { got += this.scores[i]; any = true; }
+      return `<table class="gf-scard" data-n="${cols.length}">
+        <tr class="gf-scard__hole"><th>${esc(t('sc_hole'))}</th>${cols.map((i) => `<td${now(i)}>${holes[i].n}</td>`).join('')}<td class="gf-scard__tot">${esc(lbl)}</td></tr>
+        <tr class="gf-scard__yds"><th>${esc(t('sc_yds'))}</th>${cols.map((i) => `<td${now(i)}>${Math.round(holes[i].cardYards)}</td>`).join('')}<td class="gf-scard__tot">${Math.round(total(a, b, (i) => holes[i].cardYards))}</td></tr>
+        <tr class="gf-scard__par"><th>${esc(t('sc_par'))}</th>${cols.map((i) => `<td${now(i)}>${holes[i].par}</td>`).join('')}<td class="gf-scard__tot">${total(a, b, (i) => holes[i].par)}</td></tr>
+        <tr class="gf-scard__score"><th>${esc(t('sc_score'))}</th>${cols.map((i) => {
+          const sc = this.scores[i]; const mark = this._scoreMark(sc, holes[i].par);
+          return `<td${now(i)}>${Number.isFinite(sc) ? `<i class="gf-mark${mark ? ` is-${mark}` : ''}">${sc}</i>` : ''}</td>`;
+        }).join('')}<td class="gf-scard__tot">${any ? got : ''}</td></tr>
+      </table>`;
+    }).join('');
+    const playedIdx = idx.map((_, i) => i).filter((i) => Number.isFinite(this.scores[i]));
+    const strokes = playedIdx.reduce((x, i) => x + this.scores[i], 0);
+    const toPar = strokes - playedIdx.reduce((x, i) => x + holes[i].par, 0);
+    const toParTxt = toPar === 0 ? t('to_par_even') : toPar < 0 ? t('to_par_under', { n: -toPar }) : t('to_par_over', { n: toPar });
+    return `<div class="gf-scard__wrap">${tables}</div>${playedIdx.length ? `<div class="gf-result__total">${esc(t('sc_total_line', { n: strokes, par: toParTxt }))}</div>` : ''}`;
+  }
+
   /** THE ROUND'S SCORECARD, from the pause menu (2026-12-03, Matt: yes to "scorecard and map in the
    *  pause menu"): every hole of this round, its par, and what was scored so far; the card from the
    *  result screen, with the to-par line. Closes back to the hole. */
   _showScorecard() {
-    const played = this.scores.filter((v) => Number.isFinite(v));
-    const parSoFar = this.holeIdxs.filter((_, i) => Number.isFinite(this.scores[i])).reduce((a, i) => a + this.course.holes[i].par, 0);
-    const toPar = played.reduce((a, v) => a + v, 0) - parSoFar;
-    const toParTxt = !played.length ? '' : toPar === 0 ? t('to_par_even') : toPar < 0 ? t('to_par_under', { n: -toPar }) : t('to_par_over', { n: toPar });
     const el = document.createElement('div');
     el.className = 'gf-result gf-scorecard';
     el.innerHTML = `
-      <div class="gf-result__card gf-panel">
+      <div class="gf-result__card gf-panel gf-result__card--sc">
         <button type="button" class="gf-result__x" data-role="sc-close" aria-label="${esc(t('back'))}">&times;</button>
         <div class="gf-result__name">${esc(t(`course_${this.course.id}`))}</div>
-        <div class="gf-result__card-grid" data-n="${this.holeIdxs.length}">
-          ${this.holeIdxs.map((hi, i) => {
-            const sc = this.scores[i]; const h = this.course.holes[hi];
-            const mark = this._scoreMark(sc, h.par);
-            return `<div class="gf-cell${i === this.pos ? ' is-now' : ''}"><span>${h.n}</span><small>${h.par}</small>
-            <b><i class="gf-mark${mark ? ` is-${mark}` : ''}">${Number.isFinite(sc) ? sc : '-'}</i></b></div>`;
-          }).join('')}
-        </div>
-        ${toParTxt ? `<div class="gf-result__total">${esc(toParTxt)}</div>` : ''}
+        ${this._cardTableHTML()}
       </div>`;
     this.rootEl.appendChild(el);
     const close = () => el.remove();

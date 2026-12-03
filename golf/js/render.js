@@ -1878,16 +1878,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
 
   // --- the pin ---------------------------------------------------------------
   const [px, py] = P(hole.pin[0], hole.pin[1]);
-  if (!st.holed) {
-    ctx.fillStyle = pal.pinPole;
-    ctx.fillRect(Math.round(px) - 1, Math.round(py) - 22, 2, 22);
-    ctx.fillStyle = pal.pin;
-    ctx.beginPath();
-    ctx.moveTo(Math.round(px) + 1, Math.round(py) - 22);
-    ctx.lineTo(Math.round(px) + 13, Math.round(py) - 17);
-    ctx.lineTo(Math.round(px) + 1, Math.round(py) - 12);
-    ctx.closePath(); ctx.fill();
-  }
+  if (!st.holed) drawFlagstick(ctx, px, py, 24, null, { cloth: pal.pin, pole: pal.pinPole });
   // THE CUP IS DRAWN AT THE RADIUS THAT ACTUALLY CAPTURES, so what you see is what goes in.
   //
   // Matt: "the ball rolls over the hole without going in - and leaves a 1-3 ft putt after", and
@@ -2192,6 +2183,47 @@ export function buildOverview(map, theme) {
 
 /** Draw the course map view: `cam` = { x, y (map yards at the centre), ppy (px a yard) }, `marks` =
  *  [{ n, tee: [e, n], green: [e, n] }] (each hole's number at its tee, a flag on its green). */
+/** A FLAGSTICK THAT BELONGS ON THE GRASS (2026-12-03, Matt: "Make the flagstick fit into the
+ *  scenery/aesthetic of the hole more ... you could put the hole number on the flag"): the cup, a
+ *  white pole with a dark edge, its shadow on the ground (the trees' sun, upper left), and a cloth
+ *  flag with a gentle wave. `label` (the hole number) is printed on the cloth. `left` flies it the
+ *  other way. Returns the cloth's box `[x, y, w, h]` (for taps and overlap). */
+export function drawFlagstick(ctx, x, y, poleH, label = null, opts = {}) {
+  x = Math.round(x); y = Math.round(y);
+  const cloth = opts.cloth || '#e01b1b';
+  const pole = opts.pole || '#f4f4f4';
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.30)'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + poleH * 0.5, y + poleH * 0.2); ctx.stroke();
+  ctx.fillStyle = '#14160f';
+  ctx.beginPath(); ctx.ellipse(x, y, 3, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'; ctx.fillRect(x - 1.5, y - poleH, 3, poleH);
+  ctx.fillStyle = pole; ctx.fillRect(x - 1, y - poleH, 2, poleH);
+  let fw; let fh;
+  if (label != null) {
+    ctx.font = '800 15px system-ui, -apple-system, sans-serif';
+    fw = Math.max(22, Math.ceil(ctx.measureText(String(label)).width) + 12); fh = 19;
+  } else { fw = Math.round(poleH * 0.55); fh = Math.round(poleH * 0.4); }
+  const dir = opts.left ? -1 : 1;
+  const x0 = x + dir; const x1 = x0 + dir * fw; const top = y - poleH + 1;
+  ctx.fillStyle = cloth;
+  ctx.beginPath();
+  ctx.moveTo(x0, top);
+  ctx.bezierCurveTo(x0 + dir * fw * 0.35, top - 2, x0 + dir * fw * 0.65, top + 2, x1, top);
+  ctx.lineTo(x1, top + fh);
+  ctx.bezierCurveTo(x0 + dir * fw * 0.65, top + fh + 2, x0 + dir * fw * 0.35, top + fh - 2, x0, top + fh);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  if (label != null) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(label), (x0 + x1) / 2, top + fh / 2 + 1);
+  }
+  ctx.restore();
+  return [Math.min(x0, x1), top, fw, fh];
+}
+
 export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball = null) {
   ctx.fillStyle = tiled.pal.heavyRough;
   ctx.fillRect(0, 0, viewW, viewH);
@@ -2211,45 +2243,28 @@ export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball
     drawTiles(ctx, tiled, srcX, srcY, srcW, srcH, viewW, viewH);
   }
   const P = (e, n) => [viewW / 2 + (e - cam.x) * cam.ppy, viewH / 2 - (n - cam.y) * cam.ppy];
-  // Every hole: its number on a badge at the tee, and again on a little tag beside its flag
-  // (2026-12-03, the review: unnumbered flags sat next to other holes' badges). Badges that would
-  // overlap are moved apart (holes 8 and 10's tees are a few yards from each other). Returns where
-  // each was drawn, for taps: [{ i, x, y }].
+  // ONE NUMBER PER HOLE, ON ITS FLAG (2026-12-03, Matt: "This numbering is terrible ... you could
+  // put the hole number on the flag"). The tee is a plain marker. A flag whose cloth would cover
+  // another flies the other way. Returns where each was drawn, for taps: [{ i, x, y }].
   const spots = [];
-  const placed = [];
-  const free = (x, y) => {
-    for (let k = 0; k < 8; k++) {
-      const hit = placed.find((q) => Math.hypot(q[0] - x, q[1] - y) < 24);
-      if (!hit) return [x, y];
-      const dx = x - hit[0] || 1; const dy = y - hit[1]; const l = Math.hypot(dx, dy) || 1;
-      x = hit[0] + dx / l * 25; y = hit[1] + dy / l * 25;
-    }
-    return [x, y];
-  };
+  const cloths = [];
+  const hits = (r) => cloths.some((q) => r[0] < q[0] + q[2] && q[0] < r[0] + r[2] && r[1] < q[1] + q[3] && q[1] < r[1] + r[3]);
   ctx.save();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  (marks || []).forEach((m, i) => {
+    const [tx, ty] = P(m.tee[0], m.tee[1]);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)'; ctx.lineWidth = 1;
+    for (const d of [-3.5, 3.5]) { ctx.beginPath(); ctx.arc(tx + d, ty, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    spots.push({ i, x: tx, y: ty });
+  });
   (marks || []).forEach((m, i) => {
     const [gx, gy] = P(m.green[0], m.green[1]);
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 18); ctx.stroke();
-    ctx.fillStyle = '#e0532f';
-    ctx.beginPath(); ctx.moveTo(gx, gy - 18); ctx.lineTo(gx + 11, gy - 14); ctx.lineTo(gx, gy - 10); ctx.closePath(); ctx.fill();
-    ctx.font = '700 12px system-ui, -apple-system, sans-serif';
-    const tw = ctx.measureText(String(m.n)).width + 8;
-    ctx.fillStyle = 'rgba(16,22,12,.85)'; ctx.fillRect(gx + 12, gy - 22, tw, 15);
-    ctx.fillStyle = '#ffffff'; ctx.fillText(String(m.n), gx + 12 + tw / 2, gy - 14.5);
-    spots.push({ i, x: gx + 4, y: gy - 12 });
-  });
-  ctx.font = '700 15px system-ui, -apple-system, sans-serif';
-  (marks || []).forEach((m, i) => {
-    const [tx0, ty0] = P(m.tee[0], m.tee[1]);
-    const [tx, ty] = free(tx0, ty0);
-    placed.push([tx, ty]);
-    if (tx !== tx0 || ty !== ty0) { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tx0, ty0); ctx.lineTo(tx, ty); ctx.stroke(); }
-    ctx.fillStyle = 'rgba(16,22,12,.85)'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(tx, ty, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.fillText(String(m.n), tx, ty + 0.5);
-    spots.push({ i, x: tx, y: ty });
+    const poleH = 30;
+    const w = 22 + (String(m.n).length - 1) * 9;
+    const right = [gx + 1, gy - poleH + 1, w, 19];
+    const left = hits(right) && !hits([gx - 1 - w, gy - poleH + 1, w, 19]);
+    const box = drawFlagstick(ctx, gx, gy, poleH, m.n, { left, cloth: tiled.pal.pin, pole: tiled.pal.pinPole });
+    cloths.push(box);
+    spots.push({ i, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 });
   });
   // The ball, when the map was opened from a hole being played.
   if (ball) {
