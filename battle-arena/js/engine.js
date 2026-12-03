@@ -744,6 +744,14 @@ function endTurn(s, ev) {
     ev.push({ t: 'curseTick', side: next, left: sd.curse.left });
     damage(s, ev, next, sd.curse.tick, 'curse');
   }
+  // v6 (2026-12-03, Matt: "Stored attacks - the ones that don't attack because that monster already attacked that turn - should
+  // activate as soon as it's your turn. not wait until after you've made a move"): a bar still full from last turn fires now.
+  if (v6(s) && s.winner == null) {
+    for (let mi = 0; mi < sd.mons.length && s.winner == null && !s.wait; mi++) {
+      const m = sd.mons[mi];
+      if (m.energy >= costOf(m.id, s.rv || 1) && !m.went) fireSpecial(s, ev, next, mi);
+    }
+  }
 }
 
 function afterMove(s, ev, side) {

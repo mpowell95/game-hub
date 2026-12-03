@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1716';
+const CACHE = 'game-hub-v1717';
 
 const ASSETS = [
   './',
@@ -1165,11 +1165,11 @@ const REST_MANIFEST = {
   './battle-arena/index.html': '7ca18e3ee7',
   './battle-arena/css/battle-arena.css': 'dcba93c6b6',
   './battle-arena/js/ui.js': '21644ae8ae',
-  './battle-arena/js/engine.js': '9acfe34318',
+  './battle-arena/js/engine.js': '90937edf9a',
   './battle-arena/js/monsters.js': 'a6c39c3f84',
   './battle-arena/js/cpu.js': 'f1f1cbbdec',
   './battle-arena/js/art.js': 'a8add19cd3',
-  './battle-arena/js/attacks.js': 'e554da1d98',
+  './battle-arena/js/attacks.js': '61c66b0cd5',
   './battle-arena/js/strings.js': 'b4b7b27fe2',
   './battle-arena/js/online.js': '19934f1bd1',
   './battle-arena/js/mp.js': '7a1586582e',

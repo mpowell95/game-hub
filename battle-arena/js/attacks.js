@@ -109,6 +109,14 @@ class Sparks {
           else if (p.shape === 'leaf') cx.ellipse(0, 0, p.r, p.r * 0.45, 0, 0, 7);
           else { cx.moveTo(0, -p.r * 1.4); cx.lineTo(p.r * 0.5, 0); cx.lineTo(0, p.r * 1.4); cx.lineTo(-p.r * 0.5, 0); }
           cx.closePath(); cx.fill(); cx.stroke(); cx.restore();
+        } else if (p.shape === 'drop') {
+          // Water (2026-12-03, Matt: Driplet's attack "looks like laser beams and not water"): a solid drop with a dark rim and a
+          // white glint, drawn as matter, not light.
+          cx.globalCompositeOperation = 'source-over';
+          const r = p.r * (0.6 + 0.4 * k);
+          cx.fillStyle = p.c; cx.strokeStyle = 'rgba(10,40,90,.55)'; cx.lineWidth = 1.2;
+          cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7); cx.fill(); cx.stroke();
+          cx.fillStyle = 'rgba(255,255,255,.85)'; cx.beginPath(); cx.arc(p.x - r * 0.35, p.y - r * 0.35, r * 0.28, 0, 7); cx.fill();
         } else if (p.shape === 'smoke') {
           cx.globalCompositeOperation = 'source-over';
           cx.globalAlpha = Math.min(0.55, k * 0.7);
@@ -333,32 +341,53 @@ const ATTACKS = {
       if (wave) {
         const from = s.dir < 0 ? s.W : -ww, to = s.dir < 0 ? -ww : s.W;
         const a = wave.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: 1100, easing: 'cubic-bezier(.35,.1,.5,1)' });
-        const spray = setInterval(() => { if (s.alive) s.emit(6, { x: rand(0, s.W), y: top + 20 }, { ang: -Math.PI / 2, spread: 0.8, sp: [2, 5], life: [400, 700], r: [3, 6], c: WATER, g: 0.15 }); }, 40);
+        const spray = setInterval(() => { if (s.alive) s.emit(6, { x: rand(0, s.W), y: top + 20 }, { ang: -Math.PI / 2, spread: 0.8, sp: [2, 5], life: [400, 700], r: [3, 6], c: WATER, g: 0.15, shape: 'drop' }); }, 40);
         await s.sleep(560);
         s.jolt('#5fb6ff'); s.shake(16, 600); s.flash('#9fd8ff', 300, 0.35);
-        for (const t of [front, back]) s.emit(40, t, { sp: [3, 9], life: [500, 900], r: [4, 8], c: WATER, g: 0.2, ang: -Math.PI / 2, spread: 1.2 });
+        for (const t of [front, back]) s.emit(40, t, { sp: [3, 9], life: [500, 900], r: [4, 8], c: WATER, g: 0.25, ang: -Math.PI / 2, spread: 1.2, shape: 'drop' });
         await done(a);
         clearInterval(spray);
         wave.remove();
       }
     } else {
-      // The jet splits and hits BOTH of them (2026-11-14, Matt: "when a monster attacks, it attacks both of the opposing monsters").
+      // Two ARCING water streams, one to each of them (2026-11-14, Matt: "when a monster attacks, it attacks both of the opposing
+      // monsters"). Was two straight glowing beams, which read as lasers (2026-12-03, Matt: "Driplet's attack looks like laser
+      // beams and not water"): now a hose-like arc with a flowing highlight, drops spilling off it, and a splash on each.
       const from = { x: me.x + s.dir * s.size * 0.3, y: me.y - s.size * 0.05 };
-      for (const t of [front, back]) {
-        const b = s.beam(from, t, 'is-water', s.size * 0.42, 900);
-        if (b) b.animate([{ height: s.size * 0.34 + 'px' }, { height: s.size * 0.5 + 'px' }, { height: s.size * 0.34 + 'px' }], { duration: 160, iterations: 5 });
+      const ctrl = (t) => ({ x: (from.x + t.x) / 2, y: Math.min(from.y, t.y) - s.size * 0.75 });
+      const at = (t, u) => { const c = ctrl(t), v = 1 - u; return { x: v * v * from.x + 2 * v * u * c.x + u * u * t.x, y: v * v * from.y + 2 * v * u * c.y + u * u * t.y }; };
+      const arc = (t) => { const c = ctrl(t); return `M${from.x.toFixed(1)} ${from.y.toFixed(1)} Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${t.x.toFixed(1)} ${t.y.toFixed(1)}`; };
+      const w = s.size * 0.16;
+      const g = s.svg([front, back].map((t) => `
+        <path d="${arc(t)}" fill="none" stroke="#174f8f" stroke-width="${(w + 5).toFixed(1)}" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" opacity=".9"/>
+        <path d="${arc(t)}" fill="none" stroke="#4aa3ff" stroke-width="${w.toFixed(1)}" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" opacity=".95"/>
+        <path class="fl" d="${arc(t)}" fill="none" stroke="#e8f6ff" stroke-width="${(w * 0.28).toFixed(1)}" stroke-linecap="round" pathLength="100" stroke-dasharray="5 9" opacity="0"/>`).join(''));
+      if (g) {
+        for (const p of g.querySelectorAll('path:not(.fl)')) p.animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], { duration: 240, easing: 'ease-out', fill: 'forwards' });
+        for (const p of g.querySelectorAll('.fl')) {
+          p.animate([{ opacity: 0 }, { opacity: 0.9, offset: 0.25 }, { opacity: 0.9 }], { duration: 600, fill: 'forwards' });
+          p.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: -42 }], { duration: 300, iterations: 4 });
+        }
+        g.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-2px)' }, { transform: 'translateY(1px)' }, { transform: 'translateY(0)' }], { duration: 200, iterations: 5 });
       }
-      const drip = setInterval(() => { if (s.alive) { const t = Math.random() < 0.5 ? front : back, u = Math.random(); s.emit(2, { x: from.x + (t.x - from.x) * u, y: from.y + (t.y - from.y) * u }, { sp: [0.5, 2], life: [400, 600], r: [3, 5], c: WATER, g: 0.2 }); } }, 30);
-      await s.sleep(220);
+      const drip = setInterval(() => {
+        if (!s.alive) return;
+        for (const t of [front, back]) {
+          const q = at(t, rand(0.15, 0.95));
+          s.emit(1, q, { sp: [0.2, 1.2], life: [450, 700], r: [2.5, 4.5], c: WATER, g: 0.28, shape: 'drop' });
+        }
+      }, 28);
+      await s.sleep(240);
       for (let n = 0; n < 3; n++) {
-        for (const t of [front, back]) s.emit(14, t, { ang: s.dir < 0 ? Math.PI * 1.25 : -Math.PI * 0.25, spread: 0.9, sp: [3, 8], life: [400, 800], r: [3, 7], c: WATER, g: 0.22 });
+        for (const t of [front, back]) s.emit(12, t, { ang: -Math.PI / 2, spread: 1.1, sp: [2.5, 6.5], life: [450, 800], r: [3, 6], c: WATER, g: 0.3, shape: 'drop' });
         s.jolt('#5fb6ff'); s.shake(5, 160);
         await s.sleep(170);
       }
+      if (g) done(g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' })).then(() => g.remove());
       clearInterval(drip);
       s.ring(front, '#9fd8ff', s.size * 0.6, 480, 2.6);
       s.ring(back, '#9fd8ff', s.size * 0.6, 480, 2.6);
-      for (const t of [front, back]) s.emit(20, t, { sp: [2, 6], life: [400, 800], r: [3, 6], c: WATER, g: 0.2 });
+      for (const t of [front, back]) s.emit(20, t, { sp: [2, 6], life: [400, 800], r: [3, 6], c: WATER, g: 0.25, shape: 'drop' });
       s.shake(9, 360);
     }
     s.home();
