@@ -24,6 +24,11 @@ export const SURFACE_KINDS = new Set([
   // OUT OF BOUNDS (2026-09-24): an area, marked by white stakes, where a ball may not come to rest
   // (shot.js: stroke and distance). Laid at the water layer as `kind: 'oob'` on a water entry.
   'oob',
+  // THE GRASS TYPES (2026-12-03, Matt: "build the grass types mockup", docs/mockups/golf/grass-types.html):
+  // long rough and fescue farther from the short grass, pine straw on the floor at the edge of the
+  // woods, a sandy waste area. On a real course they come from the map's `grass` field (world.js),
+  // and any hole may also name them as surfaces.
+  'longRough', 'fescue', 'pineStraw', 'wasteArea',
 ]);
 
 /** Ray-cast point-in-polygon. Winding order is irrelevant, which is why hole data never states
@@ -107,6 +112,10 @@ export function polyOf(surface, hole) {
  *  ordering drives the paint and the lie - what the player sees is what they are standing on.
  *  Anything no polygon covers is `hole.base`. */
 export function surfaceAt(hole, x, y) {
+  const k = surfaceAt0(hole, x, y);
+  return hole.grassAt ? hole.grassAt(x, y, k) || k : k;
+}
+function surfaceAt0(hole, x, y) {
   // A real course (Bay Club, 2026-12-03) carries every shape on the map, several hundred of them, and
   // almost none are anywhere near the ball: a grid of 40 yd cells lists, per cell, the shapes whose box
   // touches it (highest paint order first), so a lookup tests a handful. Only on such a map
@@ -150,6 +159,29 @@ function surfaceGrid(hole) {
   }
   GRIDS.set(hole.surfaces, G);
   return G;
+}
+
+/** THE GRASS FIELD (2026-12-03, Matt: "build the grass types mockup"): `grass` = [{kind, within,
+ *  loops}], lowest first. Each entry turns the ground `within` (lightRough, or the woods floor
+ *  `trees`) into `kind` inside its loops, read even-odd (a loop inside a loop is a hole), which is
+ *  exactly how render.js fills them: what is painted is what the ball lies on.
+ *  Returns `grassAt(x, y, under)` -> a kind, or null. */
+export function grassReader(grass) {
+  if (!grass || !grass.length) return null;
+  const G = grass.map((g) => ({ kind: g.kind, within: g.within, loops: g.loops.map((l) => ({ l, bb: bboxOf(l) })) }));
+  return (x, y, under) => {
+    for (let i = G.length - 1; i >= 0; i--) {
+      const g = G[i];
+      if (g.within !== under) continue;
+      let inside = false;
+      for (const { l, bb } of g.loops) {
+        if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) continue;
+        if (pointInPoly([x, y], l)) inside = !inside;
+      }
+      if (inside) return g.kind;
+    }
+    return null;
+  };
 }
 
 // --- A HOLE ON A REAL MAP (2026-12-03, Bay Club) -------------------------------------------------
@@ -390,7 +422,7 @@ export function expandBelt(belt, type) {
  *  from. HAND-PLACED `trees` ENTRIES ARE NEVER FILTERED: hole 3's signature oak stands ON THE
  *  FAIRWAY on purpose, and an author who writes a coordinate means it. */
 const NO_BELT_TREE = new Set(['fairway', 'lightRough', 'green', 'fringe', 'tee', 'water',
-  'fairwayBunker', 'greensideBunker', 'swamp', 'tallGrass', 'oob']);
+  'fairwayBunker', 'greensideBunker', 'swamp', 'tallGrass', 'oob', 'longRough', 'fescue', 'wasteArea']);
 
 export function treesOf(hole) {
   if (hole._trees) return hole._trees;
@@ -404,7 +436,9 @@ export function treesOf(hole) {
       // out in hole 3's light rough, 47 yards up the shot line, and section 10's lob-wedge probe
       // went from clearing the oak to being stopped by it. The surface test covers both authoring
       // paths and says the rule directly rather than by proxy.
-      if (NO_BELT_TREE.has(surfaceAt(hole, t.x, t.y))) continue;
+      // The MAPPED ground decides (surfaceAt0, before the grass field): the grass types change what
+      // a ball lies on, never where the woods stand (2026-12-03).
+      if (NO_BELT_TREE.has(surfaceAt0(hole, t.x, t.y))) continue;
       all.push(t);
     }
   }

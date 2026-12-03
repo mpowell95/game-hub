@@ -129,6 +129,13 @@ export const LIES = {
   fringe: { power: 0.97, zone: 0.80, roll: 0.075 },
   lightRough: { power: 0.92, zone: 0.22, roll: 0.054 },
   heavyRough: { power: 0.82, zone: 0.17, roll: 0.054 },
+  // THE GRASS TYPES (2026-12-03, docs/mockups/golf/grass-types.html, Matt: "build the grass types
+  // mockup"). Long rough and fescue eat distance and grab the ball; pine straw is firm and runs
+  // ("88 % · rolls"); a waste area is hard sandy ground with scrub.
+  longRough: { power: 0.70, zone: 0.15, roll: 0.035 },
+  fescue: { power: 0.55, zone: 0.13, roll: 0.015 },
+  pineStraw: { power: 0.88, zone: 0.30, roll: 0.085 },
+  wasteArea: { power: 0.85, zone: 0.40, roll: 0.045 },
   // SAND NO LONGER STOPS A BALL DEAD 100 % OF THE TIME (2026-09-12). Matt: *"If a shot lands in a
   // bunker - a tee shot with driver especially, and it lands on just the edge, it shouldn't just
   // stop. It should roll still and possibly roll out depending on the shot. But having it stop in

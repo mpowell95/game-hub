@@ -3875,5 +3875,37 @@ console.log('\n-- 29. MATT\'S 2026-12-03 NOTES: woods, golfer, swipe, map view -
   ok('...and zoomed out it never paints every tile at once', /if \(!overview && cam\.ppy < MAP_OVERVIEW_PPY\) return;/.test(rnSrc));
 }
 
+console.log('\n-- 30. THE GRASS TYPES (2026-12-03, Matt: "build the grass types mockup") --');
+{
+  const NEW = ['longRough', 'fescue', 'pineStraw', 'wasteArea'];
+  ok('the four new lies are surfaces with a LIES row, a putt drag and a label in EN and ES',
+    NEW.every((k) => SURFACE_KINDS.has(k) && LIES[k] && SH.PUTT_DRAG[k] && STRINGS.en[`lie_${k}`] && STRINGS.es[`lie_${k}`]));
+  ok('power in the mockup\'s order: fairway 100, first cut 92, pine straw 88, waste 85, rough 82, long rough 70, fescue 55',
+    LIES.fairway.power === 1 && LIES.lightRough.power === 0.92 && LIES.pineStraw.power === 0.88 && LIES.wasteArea.power === 0.85
+    && LIES.heavyRough.power === 0.82 && LIES.longRough.power === 0.70 && LIES.fescue.power === 0.55);
+  ok('pine straw rolls more than any rough; long rough and fescue less', LIES.pineStraw.roll > LIES.lightRough.roll
+    && LIES.longRough.roll < LIES.heavyRough.roll && LIES.fescue.roll < LIES.longRough.roll);
+  ok('the labels are the mockup\'s', STRINGS.en.lie_lightRough === 'First cut' && STRINGS.en.lie_heavyRough === 'Rough'
+    && STRINGS.en.lie_longRough === 'Long rough' && STRINGS.en.lie_fescue === 'Fescue' && STRINGS.en.lie_pineStraw === 'Pine straw');
+  for (const id of REAL_COURSES) {
+    const C = COURSES.find((c) => c.id === id);
+    const h1 = C.holes[0];
+    const seen = {};
+    for (let x = -400; x <= 400; x += 7) for (let y = -300; y <= 700; y += 7) { const k = H.surfaceAt(h1, x, y); seen[k] = (seen[k] || 0) + 1; }
+    const want = id === 'bayclub' ? ['heavyRough', 'longRough', 'fescue', 'pineStraw'] : ['heavyRough', 'longRough', 'fescue'];
+    ok(`${C.name}: ${want.join(', ')} all lie on the map (${want.map((k) => seen[k] || 0).join(' / ')} points)`, want.every((k) => seen[k] > 0));
+    // The field only deepens the mapped rough and the woods floor: every tee, cup and route waypoint keeps its ground.
+    ok(`${C.name}: no tee, cup or playing-line point is in long rough or fescue`, C.holes.every((hh) =>
+      [hh.tee, ...hh.pins, ...hh.route].every((p) => !['longRough', 'fescue'].includes(H.surfaceAt(hh, p[0], p[1])))));
+    const shrubs = treesOf(h1.map).filter((t) => h1.map.treeTypes[t.type].name === 'shrub');
+    ok(`${C.name}: bushes stand in the rough (${shrubs.length}), low enough to fly over`, shrubs.length > 5 && h1.map.treeTypes.find((t) => t.name === 'shrub').height < 3);
+  }
+  // The woods stand where they did: the field never moves a tree (treesOf reads the mapped ground).
+  const hSrc = fs.readFileSync(new URL('./holes.js', import.meta.url), 'utf8');
+  ok('belt trees are placed by the MAPPED ground, not the grass field', /NO_BELT_TREE\.has\(surfaceAt0\(hole, t\.x, t\.y\)\)/.test(hSrc));
+  ok('the painter fills the loops even-odd, as the lie reads them', /ctx\.clip\('evenodd'\)/.test(fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8')));
+  ok('a designed course has no grass field (Pine Valley plays as before)', COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => c.holes.every((hh) => !hh.grassAt)));
+}
+
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);
 process.exit(fail ? 1 : 0);

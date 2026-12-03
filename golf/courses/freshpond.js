@@ -15,12 +15,13 @@
 
 import { offsetOutline, slopeFrom } from '../js/holegen.js';
 import { courseMap } from '../js/world.js';
-import { MAP_HASH, BOUNDS, GREENS, SURFACES, DECOR, TREES, DEEP } from './freshpond-map.js';
+import { MAP_HASH, BOUNDS, GREENS, SURFACES, DECOR, TREES, DEEP, GRASS } from './freshpond-map.js';
 import { GROUND_HASH, TERRAIN } from './freshpond-ground.js';
 
 const TREE_TYPES = [
   { name: 'oak', trunk: 1.0, canopy: 8.0, height: 13 },     // the hardwoods that line every hole
   { name: 'pine', trunk: 0.6, canopy: 4.5, height: 18 },
+  { name: 'shrub', shape: 'bush', trunk: 0.5, canopy: 1.8, height: 2.4 },   // the grass types' bushes (2026-12-03): a low shot is stopped, a lofted one clears
 ];
 
 /** The whole map as woods: trees grow wherever the map has no grass (holes.js NO_BELT_TREE). */
@@ -43,9 +44,9 @@ const collar = (g) => {
 // (every shape) and freshpond-ground.js (the lidar heights). A phone keeps each and re-downloads only the one whose bytes
 // changed. Each part states its own content hash; this file checks them, so a phone can never play
 // a new hole list on an old map.
-if (MAP_HASH !== "118e7a5325c3" || GROUND_HASH !== "e0467682af1b") throw new Error('[golf] Fresh Pond: a part of the course is out of date');
+if (MAP_HASH !== "d2dbae962117" || GROUND_HASH !== "e0467682af1b") throw new Error('[golf] Fresh Pond: a part of the course is out of date');
 
-const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, trees: TREES, deep: DEEP },
+const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, trees: TREES, deep: DEEP, grass: GRASS },
   { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 7300), collar, slopeFrom });
 
 // -------------------------------------------------------------------- hole 1 ----
@@ -179,4 +180,4 @@ export const FRESH_POND = {
 export default FRESH_POND;
 
 /** This file's own content hash (before this line); freshpond-card.js names the one it expects. */
-export const V = 'cf38cb4e4ec1';
+export const V = '4436783975e4';
