@@ -1865,6 +1865,15 @@ export function drawFrame(ctx, map, hole, cam, st) {
   }
 
   // --- the green's slope read -----------------------------------------------
+  // THE LAST SHOT'S LINE (2026-12-03; ui.js `_traceOf`): faint, dashed, under the aim line's dots.
+  if (st.trace && st.trace.length > 1) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineCap = 'round';
+    ctx.beginPath();
+    st.trace.forEach((q, i) => { const [x, y] = P(q[0], q[1]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.stroke();
+    ctx.restore();
+  }
   drawSlope(ctx, hole, cam, sx, sy, pal, P, phi);
 
   // --- the pin ---------------------------------------------------------------
@@ -2183,7 +2192,7 @@ export function buildOverview(map, theme) {
 
 /** Draw the course map view: `cam` = { x, y (map yards at the centre), ppy (px a yard) }, `marks` =
  *  [{ n, tee: [e, n], green: [e, n] }] (each hole's number at its tee, a flag on its green). */
-export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks) {
+export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball = null) {
   ctx.fillStyle = tiled.pal.heavyRough;
   ctx.fillRect(0, 0, viewW, viewH);
   const halfW = viewW / 2 / cam.ppy; const halfH = viewH / 2 / cam.ppy;
@@ -2202,21 +2211,54 @@ export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks) {
     drawTiles(ctx, tiled, srcX, srcY, srcW, srcH, viewW, viewH);
   }
   const P = (e, n) => [viewW / 2 + (e - cam.x) * cam.ppy, viewH / 2 - (n - cam.y) * cam.ppy];
+  // Every hole: its number on a badge at the tee, and again on a little tag beside its flag
+  // (2026-12-03, the review: unnumbered flags sat next to other holes' badges). Badges that would
+  // overlap are moved apart (holes 8 and 10's tees are a few yards from each other). Returns where
+  // each was drawn, for taps: [{ i, x, y }].
+  const spots = [];
+  const placed = [];
+  const free = (x, y) => {
+    for (let k = 0; k < 8; k++) {
+      const hit = placed.find((q) => Math.hypot(q[0] - x, q[1] - y) < 24);
+      if (!hit) return [x, y];
+      const dx = x - hit[0] || 1; const dy = y - hit[1]; const l = Math.hypot(dx, dy) || 1;
+      x = hit[0] + dx / l * 25; y = hit[1] + dy / l * 25;
+    }
+    return [x, y];
+  };
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '700 14px system-ui, -apple-system, sans-serif';
-  for (const m of marks || []) {
+  (marks || []).forEach((m, i) => {
     const [gx, gy] = P(m.green[0], m.green[1]);
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 18); ctx.stroke();
     ctx.fillStyle = '#e0532f';
-    ctx.beginPath(); ctx.moveTo(gx, gy - 16); ctx.lineTo(gx + 10, gy - 12.5); ctx.lineTo(gx, gy - 9); ctx.closePath(); ctx.fill();
-    const [tx, ty] = P(m.tee[0], m.tee[1]);
-    ctx.fillStyle = 'rgba(16,22,12,.82)'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(tx, ty, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(gx, gy - 18); ctx.lineTo(gx + 11, gy - 14); ctx.lineTo(gx, gy - 10); ctx.closePath(); ctx.fill();
+    ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+    const tw = ctx.measureText(String(m.n)).width + 8;
+    ctx.fillStyle = 'rgba(16,22,12,.85)'; ctx.fillRect(gx + 12, gy - 22, tw, 15);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(String(m.n), gx + 12 + tw / 2, gy - 14.5);
+    spots.push({ i, x: gx + 4, y: gy - 12 });
+  });
+  ctx.font = '700 15px system-ui, -apple-system, sans-serif';
+  (marks || []).forEach((m, i) => {
+    const [tx0, ty0] = P(m.tee[0], m.tee[1]);
+    const [tx, ty] = free(tx0, ty0);
+    placed.push([tx, ty]);
+    if (tx !== tx0 || ty !== ty0) { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tx0, ty0); ctx.lineTo(tx, ty); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(16,22,12,.85)'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(tx, ty, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff'; ctx.fillText(String(m.n), tx, ty + 0.5);
+    spots.push({ i, x: tx, y: ty });
+  });
+  // The ball, when the map was opened from a hole being played.
+  if (ball) {
+    const [bx, by] = P(ball[0], ball[1]);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0b1006'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
+  return spots;
 }
 /** Below this many px a yard the course map view draws the overview, not the tiles. */
 export const MAP_OVERVIEW_PPY = 1.3;

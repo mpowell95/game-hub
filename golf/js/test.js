@@ -320,8 +320,8 @@ near('the downswing falls from wherever the power was locked',
   ok('tap 3 fires', fired === 'fire' && s.phase === SW.PHASE.LIVE);
   near('...and a needle stopped exactly on zero is a perfect strike', SW.barPosOf(s.pos), 0.5, 1e-9);
   s.settle(9000);
-  ok('input is LOCKED for ~1.4 s after the shot', s.locked(10000) && !s.locked(10500));
-  ok('...and a tap during the lock does nothing', s.tap(10000) === null);
+  ok('input is LOCKED for ~0.6 s after the shot (2026-12-03, Matt: cut from 1.4 s)', SW.LOCK_MS === 600 && s.locked(9000 + 500) && !s.locked(9000 + 700));
+  ok('...and a tap during the lock does nothing', s.tap(9000 + 500) === null);
 }
 {
   // The swing must not be able to hang waiting for a tap the player never makes.

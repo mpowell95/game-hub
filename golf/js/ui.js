@@ -16,7 +16,7 @@ import { makeT, myName } from '../../js/i18n.js';
 import { clubArtSVG, CLUB_ART_DEFS } from './club-art.js';
 import { loadProfile } from '../../js/profile-store.js';
 import { COURSES, ROUNDS, MODES, courseById, courseReady, ensureCourse, roundById, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundsForCourse, modesForCourse, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
-import { validateHole, surfaceAt, distYd, greenBox, holeToWorld } from './holes.js';
+import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } from './holes.js';
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
@@ -28,6 +28,8 @@ import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFr
 // painted IN TILES (render.js `buildTiledMap`; Matt: "it should load the first hole alone, then it
 // can load the rest in the background when hole 1 is already being shown"): this hole's own stretch
 // now, everything else one tile at a time once it is on screen.
+// The wind panel's mph per game wind unit (see `_paintHud`): an approximation, not a measurement.
+const WIND_MPH_PER_UNIT = 10;
 const COURSE_MAPS = new WeakMap();
 const OVERVIEWS = new WeakMap();   // the course map view's whole-course picture, per map and theme
 function mapFor(hole, theme) {
@@ -85,6 +87,9 @@ const SLOPE_ICON = {
   right: '<svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true"><path d="M2 10 H18" stroke="#ffce3a" stroke-width="4"/><path d="M24 10 L15 2 V18 Z" fill="#ffce3a"/></svg>',
   short: '<svg width="20" height="26" viewBox="0 0 20 26" aria-hidden="true"><path d="M10 2 V18" stroke="#ffce3a" stroke-width="4"/><path d="M10 24 L2 15 H18 Z" fill="#ffce3a"/></svg>',
   long: '<svg width="20" height="26" viewBox="0 0 20 26" aria-hidden="true"><path d="M10 24 V8" stroke="#ffce3a" stroke-width="4"/><path d="M10 2 L2 11 H18 Z" fill="#ffce3a"/></svg>',
+  // ONE arrow pointing UP, turned to the way the lie pushes the ball ON SCREEN (2026-12-03, the review:
+  // on a hole that plays down the screen, a fixed "→" meant the golfer's right = screen left).
+  push: '<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><path d="M10 21 V8" stroke="#ffce3a" stroke-width="4"/><path d="M10 1 L1.5 10.5 H18.5 Z" fill="#ffce3a"/></svg>',
 };
 
 const SETTINGS_KEY = 'gamehub.golf.v1';
@@ -700,10 +705,12 @@ class GolfGame {
     // said "hole 1 of 3" and then opened hole 2 would be a small lie on the one screen a returning
     // player uses to decide whether this is even their round.
     const svNext = resumePos(sv);
+    // The hole's own NUMBER (2026-12-03 review: "Bay Club 7-9, hole 1 of 3" was hole 7).
+    const svHole = sv ? sv.course.holes[sv.holeIdxs[Math.min(svNext, sv.holeIdxs.length - 1)]] : null;
     const svLine = sv ? t('resume_where', {
       course: t(`course_${sv.course.id}`),
       range: roundRange(sv.round),
-      n: svNext + 1,
+      n: svHole ? svHole.n : svNext + 1,
       all: sv.holeIdxs.length,
     }) : '';
     const el = document.createElement('div');
@@ -822,6 +829,14 @@ class GolfGame {
     if (board) this._on(board, 'click', () => this._openBoard());
     const mapBtn = el.querySelector('[data-role="map"]');
     if (mapBtn) this._on(mapBtn, 'click', () => this._renderCourseMap());
+    // A hole's picture opens the Map on that hole (a course on one map; 2026-12-03, the review:
+    // the pictures "do nothing when tapped").
+    if (c.load) {
+      for (const cvh of el.querySelectorAll('[data-hole-art]')) {
+        cvh.setAttribute('role', 'button');
+        this._on(cvh, 'click', () => this._renderCourseMap({ hole: +cvh.dataset.holeArt }));
+      }
+    }
     this._on(el.querySelector('[data-role="tutorial"]'), 'click',
       () => this._askDiscard(() => this._startTutorial()));
   }
@@ -982,6 +997,15 @@ class GolfGame {
         this._stripCache.set(key, thumb);
       }
       ctx.drawImage(thumb, (cv.width - thumb.width) / 2, (cv.height - thumb.height) / 2);
+      // ITS NUMBER, top left (2026-12-03, the review: "The thumbnails have no numbers").
+      {
+        const fs = Math.round(Math.max(11, Math.min(15, cv.width / 3.2)) * dpr);
+        ctx.font = `800 ${fs}px system-ui, -apple-system, sans-serif`;
+        ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+        const txt = String(hole.n); const tw = ctx.measureText(txt).width;
+        ctx.fillStyle = 'rgba(12,18,8,.78)'; ctx.fillRect(0, 0, tw + fs * 0.6, fs * 1.25);
+        ctx.fillStyle = '#ffffff'; ctx.fillText(txt, fs * 0.3, fs * 0.15);
+      }
       cv.dataset.painted = '1';
     };
 
@@ -1339,6 +1363,8 @@ class GolfGame {
     if (!courseReady(this.course)) { this._waitForCourse(() => this._enterHole()); return; }
     this._setMpBack(null);
     this._dropStripObs();
+    this.trace = null;
+    this._pinMark = null;         // `_renderPlay` rebuilds the screen, and the marker with it
     const hole = this.course.holes[this.holeIdxs[this.pos]];
     // TODAY'S PIN (2026-09-16). Matt: *"3-4 possible pin locations that the course randomly
     // chooses from each time it's played. That way the pin location and the wind could help make
@@ -1504,6 +1530,7 @@ class GolfGame {
           <div class="gf-panel gf-lie" data-role="lie"></div>
           <div class="gf-panel gf-power" data-role="power"></div>
           <div class="gf-dist" data-role="dist"></div>
+          <div class="gf-fb" data-role="fb" hidden></div>
           <div class="gf-slope" data-role="slope" hidden></div>
         </div>
 
@@ -1543,7 +1570,7 @@ class GolfGame {
     this.meter = this.rootEl.querySelector('[data-role="meter"]');
     this.mctx = this.meter.getContext('2d');
     this.el = {};
-    for (const k of ['par', 'shot', 'mode', 'holeno', 'lieart', 'lie', 'power', 'dist', 'slope', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
+    for (const k of ['par', 'shot', 'mode', 'holeno', 'lieart', 'lie', 'power', 'dist', 'fb', 'slope', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
       this.el[k] = this.rootEl.querySelector(`[data-role="${k}"]`);
     }
     // The four floating HUD clusters, by class: they carry no data-role because nothing
@@ -1883,6 +1910,7 @@ class GolfGame {
     // stroke taken: a free mulligan. The shot's inputs go into the save; resolveShot / simulatePutt
     // are pure (no randomness), so a resume replays the SAME shot and settles it the normal way.
     try { this._xlFire = { lie, club: this._putting() ? 'P' : this._activeClub().id, pos, power, deg: m.deg, dm: m.distanceMul, aim: spec.aimRad }; } catch { this._xlFire = null; }
+    this.trace = null;            // the last shot's line goes as the next one is struck
     this.pendingShot = spec;
     this._saveRound();
     this.anim = this._buildShotAnim(spec, performance.now() + WINDUP_MS);
@@ -1911,6 +1939,30 @@ class GolfGame {
       const fly = res.flightMs;
       return { type: 'flight', t0, dur: fly + (res.blocked ? BLOCKED_FALL_MS : 0), fly, res, club, from: [...this.ball] };
     }
+  }
+
+  /** THE LAST SHOT'S LINE (2026-12-03, Matt: "Sure, i guess" to the review's tracer): where the shot
+   *  just played went, in hole yards, drawn faintly until the next swing. A full shot: its curve
+   *  through the air (the same `flightPoint` the flight uses) to where it landed, then the run-out to
+   *  where it stopped, or went in the water / out of bounds; a putt: its rolled path. */
+  _traceOf(a) {
+    if (!a || !a.res) return null;
+    const r = a.res;
+    if (a.type === 'putt') {
+      const p = r.path || [];
+      const step = Math.max(1, Math.floor(p.length / 40));
+      return p.filter((_, i) => i % step === 0 || i === p.length - 1);
+    }
+    const from = a.from; const out = [[...from]];
+    const sin = Math.sin(r.aimRad); const cos = Math.cos(r.aimRad);
+    const pEnd = r.blocked && r.blocked.p != null ? r.blocked.p : 1;
+    for (let i = 1; i <= 16; i++) {
+      const f = flightPoint(pEnd * i / 16, r.carry, r.sideYd, r.apex);
+      out.push([from[0] + sin * f.along + cos * f.side, from[1] + cos * f.along - sin * f.side]);
+    }
+    const end = r.water ? r.water.splash : r.oob ? r.oob.at : r.rest;
+    if (end) out.push([...end]);
+    return out;
   }
 
   /** Replay the shot a resumed save says was in the air, straight to its settle. */
@@ -2102,11 +2154,11 @@ class GolfGame {
       <div class="gf-result__card gf-panel">
         <button type="button" class="gf-result__x" data-role="res-close" aria-label="${esc(t('back'))}">&times;</button>
         <div class="gf-result__name">${esc(this.tutorialRun ? t('tut_complete')
-    : last && !practice ? t('round_done')
-      : this.pickedUp ? t('picked_up') : this._scoreName(strokes, hole.par))}</div>
+    : this.pickedUp ? t('picked_up') : this._scoreName(strokes, hole.par))}</div>
         <div class="gf-result__sub">${esc(this.pickedUp
     ? t('picked_up_in', { n: strokes })
-    : t('holed_in', { n: strokes }))} &middot; ${esc(t('par_n', { n: hole.par }))}</div>
+    : t('holed_in', { n: strokes }))}</div>
+        ${last && !practice && !this.tutorialRun ? `<div class="gf-result__done">${esc(t('round_done'))}</div>` : ''}
         ${practice ? '' : `<div class="gf-result__card-grid" data-n="${this.holeIdxs.length}">
           ${this.holeIdxs.map((hi, i) => {
             const sc = this.scores[i];
@@ -2430,6 +2482,7 @@ class GolfGame {
     const a = this.anim;
     this.anim = null;
     this.pendingShot = null;
+    try { this.trace = this._traceOf(a); } catch { this.trace = null; }
     // A look-around DURING the shot ends with the shot. Holding it would leave the next address
     // framed on wherever the player was watching from, which is not where their ball is now.
     if (this.previewDx || this.previewDy) {
@@ -2688,11 +2741,9 @@ class GolfGame {
     el.innerHTML = `
       <div class="gf-drop__card gf-panel">
         <div class="gf-drop__name">${esc(t('in_trees'))}</div>
-        <div class="gf-drop__q">${esc(t('drop_q'))}</div>
-        <div class="gf-drop__cost">${esc(t('drop_costs'))}</div>
         <div class="gf-drop__actions">
-          <button type="button" class="gf-btn" data-role="drop-take"><span>${esc(t('take_drop'))}</span></button>
-          <button type="button" class="gf-btn" data-role="drop-play"><span>${esc(t('play_from_lie'))}</span></button>
+          <button type="button" class="gf-btn" data-role="drop-take" aria-label="${esc(`${t('take_drop')}, ${t('drop_costs')}`)}"><span>${esc(t('drop_plus1'))}</span></button>
+          <button type="button" class="gf-btn" data-role="drop-play" aria-label="${esc(t('play_from_lie'))}"><span>${esc(t('play_it'))}</span></button>
         </div>
       </div>`;
     this.rootEl.appendChild(el);
@@ -2724,6 +2775,7 @@ class GolfGame {
   _paintHud() {
     if (!this.el || !this.hole) return;
     this._tcRect = null;          // the top-centre box may change size; `_fadeTcOverBall` re-measures
+    this._hudRects = null;        // ...and so may the corners (`_pinOverHud`)
     const lie = this._lie();
     const L = lieOf(lie);
     this.el.par.textContent = t('par_n', { n: this.hole.par });
@@ -2772,9 +2824,12 @@ class GolfGame {
     const d = this._distToPin();
     const club = this._activeClub();
     const putting = isPutter(club);
+    // WHOLE YARDS, and feet with a decimal only under 10 ft (2026-12-03 review: "316.4 yds").
+    const ftNow = d * FT_PER_YD;
     this.el.dist.textContent = putting
-      ? `${(d * FT_PER_YD).toFixed(1)} ${t('ft')}`
-      : `${d.toFixed(1)} ${t('yds')}`;
+      ? `${ftNow < 10 ? ftNow.toFixed(1) : Math.round(ftNow)} ${t('ft')}`
+      : `${Math.round(d)} ${t('yds')}`;
+    this._paintFrontBack(d, putting);
 
     this._paintSlope(d, club, putting, L);
 
@@ -2793,7 +2848,10 @@ class GolfGame {
     // whose parts refresh on different schedules is how a panel ends up showing the last hole's
     // number. The arrow points where the wind BLOWS, which is the direction the ball is pushed.
     const w = windFor(this.hole);
-    this.el.wind.textContent = w.speed.toFixed(1);
+    // IN MPH (2026-12-03 review: "wind has no unit"). The game's wind is 0-2.0 units; one unit
+    // pushes a 7 iron about as far sideways as a 10 mph crosswind is usually said to, so it reads
+    // as x10 mph. An approximation of the game's own scale, not a measurement.
+    this.el.wind.textContent = `${Math.round(w.speed * WIND_MPH_PER_UNIT)} ${t('mph')}`;
     // On a course map the screen is north up, so the hole's own directions turn by its bearing.
     this.el.windarrow.innerHTML = windArrow((w.bearing + (this.cam ? this.cam.phi || 0 : 0)) * (180 / Math.PI), !(w.speed > 0));
     // AND IT IS HIDDEN ON A PUTT. `shot.js` applies no wind to `simulatePutt` at all - deliberately,
@@ -2811,6 +2869,30 @@ class GolfGame {
    *  number"). Under the yardage: a triangle and the feet to the pin, then one arrow per way the lie
    *  pushes a shot of this length with this club. Real-ground holes only; nothing while putting
    *  (the green's chevrons are the read there); a chip appears only once it is worth a yard. */
+  /** FRONT AND BACK OF THE GREEN (2026-12-03, Matt: "Yardages to front and back - yes, add"): along the
+   *  line from the ball to the cup, where it enters the green and where it leaves it, in whole yards,
+   *  once the green is in reach of a full shot (within 260 yd) and not while putting or on the green. */
+  _paintFrontBack(d, putting) {
+    const box = this.el && this.el.fb;
+    if (!box) return;
+    let html = '';
+    const lie = this._lie();
+    if (!putting && d <= 260 && lie !== 'green' && lie !== 'fringe' && !this.anim && this.hole && this.hole.green) {
+      const poly = this.hole.green.poly; const b = this.ball; const p = this.hole.pin;
+      const ux = (p[0] - b[0]) / (d || 1); const uy = (p[1] - b[1]) / (d || 1);
+      let f = null; let k = null;
+      for (let s2 = 0; s2 <= d + 60; s2 += 0.5) {
+        if (pointInPoly([b[0] + ux * s2, b[1] + uy * s2], poly)) { if (f == null) f = s2; k = s2; }
+      }
+      if (f != null && k - f >= 2) {
+        const F = Math.round(f); const B = Math.round(k);
+        html = `<span aria-label="${esc(t('a11y_fb', { f: `${F} ${t('yds')}`, b: `${B} ${t('yds')}` }))}"><i>${esc(t('fb_front'))}</i> ${F}<span class="gf-fb__sep"></span><i>${esc(t('fb_back'))}</i> ${B}</span>`;
+      }
+    }
+    if (html !== this._fbHTML) { box.innerHTML = html; this._fbHTML = html; }
+    if (box.hidden !== !html) { box.hidden = !html; this._tcRect = null; }
+  }
+
   _paintSlope(d, club, putting, L) {
     const box = this.el.slope;
     if (!box) return;
@@ -2823,17 +2905,21 @@ class GolfGame {
     if (r) {
       const ft = Math.round(r.feet);
       if (Math.abs(ft) >= 3) chips.push([ft > 0 ? 'up' : 'down', `${Math.abs(ft)} ${t('ft')}`]);
+      // Each push's arrow is turned to where it sends the ball ON SCREEN: the shot's own left or
+      // right, short or long, whichever way the hole lies (a course map turns by `phi`).
+      const toScreen = (rad) => Math.round(((rad + ((this.cam && this.cam.phi) || 0)) * 180 / Math.PI + 360) % 360);
       const side = Math.round(r.sideYd);
-      if (Math.abs(side) >= 1) chips.push([side < 0 ? 'left' : 'right', Math.abs(side)]);
+      if (Math.abs(side) >= 1) chips.push([side < 0 ? 'left' : 'right', Math.abs(side), toScreen(this.aimRad + (side < 0 ? -1 : 1) * Math.PI / 2)]);
       const len = Math.round(r.lenYd);
-      if (Math.abs(len) >= 1) chips.push([len < 0 ? 'short' : 'long', Math.abs(len)]);
+      if (Math.abs(len) >= 1) chips.push([len < 0 ? 'short' : 'long', Math.abs(len), toScreen(this.aimRad + (len < 0 ? Math.PI : 0))]);
     }
     // ONE SHORT LINE, no boxes (2026-12-02, Matt: "These take up too much of the screen"; three
     // stacked chips covered the green and the flag). The arrows' numbers are yards, like the line
     // above them; the unit is on the aria-label.
-    const html = chips.map(([k, n]) => {
+    const html = chips.map(([k, n, deg]) => {
       const said = typeof n === 'number' ? `${n} ${t(n === 1 ? 'yd' : 'yds')}` : n;
-      return `<span class="gf-slopechip" role="img" aria-label="${t('slope_' + k, { n: said })}">${SLOPE_ICON[k]}<b>${n}</b></span>`;
+      const icon = deg == null ? SLOPE_ICON[k] : `<i class="gf-pushdir" style="transform:rotate(${deg}deg)">${SLOPE_ICON.push}</i>`;
+      return `<span class="gf-slopechip" role="img" aria-label="${t('slope_' + k, { n: said })}">${icon}<b>${n}</b></span>`;
     }).join('');
     if (html !== this._slopeHTML) { box.innerHTML = html; this._slopeHTML = html; }
     if (box.hidden !== !chips.length) { box.hidden = !chips.length; this._tcRect = null; }
@@ -2855,8 +2941,53 @@ class GolfGame {
     const [sx, sy0] = cam.scr(ballPos[0], ballPos[1]);
     const sy = sy0 - Math.round((height || 0) * cam.ppy * 0.55);
     const M = 10;
-    const over = R.b > R.t && sx > R.l - M && sx < R.r + M && sy > R.t - M && sy < R.b + M ? '1' : '0';
+    const under = (x, y) => R.b > R.t && x > R.l - M && x < R.r + M && y > R.t - M && y < R.b + M;
+    // ...AND OVER THE FLAG, OR WHERE THE AIM LANDS (2026-12-03, the review: "the top yardage box sits on
+    // the green and flag on approaches"). The flag is drawn 16 px tall above its cup.
+    const [px, py] = cam.scr(this.hole.pin[0], this.hole.pin[1]);
+    let aimOver = false;
+    if (!this.anim && !this._putting()) {
+      const reach = Math.min(this._distToPin(), this._activeClub().carry * lieOf(this._lie()).power);
+      const [ax, ay] = cam.scr(this.ball[0] + Math.sin(this.aimRad) * reach, this.ball[1] + Math.cos(this.aimRad) * reach);
+      aimOver = under(ax, ay);
+    }
+    const over = under(sx, sy) || under(px, py) || under(px, py - 16) || aimOver ? '1' : '0';
     if (tc.getAttribute('data-over') !== over) tc.setAttribute('data-over', over);
+    this._pinOverHud(px, py);
+  }
+
+  /** THE FLAG IS NEVER LOST UNDER THE CONTROLS (2026-12-03, the review: "the meter covers the pin on
+   *  down-screen holes"; Matt: fix it another way than turning the camera). When the cup falls under
+   *  a HUD panel, a small flag is drawn ON TOP of the panel at the same spot. `px, py` = the cup on
+   *  screen (canvas px). */
+  _pinOverHud(px, py) {
+    if (!this.el || !this.canvas) return;
+    if (!this._hudRects) {
+      const v = this.canvas.getBoundingClientRect();
+      this._hudRects = [];
+      for (const k of ['bl', 'br', 'tl', 'tr']) {
+        const n = this.rootEl.querySelector(`.gf-${k}`);
+        if (!n || n.hidden) continue;
+        for (const c of n.children) {
+          const r = c.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) this._hudRects.push({ l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top });
+        }
+      }
+    }
+    const hidden = !this.holed && !this.waterBeat && this._hudRects.some((q) => px > q.l - 4 && px < q.r + 4 && py - 16 < q.b && py > q.t - 4);
+    let m = this._pinMark;
+    if (hidden && !m) {
+      m = document.createElement('div');
+      m.className = 'gf-pinmark';
+      m.setAttribute('aria-hidden', 'true');
+      m.innerHTML = '<i></i><b></b>';
+      this.rootEl.appendChild(m);
+      this._pinMark = m;
+    }
+    if (m) {
+      m.hidden = !hidden;
+      if (hidden) m.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px)`;
+    }
   }
 
   /** Hold the free-look camera inside the hole. Without this the view scrolls off the map into
@@ -3198,6 +3329,7 @@ class GolfGame {
       // the ball he is standing over does.
       golfer: !this.holed && !this.waterBeat && !(putting && !this.anim),
       golferAt: this.ball,
+      trace: this.anim ? null : this.trace,
       swingPose,
       aimRad: this.aimRad,
       hideAim: !!this.anim || this.holed || !!this.waterBeat,
@@ -3269,9 +3401,12 @@ class GolfGame {
 
   _paintSwingLabel(now) {
     const ph = this.swing.read(now).phase;
+    // "skip" WHILE THE BALL MOVES (2026-12-03, Matt: yes to the review's "show skip while the ball
+    // moves"): a tap there already skipped the flight; now the button says so.
     const key = this.holed ? 'back'
-      : ph === PHASE.BACK ? 'swing_power'
-        : ph === PHASE.DOWN ? 'swing_aim' : 'swing';
+      : this.anim ? 'skip'
+        : ph === PHASE.BACK ? 'swing_power'
+          : ph === PHASE.DOWN ? 'swing_aim' : 'swing';
     if (this._swingLabelKey !== key) {
       this._swingLabelKey = key;
       this.el.swing.querySelector('span').textContent = t(key);
@@ -3655,24 +3790,42 @@ class GolfGame {
    *  A course on one map only (Bay Club). Opens on the whole course; drag to move, pinch (or the mouse
    *  wheel) to zoom, between the play view's 95 yd across and the whole course. Each hole's number
    *  sits on its tee and a flag on its green. The hub's button and the back swipe return to setup. */
-  _renderCourseMap() {
+  _renderCourseMap(opts = {}) {
     const c = this.course;
-    if (!courseReady(c)) { this._waitForCourse(() => this._renderCourseMap()); return; }
-    this._dropStripObs();
-    this._stopLoop();
-    this.hole = null;
-    this.rootEl.innerHTML = '';
-    const el = document.createElement('div');
-    el.className = 'gf-mapview';
-    el.innerHTML = `<canvas class="gf-mapview__cv"></canvas><p class="gf-mp-note gf-mapview__wait">${esc(t('mp_loading'))}</p>`;
-    this.rootEl.appendChild(el);
-    this._setMpBack(() => { this._mapView = null; this._renderSetup(); }, 1);
+    const fromPlay = !!opts.fromPlay;
+    if (!courseReady(c)) { this._waitForCourse(() => this._renderCourseMap(opts)); return; }
+    let el;
+    if (fromPlay) {
+      // FROM THE PAUSE MENU, MID-ROUND (2026-12-03, Matt: "yes" to opening the map from pause, centred
+      // on the ball): laid OVER the hole, which stays exactly as it was; closing it returns to the shot.
+      el = document.createElement('div');
+      el.className = 'gf-mapview gf-mapview--over';
+      this.rootEl.appendChild(el);
+    } else {
+      this._dropStripObs();
+      this._stopLoop();
+      this.hole = null;
+      this.rootEl.innerHTML = '';
+      el = document.createElement('div');
+      el.className = 'gf-mapview';
+      this.rootEl.appendChild(el);
+    }
+    el.innerHTML = `<canvas class="gf-mapview__cv"></canvas><p class="gf-mp-note gf-mapview__wait">${esc(t('mp_loading'))}</p><div class="gf-mapview__label" hidden></div><button type="button" class="gf-mapview__x" data-role="map-x" aria-label="${esc(t('back'))}">&times;</button>`;
+    const V = { cam: { x: 0, y: 0, ppy: 1 }, overview: null, dirty: true, w: 0, h: 0, goal: null };
+    const close = () => {
+      this._mapView = null;
+      if (fromPlay) { el.remove(); this._setMpBack(null); } else this._renderSetup();
+    };
+    this._setMpBack(close, 1);
+    el.querySelector('[data-role="map-x"]').addEventListener('click', (e) => { e.stopPropagation(); close(); });
     const cv = el.querySelector('canvas');
     const ctx = cv.getContext('2d');
+    const label = el.querySelector('.gf-mapview__label');
     const tiled = mapFor(c.holes[0], c.theme);
     const mb = c.holes[0].map.bounds;
-    const marks = c.holes.map((h) => ({ n: h.n, tee: holeToWorld(h.frame, h.tee[0], h.tee[1]), green: holeToWorld(h.frame, h.pins[0][0], h.pins[0][1]) }));
-    const V = { cam: { x: (mb.minX + mb.maxX) / 2, y: (mb.minY + mb.maxY) / 2, ppy: 1 }, overview: null, dirty: true, w: 0, h: 0 };
+    const marks = c.holes.map((h) => ({ n: h.n, tee: holeToWorld(h.frame, h.tee[0], h.tee[1]), green: fromPlay && this.hole && this.hole.n === h.n && this.hole.pin
+      ? holeToWorld(h.frame, this.hole.pin[0], this.hole.pin[1]) : holeToWorld(h.frame, h.pins[0][0], h.pins[0][1]) }));
+    const ballW = fromPlay && this.hole && this.hole.frame ? holeToWorld(this.hole.frame, this.ball[0], this.ball[1]) : null;
     this._mapView = V;
     const fit = () => {
       const r = el.getBoundingClientRect();
@@ -3682,24 +3835,40 @@ class GolfGame {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       V.minPpy = Math.min(V.w / (mb.maxX - mb.minX), V.h / (mb.maxY - mb.minY));   // the whole course
       V.maxPpy = V.w / VIEW_W_YDS;                                                     // the play view
-      V.cam.ppy = Math.min(V.maxPpy, Math.max(V.minPpy, V.cam.ppy === 1 ? V.minPpy : V.cam.ppy));
       V.dirty = true;
     };
-    const clamp = () => {
-      const cam = V.cam;
+    const clamp = (cam = V.cam) => {
       cam.ppy = Math.min(V.maxPpy, Math.max(V.minPpy, cam.ppy));
       const hw = V.w / 2 / cam.ppy; const hh = V.h / 2 / cam.ppy;
       cam.x = mb.maxX - mb.minX <= hw * 2 ? (mb.minX + mb.maxX) / 2 : Math.min(mb.maxX - hw, Math.max(mb.minX + hw, cam.x));
       cam.y = mb.maxY - mb.minY <= hh * 2 ? (mb.minY + mb.maxY) / 2 : Math.min(mb.maxY - hh, Math.max(mb.minY + hh, cam.y));
+      return cam;
     };
     const zoomAt = (k, sx, sy) => {
+      V.goal = null;
       const cam = V.cam;
       const before = [cam.x + (sx - V.w / 2) / cam.ppy, cam.y - (sy - V.h / 2) / cam.ppy];
       cam.ppy = Math.min(V.maxPpy, Math.max(V.minPpy, cam.ppy * k));
       cam.x = before[0] - (sx - V.w / 2) / cam.ppy; cam.y = before[1] + (sy - V.h / 2) / cam.ppy;
       clamp(); V.dirty = true;
     };
-    fit(); clamp();
+    /** Frame hole `i` (its own stretch, `view`), easing there, and name it at the bottom. */
+    const frameHole = (i, snap = false) => {
+      const h = c.holes[i];
+      const v = h.view || h.bounds;
+      const pts = [[v.minX, v.minY], [v.maxX, v.minY], [v.maxX, v.maxY], [v.minX, v.maxY]].map((q) => holeToWorld(h.frame, q[0], q[1]));
+      const xs = pts.map((q) => q[0]); const ys = pts.map((q) => q[1]);
+      const bw = Math.max(...xs) - Math.min(...xs); const bh = Math.max(...ys) - Math.min(...ys);
+      const goal = clamp({ x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, ppy: 0.92 * Math.min(V.w / bw, V.h / bh) });
+      if (snap) { V.cam = goal; V.goal = null; } else V.goal = goal;
+      label.textContent = t('map_hole', { n: h.n, par: h.par, yds: Math.round(h.cardYards) });
+      label.hidden = false;
+      V.dirty = true;
+    };
+    fit();
+    if (ballW) { V.cam = clamp({ x: ballW[0], y: ballW[1], ppy: V.maxPpy }); }
+    else if (opts.hole != null) frameHole(opts.hole, true);
+    else V.cam = clamp({ x: (mb.minX + mb.maxX) / 2, y: (mb.minY + mb.maxY) / 2, ppy: V.minPpy });
     // The overview (the whole course, once) after the first frame, so the screen is up first.
     setTimeout(() => {
       if (this._mapView !== V) return;
@@ -3710,39 +3879,57 @@ class GolfGame {
       const w = el.querySelector('.gf-mapview__wait'); if (w) w.remove();
       V.dirty = true;
     }, 30);
-    // Drag to move; two fingers to zoom; the wheel to zoom.
+    // Drag to move; two fingers to zoom; the wheel to zoom; a TAP on a hole's number or flag frames it.
     const pts = new Map();
-    let pinch = null;
+    let pinch = null; let downAt = null; let movedPx = 0;
     const EDGE_PX = 30;
     this._on(cv, 'touchstart', (ev) => { const t0 = ev.touches && ev.touches[0]; if (t0 && (t0.clientX < EDGE_PX || t0.clientX > window.innerWidth - EDGE_PX)) ev.preventDefault(); }, { passive: false });
     this._on(cv, 'pointerdown', (ev) => {
       cv.setPointerCapture?.(ev.pointerId);
       pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), ppy: V.cam.ppy }; }
+      if (pts.size === 1) { downAt = [ev.clientX, ev.clientY]; movedPx = 0; }
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), ppy: V.cam.ppy }; movedPx = 99; }
     });
     this._on(cv, 'pointermove', (ev) => {
       const prev = pts.get(ev.pointerId);
       if (!prev) return;
       const now = [ev.clientX, ev.clientY];
       pts.set(ev.pointerId, now);
+      if (downAt) movedPx = Math.max(movedPx, Math.hypot(now[0] - downAt[0], now[1] - downAt[1]));
       const r = cv.getBoundingClientRect();
       if (pts.size >= 2 && pinch) {
         const [a, b] = [...pts.values()];
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         zoomAt((pinch.ppy * d / pinch.d) / V.cam.ppy, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
-      } else if (pts.size === 1) {
+      } else if (pts.size === 1 && movedPx > 6) {
+        V.goal = null;
         V.cam.x -= (now[0] - prev[0]) / V.cam.ppy; V.cam.y += (now[1] - prev[1]) / V.cam.ppy;
         clamp(); V.dirty = true;
       }
     });
-    const up = (ev) => { pts.delete(ev.pointerId); if (pts.size < 2) pinch = null; };
-    this._on(cv, 'pointerup', up); this._on(cv, 'pointercancel', up);
+    const up = (ev) => {
+      const was = pts.size;
+      pts.delete(ev.pointerId); if (pts.size < 2) pinch = null;
+      if (was === 1 && movedPx <= 6 && V.spots) {
+        const r = cv.getBoundingClientRect(); const x = ev.clientX - r.left; const y = ev.clientY - r.top;
+        let best = null; let bd = 30;
+        for (const q of V.spots) { const d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = q; } }
+        if (best) frameHole(best.i);
+      }
+    };
+    this._on(cv, 'pointerup', up); this._on(cv, 'pointercancel', (ev) => { pts.delete(ev.pointerId); pinch = null; });
     this._on(cv, 'wheel', (ev) => { ev.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(Math.exp(-ev.deltaY * 0.0015), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
     const draw = () => {
       if (this.destroyed || this._mapView !== V || !el.isConnected) return;
       const r = el.getBoundingClientRect();
       if (Math.round(r.width) !== Math.round(V.w) || Math.round(r.height) !== Math.round(V.h)) { fit(); clamp(); }
-      if (V.dirty) { V.dirty = false; drawMapView(ctx, tiled, V.overview, V.cam, V.w, V.h, marks); }
+      if (V.goal) {
+        const g = V.goal; const cam = V.cam; const k = 0.2;
+        cam.x += (g.x - cam.x) * k; cam.y += (g.y - cam.y) * k; cam.ppy *= Math.pow(g.ppy / cam.ppy, k);
+        if (Math.abs(g.x - cam.x) < 0.5 && Math.abs(g.y - cam.y) < 0.5 && Math.abs(g.ppy / cam.ppy - 1) < 0.01) { V.cam = { ...g }; V.goal = null; }
+        V.dirty = true;
+      }
+      if (V.dirty) { V.dirty = false; V.spots = drawMapView(ctx, tiled, V.overview, V.cam, V.w, V.h, marks, ballW); }
       requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
@@ -4391,8 +4578,10 @@ class GolfGame {
       <div class="gf-result__card gf-panel">
         <div class="gf-pause__h">${esc(t('paused'))}</div>
         <div class="gf-pause__rows">
-          <button type="button" class="gf-pause__row" data-role="p-resume">${esc(t('pause_resume'))}</button>
-          <button type="button" class="gf-pause__row is-lit" data-role="p-bug">${esc(t('report_bug'))}</button>
+          <button type="button" class="gf-pause__row is-lit" data-role="p-resume">${esc(t('pause_resume'))}</button>
+          ${!this.tutorialRun && !this.mp && this.roundId !== 'practice' ? `<button type="button" class="gf-pause__row" data-role="p-card">${esc(t('scorecard'))}</button>` : ''}
+          ${this.course && this.course.load && !this.tutorialRun ? `<button type="button" class="gf-pause__row" data-role="p-map">${esc(t('pause_map'))}</button>` : ''}
+          <button type="button" class="gf-pause__row" data-role="p-bug">${esc(t('report_bug'))}</button>
           ${this.mp ? `<button type="button" class="gf-pause__row" data-role="p-end">${esc(this._mpEndLabel())}</button>` : ''}
           <button type="button" class="gf-pause__row" data-role="p-quit">${esc(t('quit'))}</button>
         </div>
@@ -4406,6 +4595,10 @@ class GolfGame {
     this._on(el.querySelector('[data-role="p-quit"]'), 'click', () => { close(); this._quit(); });
     const pEnd = el.querySelector('[data-role="p-end"]');
     if (pEnd) this._on(pEnd, 'click', () => { close(); this._mpAskEnd(); });
+    const pCard = el.querySelector('[data-role="p-card"]');
+    if (pCard) this._on(pCard, 'click', () => { close(); this._showScorecard(); });
+    const pMap = el.querySelector('[data-role="p-map"]');
+    if (pMap) this._on(pMap, 'click', () => { close(); this._renderCourseMap({ fromPlay: true }); });
     this._on(el.querySelector('[data-role="p-bug"]'), 'click', () => {
       close();
       // Lazily imported: the report form pulls in the whole device-report + Firebase picture, and
@@ -4415,6 +4608,36 @@ class GolfGame {
         .then((m) => m.openBugReport({ gameId: 'golf' }))
         .catch((err) => { console.error('[golf] bug report failed to open', err); });
     });
+  }
+
+  /** THE ROUND'S SCORECARD, from the pause menu (2026-12-03, Matt: yes to "scorecard and map in the
+   *  pause menu"): every hole of this round, its par, and what was scored so far; the card from the
+   *  result screen, with the to-par line. Closes back to the hole. */
+  _showScorecard() {
+    const played = this.scores.filter((v) => Number.isFinite(v));
+    const parSoFar = this.holeIdxs.filter((_, i) => Number.isFinite(this.scores[i])).reduce((a, i) => a + this.course.holes[i].par, 0);
+    const toPar = played.reduce((a, v) => a + v, 0) - parSoFar;
+    const toParTxt = !played.length ? '' : toPar === 0 ? t('to_par_even') : toPar < 0 ? t('to_par_under', { n: -toPar }) : t('to_par_over', { n: toPar });
+    const el = document.createElement('div');
+    el.className = 'gf-result gf-scorecard';
+    el.innerHTML = `
+      <div class="gf-result__card gf-panel">
+        <button type="button" class="gf-result__x" data-role="sc-close" aria-label="${esc(t('back'))}">&times;</button>
+        <div class="gf-result__name">${esc(t(`course_${this.course.id}`))}</div>
+        <div class="gf-result__card-grid" data-n="${this.holeIdxs.length}">
+          ${this.holeIdxs.map((hi, i) => {
+            const sc = this.scores[i]; const h = this.course.holes[hi];
+            const mark = this._scoreMark(sc, h.par);
+            return `<div class="gf-cell${i === this.pos ? ' is-now' : ''}"><span>${h.n}</span><small>${h.par}</small>
+            <b><i class="gf-mark${mark ? ` is-${mark}` : ''}">${Number.isFinite(sc) ? sc : '-'}</i></b></div>`;
+          }).join('')}
+        </div>
+        ${toParTxt ? `<div class="gf-result__total">${esc(toParTxt)}</div>` : ''}
+      </div>`;
+    this.rootEl.appendChild(el);
+    const close = () => el.remove();
+    this._on(el.querySelector('[data-role="sc-close"]'), 'click', close);
+    this._on(el, 'click', (ev) => { if (ev.target === el) close(); });
   }
 
   /** LEAVING A ROUND ASKS FIRST. The quit button sits top-left, in the corner a thumb reaches for

@@ -958,3 +958,57 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
 .gf-root .gf-mapview { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
 .gf-root .gf-mapview__cv { display: block; width: 100%; height: 100%; touch-action: none; }
 .gf-root .gf-mapview__wait { position: absolute; left: 0; right: 0; top: 45%; text-align: center; pointer-events: none; }
+
+/* The flag ON TOP of a HUD panel when the panel covers the real one (2026-12-03, ui.js `_pinOverHud`).
+   The wrapper sits at the cup; the pole and the flag are drawn up from it. */
+.gf-root .gf-pinmark { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; pointer-events: none; }
+.gf-root .gf-pinmark[hidden] { display: none; }
+.gf-root .gf-pinmark i { position: absolute; left: -1px; top: -22px; width: 2px; height: 22px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.gf-root .gf-pinmark b { position: absolute; left: 1px; top: -22px; width: 0; height: 0; border-left: 13px solid #e0532f; border-top: 6px solid transparent; border-bottom: 6px solid transparent; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .8)); }
+.gf-root .gf-pinmark::after { content: ''; position: absolute; left: -5px; top: -3px; width: 10px; height: 6px; border-radius: 50%; background: #0b1006; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); }
+
+/* BIG AND BRIGHT (2026-12-03, Matt: "fix everything here in a way that it all looks good and works
+   together"; the review measured 11-14 px labels and dim grey). One scale for the whole HUD: values
+   17 px and up, labels 15 px, near-white; the yardage stays the headline at 24 px. */
+.gf-root .gf-info { font-size: 15px; min-width: 96px; }
+.gf-root .gf-info b { font-size: 17px; font-weight: 800; }
+.gf-root .gf-info .gf-mode { font-size: 15px; color: #f2f7ea; }
+.gf-root .gf-flag { font-size: 17px; }
+.gf-root .gf-lie { font-size: 15px; padding: 2px 9px; }
+.gf-root .gf-power { font-size: 15px; color: #e9f1dd; padding: 2px 9px; }
+.gf-root .gf-dist { font-size: 24px; }
+.gf-root .gf-fb { margin-top: 1px; font-size: 17px; font-weight: 800; color: #fff; text-shadow: var(--gf-shadow); white-space: nowrap; }
+.gf-root .gf-fb[hidden] { display: none; }
+.gf-root .gf-fb i { font-style: normal; font-size: 15px; color: #ffce3a; }
+.gf-root .gf-fb__sep { display: inline-block; width: 14px; }
+.gf-root .gf-slopechip svg { height: 16px; }
+.gf-root .gf-pushdir { display: inline-block; line-height: 0; transform-origin: 50% 50%; }
+.gf-root .gf-tr { font-size: 15px; min-width: 70px; }
+.gf-root .gf-tr b { font-size: 17px; }
+.gf-root .gf-aimlabel { font-size: 17px; font-weight: 800; }
+.gf-root .gf-clubname { font-size: 17px; }
+.gf-root .gf-clubyds { font-size: 15px; color: #e9f1dd; }
+/* Setup: the round tiles' par and best, the course line. */
+.gf-root .gf-roundbtn small { font-size: 15px; opacity: 1; }
+.gf-root .gf-setup .gf-roundbtn small { opacity: 1; }
+.gf-root .gf-card-meta { font-size: 15px; color: #e9f1dd; }
+.gf-root .gf-card-blurb { font-size: 17px; }
+.gf-root .gf-resume { gap: 3px; }
+.gf-root .gf-resume span, .gf-root .gf-resume small { display: block; }
+.gf-root .gf-resume small { font-size: 15px; }
+/* The scorecard / result cells: the hole number and par readable. */
+.gf-root .gf-cell span { font-size: 15px; color: #e9f1dd; }
+.gf-root .gf-cell small { display: block; font-size: 13px; color: #cfdcbf; }
+.gf-root .gf-result__done { margin-top: 6px; font-size: 17px; font-weight: 800; color: #ffce3a; }
+
+/* The course map over a hole (from pause), and the hole's name when one is framed. */
+.gf-root .gf-mapview--over { z-index: 42; background: #3c5a24; }
+.gf-root .gf-mapview__label { position: absolute; left: 50%; bottom: calc(18px + var(--gf-safe-b, 0px)); transform: translateX(-50%);
+  padding: 8px 14px; font-size: 17px; font-weight: 800; color: #fff; background: rgba(12, 18, 8, .86); border: 2px solid #fff; white-space: nowrap; pointer-events: none; }
+.gf-root .gf-mapview__label[hidden] { display: none; }
+.gf-root .gf-strip__hole[role="button"] { cursor: pointer; }
+/* The map's own close (2026-12-03): the hub's button and the back swipe also close it. */
+.gf-root .gf-mapview__x { position: absolute; top: max(calc(var(--gh-st, env(safe-area-inset-top)) + 8px), 54px); right: 10px; z-index: 2;
+  min-width: 48px; min-height: 48px; border-radius: 10px; border: 2px solid rgba(255,255,255,.85);
+  background: rgba(10, 24, 8, .72); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.gf-root .gf-result__sub { font-size: 17px; color: #e9f1dd; }
