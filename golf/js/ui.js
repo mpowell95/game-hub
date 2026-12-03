@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld } from './holes.
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, clearLineToPin, startAim, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -1337,6 +1337,9 @@ class GolfGame {
     // A COURSE LOADED ONLY WHEN PICKED (Bay Club, 2026-12-03; rounds.js `ensureCourse`): its holes
     // are fetched before the first one is played. One word on screen while they come.
     if (!courseReady(this.course)) { this._waitForCourse(() => this._enterHole()); return; }
+    // A hole's result card is shown 700 ms after the ball drops: only if that hole is still the one
+    // on screen (2026-12-03 playtest: a new hole started inside the 700 ms got "Holed in 1" over it).
+    this._holeSeq = (this._holeSeq || 0) + 1;
     this._setMpBack(null);
     this._dropStripObs();
     const hole = this.course.holes[this.holeIdxs[this.pos]];
@@ -1374,8 +1377,8 @@ class GolfGame {
     this.dragging = false;
     this.returning = false;
     this.swing = new Swing();
-    this.aimRad = this._bearingToPin();
     this.club = autoSelectClub(this._distToPin(), this._lie());
+    this.aimRad = startAim(this.hole, this.ball, this.club);
     this._syncTempo();
     // THE OPENING LOOK AT THE HOLE. Matt, 2026-09-06: "when you first get to (or open or start)
     // [a hole], I'd like for it to begin by showing the green, then automatically move backwards
@@ -2030,7 +2033,7 @@ class GolfGame {
     // rewinds the player one shot. It also puts `shotN` past the allowance in the file, which is
     // what `_resumeSaved`'s own cap check reads to finish the hole instead of re-offering it.
     this._saveRound();
-    setTimeout(() => { if (!this.destroyed) this._showHoleResult(); }, 700);
+    { const seq = this._holeSeq; setTimeout(() => { if (!this.destroyed && this._holeSeq === seq) this._showHoleResult(); }, 700); }
   }
 
   /** The hole is over. Show what it cost, the card so far, and the way onward.
@@ -2474,7 +2477,7 @@ class GolfGame {
       this.swing.settle(performance.now());
       this._paintHud();
       this._coach('holed');
-      setTimeout(() => { if (!this.destroyed) this._showHoleResult(); }, 700);
+      { const seq = this._holeSeq; setTimeout(() => { if (!this.destroyed && this._holeSeq === seq) this._showHoleResult(); }, 700); }
       return;
     }
     this.shotN += 1 + ((a.res && a.res.penalty) || 0);
@@ -2525,8 +2528,8 @@ class GolfGame {
     // play. It is painted once, in `_takeWaterDrop`, when the ball is somewhere real.
     if (wat) { this._beginWaterBeat(wat); return; }
 
-    this.aimRad = this._bearingToPin();
     this.club = autoSelectClub(this._distToPin(), this._lie());
+    this.aimRad = startAim(this.hole, this.ball, this.club);
     this._syncTempo();
     this._paintHud();
 
@@ -2659,8 +2662,8 @@ class GolfGame {
     // open for eight seconds, has long expired. Without this a player could start a backswing
     // while the ball was still hidden and travelling to the drop.
     this.swing.settle(b.t0);
-    this.aimRad = this._bearingToPin();
     this.club = autoSelectClub(this._distToPin(), this._lie());
+    this.aimRad = startAim(this.hole, this.ball, this.club);
     this._syncTempo();
     this._paintHud();
     // THE BALL IS ON THE GROUND AGAIN, so this is the first point in the whole beat where a
@@ -2700,8 +2703,12 @@ class GolfGame {
     const close = () => { if (this.dropEl) { this.dropEl.remove(); this.dropEl = null; } };
     this._on(el.querySelector('[data-role="drop-play"]'), 'click', close);
     this._on(el.querySelector('[data-role="drop-take"]'), 'click', () => {
-      // Out of the trees AND never into the water; a stroke either way.
-      const moved = dropNear(this.hole, this.ball, (k, p) => k === 'trees' || k === 'water' || k === 'oob' || amongTrees(this.hole, p));
+      // Out of the trees AND never into the water; a stroke either way. FIRST a spot (within 20 yd)
+      // with a clear shot at the pin (2026-12-03, Fresh Pond's playtest: the nearest spot outside the
+      // canopy left the same oak in the way of every shot at the green); none, the nearest dry spot.
+      const bad = (k, p) => k === 'trees' || k === 'water' || k === 'oob' || amongTrees(this.hole, p);
+      const moved = dropNear(this.hole, this.ball, (k, p) => bad(k, p) || !clearLineToPin(this.hole, p, autoSelectClub), 20)
+        || dropNear(this.hole, this.ball, bad);
       if (moved) {
         this.ball = [...moved.rest];
         this._xlEv('treedrop', moved.rest);
@@ -2709,8 +2716,8 @@ class GolfGame {
         // A challenge's hole ends at its cap even when a drop is what reached it (the match log
         // refuses a score past double par plus one).
         if (this.mp && this._capReached()) { close(); this._pickUp(); return; }
-        this.aimRad = this._bearingToPin();
         this.club = autoSelectClub(this._distToPin(), this._lie());
+        this.aimRad = startAim(this.hole, this.ball, this.club);
         this._syncTempo();
         this._aimCamera(false);
         this._paintHud();
@@ -3897,8 +3904,8 @@ class GolfGame {
       this.ball = [rest.x, rest.y];
       this.shotN = rest.s + 1;
       this.intro = null;
-      this.aimRad = this._bearingToPin();
       this.club = autoSelectClub(this._distToPin(), this._lie());
+      this.aimRad = startAim(this.hole, this.ball, this.club);
       this._syncTempo();
       this._aimCamera(true);
       this._paintHud();

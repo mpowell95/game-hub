@@ -43,7 +43,7 @@ const collar = (g) => {
 // (every shape) and freshpond-ground.js (the lidar heights). A phone keeps each and re-downloads only the one whose bytes
 // changed. Each part states its own content hash; this file checks them, so a phone can never play
 // a new hole list on an old map.
-if (MAP_HASH !== "c488dd4a5188" || GROUND_HASH !== "e0467682af1b") throw new Error('[golf] Fresh Pond: a part of the course is out of date');
+if (MAP_HASH !== "de91f5c5d1c6" || GROUND_HASH !== "e0467682af1b") throw new Error('[golf] Fresh Pond: a part of the course is out of date');
 
 const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, trees: TREES, deep: DEEP },
   { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 7300), collar, slopeFrom });
@@ -179,4 +179,4 @@ export const FRESH_POND = {
 export default FRESH_POND;
 
 /** This file's own content hash (before this line); freshpond-card.js names the one it expects. */
-export const V = 'ea0382502bf7';
+export const V = '356e7768e1fd';

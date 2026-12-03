@@ -3383,7 +3383,7 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // the shot that hit the cap was not on disk and a kill inside the 700 ms before the card rewound
   // the player one shot. Found by driving it.
   ok('[KNOWN-BUG PROBE] the shot that hits the cap is saved before the card\'s beat',
-    /_pickUp\(\)\s*\{[\s\S]{0,1200}?this\._saveRound\(\);\n    setTimeout/.test(ui));
+    /_pickUp\(\)\s*\{[\s\S]{0,1200}?this\._saveRound\(\);\n    (\{ const seq = this\._holeSeq; )?setTimeout/.test(ui));
   ok('...and a resume past the allowance finishes the hole instead of re-offering it',
     /if \(this\._capReached\(\)\) \{ this\._pickUp\(\); return true; \}/.test(ui));
   ok('the cap has both languages', !!STRINGS.en.picked_up && !!STRINGS.es.picked_up
@@ -3812,6 +3812,25 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     ok('Fresh Pond starts as its scorecard too, and it agrees with the course', !FP_WAS_READY && FP_CARD_HOLES.length === 9
       && FP_CARD_HOLES.every((h, i) => h.n === FP.holes[i].n && h.par === FP.holes[i].par && h.cardYards === FP.holes[i].cardYards));
     ok('Fresh Pond is par 35 (4 4 3 4 5 3 4 3 5), every hole on one map', FP.holes.map((h) => h.par).join('') === '443453435' && FP.holes.every((hh) => hh.map === FP.holes[0].map));
+    // THE PLAYTEST'S FIXES (2026-12-03). A drop from under a tree gives a clear shot at the pin where one
+    // exists within 20 yd (it used to land 2.5 yd off the canopy, behind the same oak, four times running).
+    const bad = (hh) => (k, p) => k === 'trees' || k === 'water' || k === 'oob' || SH.amongTrees(hh, p);
+    let tried = 0; let clear = 0;
+    for (const hh of FP.holes) {
+      for (const tr of H.treesOf(hh).filter((x) => hh.route.some((q) => Math.hypot(q[0] - x.x, q[1] - x.y) < 45)).slice(0, 4)) {
+        const ty = hh.treeTypes[tr.type]; const toPin = Math.atan2(hh.pin[0] - tr.x, hh.pin[1] - tr.y) + Math.PI;
+        const at = [tr.x + Math.sin(toPin) * (ty.trunk + 2), tr.y + Math.cos(toPin) * (ty.trunk + 2)];   // behind the trunk
+        const mv = SH.dropNear(hh, at, (k, p) => bad(hh)(k, p) || !SH.clearLineToPin(hh, p, CL.autoSelectClub), 20) || SH.dropNear(hh, at, bad(hh));
+        if (!mv) continue;
+        tried++; if (SH.clearLineToPin(hh, mv.rest, CL.autoSelectClub)) clear++;
+      }
+    }
+    ok(`Fresh Pond: a drop from behind a tree gets a clear shot at the pin (${clear} of ${tried})`, tried >= 10 && clear >= tried * 0.9);
+    // The aim starts along the fairway line only where the line to the pin would land in water or OOB,
+    // on real courses only: no designed hole changes, and every changed start lands dry.
+    const aimMoves = (c) => c.holes.filter((hh) => { const cl = CL.autoSelectClub(H.distYd(hh.tee, hh.pin), H.surfaceAt(hh, hh.tee[0], hh.tee[1])); return Math.abs(SH.startAim(hh, hh.tee, cl) - Math.atan2(hh.pin[0] - hh.tee[0], hh.pin[1] - hh.tee[1])) > 1e-9; });
+    ok('a designed course always starts aimed at the pin', COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => aimMoves(c).length === 0));
+    ok(`Fresh Pond 5 starts aimed along the fairway, not at the pond (${aimMoves(FP).map((hh) => hh.n).join(', ')})`, aimMoves(FP).some((hh) => hh.n === 5));
   }
   ok('...and the scorecard agrees with the course (number, par, yards)', BAY_CARD_HOLES.every((h, i) => h.n === BAY.holes[i].n && h.par === BAY.holes[i].par && h.cardYards === BAY.holes[i].cardYards));
   const roundsSrc = fs.readFileSync(new URL('./rounds.js', import.meta.url), 'utf8');
