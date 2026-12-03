@@ -2396,7 +2396,7 @@ export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball
     const left = hits(right) && !hits([gx - 1 - w, gy - poleH + 1, w, 19]);
     const box = drawFlagstick(ctx, gx, gy, poleH, m.n, { left, cloth: tiled.pal.pin, pole: tiled.pal.pinPole });
     cloths.push(box);
-    spots.push({ i, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 });
+    spots.push({ i, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2, box });
   });
   // The ball, when the map was opened from a hole being played.
   if (ball) {

@@ -573,6 +573,31 @@ export function dropNear(hole, from, isBad, maxRad = 14) {
   return best;
 }
 
+/** WHERE "DROP +1" PUTS A BALL IN THE TREES, for every course (one rule, ui.js and test.js both call it).
+ *  First a spot within 20 yd with a clear shot at the pin (2026-12-03, Fresh Pond's playtest); then the
+ *  nearest spot out of the trees, off water and out of bounds, within 14 yd. DEEP IN A WOOD neither may
+ *  exist (2026-12-03, Bay Club's playtest: a drive 15-45 deg off line on any hole came to rest on the woods
+ *  floor, and "Drop +1" closed and did nothing, no move and no stroke), so the search widens to
+ *  `TREE_DROP_FAR_YD`, then walks back along the line to `back` (where the shot was struck) for the first
+ *  good spot, then takes `back` itself (stroke and distance, a spot the player stood on). Null only when
+ *  nothing at all is known (no `back`). */
+export const TREE_DROP_FAR_YD = 40;
+export function treeDropSpot(hole, at, back, pickClub) {
+  const bad = (k, p) => k === 'trees' || k === 'water' || k === 'oob' || amongTrees(hole, p);
+  const near = dropNear(hole, at, (k, p) => bad(k, p) || !clearLineToPin(hole, p, pickClub), 20)
+    || dropNear(hole, at, bad)
+    || dropNear(hole, at, bad, TREE_DROP_FAR_YD);
+  if (near) return near;
+  if (!back) return null;
+  const d = distYd(at, back);
+  for (let s = MIN_DROP_YD; s < d; s += 2) {
+    const q = [at[0] + (back[0] - at[0]) * s / d, at[1] + (back[1] - at[1]) * s / d];
+    const on = surfaceAt(hole, q[0], q[1]);
+    if (!bad(on, q)) return { rest: q, restOn: on, nearer: false };
+  }
+  return { rest: [back[0], back[1]], restOn: surfaceAt(hole, back[0], back[1]), nearer: false, back: true };
+}
+
 /** WHERE THE AIM STARTS (2026-12-03, Fresh Pond's playtest: on a dog-leg the straight line to the pin
  *  landed the ball in the pond on hole 5 and the creek on hole 9). Real-ground courses only (`terrain`:
  *  Bay Club, Fresh Pond); every designed hole keeps the line to the pin. When a full shot along the pin
@@ -757,14 +782,21 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   if (restOn === 'water' && !rolled.holed) {
     penalty = 1;
     const splash = [...rest];
-    let found = null;
+    // NOT ON THE MARSH EITHER, where the line also crosses playable ground (2026-12-03, Bay Club's
+    // playtest: "Before the water" on hole 10 put the ball on a sliver of pond-edge swamp, a second
+    // penalty on top of the stroke). The marsh only when the whole line back is water or marsh.
+    let found = null; let marsh = null;
     for (let k = 40; k >= 0; k--) {
       const q = k / 40;
       const fp = flightPoint(q * p, carry, sideYd, apex);
       const cand = [from[0] + sin * fp.along + cos * fp.side, from[1] + cos * fp.along - sin * fp.side];
       const on = surfaceAt(hole, cand[0], cand[1]);
-      if (on !== 'water' && on !== 'oob') { found = { cand, on }; break; }
+      if (marsh && distYd(cand, marsh.cand) > 25) break;   // a wide marsh: its edge, not far behind it
+      if (on === 'water' || on === 'oob') continue;
+      if (on === 'swamp') { if (!marsh) marsh = { cand, on }; continue; }
+      found = { cand, on }; break;
     }
+    if (!found) found = marsh;
     if (found) { rest = found.cand; restOn = found.on; }
     else { rest = [...from]; restOn = lieKind; }
 
@@ -780,7 +812,8 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
     // none. The stroke is still charged - it is the ball being stuck that is the bug, not the
     // penalty.
     if (distYd(from, rest) < MIN_DROP_YD) {
-      const moved = dropNear(hole, from, (k) => k === 'water' || k === 'oob');
+      const moved = dropNear(hole, from, (k) => k === 'water' || k === 'oob' || k === 'swamp')
+        || dropNear(hole, from, (k) => k === 'water' || k === 'oob');
       if (moved) { rest = moved.rest; restOn = moved.restOn; }
     }
 
