@@ -553,11 +553,11 @@ function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
  *  `isBad(kind)` is what the caller cannot accept: water for the automatic hazard drop, water AND
  *  trees for a player who has chosen to drop out of a wood. Returns null when nothing within
  *  fourteen yards works, and the caller keeps the lie it had. */
-export function dropNear(hole, from, isBad) {
+export function dropNear(hole, from, isBad, maxRad = 14) {
   const b = hole.bounds;
   const wasTo = distYd(from, hole.pin);
   let best = null;
-  for (let rad = MIN_DROP_YD; rad <= 14 && !best; rad += 1.5) {
+  for (let rad = MIN_DROP_YD; rad <= maxRad && !best; rad += 1.5) {
     for (let a2 = 0; a2 < 16; a2++) {
       const th = (a2 / 16) * Math.PI * 2;
       const cand = [from[0] + Math.sin(th) * rad, from[1] + Math.cos(th) * rad];
@@ -571,6 +571,47 @@ export function dropNear(hole, from, isBad) {
     }
   }
   return best;
+}
+
+/** WHERE THE AIM STARTS (2026-12-03, Fresh Pond's playtest: on a dog-leg the straight line to the pin
+ *  landed the ball in the pond on hole 5 and the creek on hole 9). Real-ground courses only (`terrain`:
+ *  Bay Club, Fresh Pond); every designed hole keeps the line to the pin. When a full shot along the pin
+ *  line would LAND (the last 25 yd of its reach) in water or out of bounds, the aim starts at the
+ *  route point nearest the pin that this club reaches with a dry landing; else at the pin. A carry
+ *  OVER water (Fresh Pond 8) lands dry, so it still aims at the pin. The player can always re-aim. */
+export function startAim(hole, from, club) {
+  const pinA = Math.atan2(hole.pin[0] - from[0], hole.pin[1] - from[1]);
+  if (!hole.terrain || !Array.isArray(hole.route) || !club || isPutter(club)) return pinA;
+  const d = distYd(from, hole.pin);
+  const lands = (a, len) => {
+    for (let s2 = Math.max(20, len - 25); s2 <= len; s2 += 5) {
+      const k = surfaceAt(hole, from[0] + Math.sin(a) * s2, from[1] + Math.cos(a) * s2);
+      if (k === 'water' || k === 'oob') return false;
+    }
+    return true;
+  };
+  if (lands(pinA, Math.min(d, club.carry))) return pinA;
+  let best = null;
+  for (const q of hole.route) {
+    const dq = distYd(from, q); const left = distYd(q, hole.pin);
+    if (dq < 40 || dq > club.carry || left >= d) continue;
+    const a = Math.atan2(q[0] - from[0], q[1] - from[1]);
+    if (lands(a, dq) && (!best || left < best.left)) best = { a, left };
+  }
+  return best ? best.a : pinA;
+}
+
+/** A CLEAR SHOT AT THE PIN from `at` (2026-12-03, Fresh Pond's playtest: "Take a drop" put the ball 2.5 yd
+ *  from the oak it was under, and every wedge at the pin hit the same oak again, four drops in a row).
+ *  A straight full shot at the pin with the club the game would hand over, true when no TREE stops it
+ *  short of the pin. Putters, and spots the club cannot reach from, count as clear. */
+export function clearLineToPin(hole, at, pickClub) {
+  const d = distYd(at, hole.pin);
+  const club = pickClub(d, surfaceAt(hole, at[0], at[1]));
+  if (!club || isPutter(club)) return true;
+  const aimRad = Math.atan2(hole.pin[0] - at[0], hole.pin[1] - at[1]);
+  const r = resolveShot({ hole, from: at, aimRad, club, power: 1, mishitDeg: 0 });
+  return !(r.blocked && r.blocked.tree && r.blocked.p * r.carry < d - 2);
 }
 
 export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distanceMul = 1, trace = null }) {

@@ -67,7 +67,8 @@ export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[co
  *  `golf.courses.<id>.testing` written by the admin page wins either way (ui.js `_courseTesting`).
  *  Opening the course to everyone is deleting its line here (and adding it to the map above). */
 // Bay Club (2026-12-02, the real course's holes 1-3): admin only until Matt says "release it".
-export const COURSE_ADMIN_ONLY_BY_DEFAULT = { bayclub: true };   // Coral Keys released 2026-11-15 with the rest
+// Fresh Pond (2026-12-03, the real course in Cambridge): admin only until Matt says "release it".
+export const COURSE_ADMIN_ONLY_BY_DEFAULT = { bayclub: true, freshpond: true };   // Coral Keys released 2026-11-15 with the rest
 
 export function courseAdminOnlyByDefault(courseId) { return COURSE_ADMIN_ONLY_BY_DEFAULT[courseId] === true; }
 

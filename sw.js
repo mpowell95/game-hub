@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1708';
+const CACHE = 'game-hub-v1709';
 
 const ASSETS = [
   './',
@@ -617,6 +617,10 @@ const ASSETS = [
   './golf/courses/bayclub-map.js',
   './golf/courses/bayclub-ground.js',
   './golf/courses/bayclub-card.js',
+  './golf/courses/freshpond.js',
+  './golf/courses/freshpond-map.js',
+  './golf/courses/freshpond-ground.js',
+  './golf/courses/freshpond-card.js',
   './golf/courses/tutorial.js',
 
   // Baseball, phase 0 (BB-0-phase-0-handoff.md): a devOnly placeholder tile, no game yet.
@@ -724,7 +728,7 @@ const SHELL = ASSETS.filter(isShellAsset);
 const REST = ASSETS.filter((p) => !isShellAsset(p));
 
 // --- the LAZY tier: in ASSETS, but never downloaded until somebody opens the game (2026-09-... [docs/SW-NOTES.md #10]
-const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/bayclub(-map|-ground)?\.js)$/;
+const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/(bayclub|freshpond)(-map|-ground)?\.js)$/;
 const isLazyAsset = (p) => LAZY_REST.test(p);
 
 const LAZY = REST.filter(isLazyAsset);
@@ -899,7 +903,7 @@ const REST_MANIFEST = {
   './js/game-stats.js': '7ae7c6fdfe',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': '90d8c1e721',
+  './js/game-stats-ui.js': 'de80feb1ea',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -951,7 +955,7 @@ const REST_MANIFEST = {
   './js/leaderboard2-ui.js': 'f76951b049',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
-  './js/leaderboard-rank.js': 'a0a3aa5d19',
+  './js/leaderboard-rank.js': '2ca604b6e7',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
   './js/word-weaver-points.js': 'e5f235fb00',
@@ -1359,22 +1363,22 @@ const REST_MANIFEST = {
   './skeeball/js/strings.js': 'd1dfd2526f',
   './golf/': '0e376208dc',
   './golf/index.html': '0e376208dc',
-  './golf/css/golf.css': '2398f1f96a',
-  './golf/js/ui.js': '0d2021d403',
-  './golf/js/strings.js': '5396c886ca',
+  './golf/css/golf.css': 'e67b4b8e03',
+  './golf/js/ui.js': '1c5ea8493b',
+  './golf/js/strings.js': 'a656d72b93',
   './golf/js/holes.js': 'd6d29373d3',
-  './golf/js/world.js': '328a3decac',
+  './golf/js/world.js': '21fda5d8d0',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
   './golf/js/clubs.js': '5de8b3cac0',
   './golf/js/swing.js': '16bc74c2e2',
-  './golf/js/shot.js': '381797bf24',
+  './golf/js/shot.js': '467be1e9b4',
   './golf/js/render.js': 'ab4a894811',
   './golf/js/holegen.js': 'f5ad10ce1d',
-  './golf/js/rounds.js': '73d3f86aaa',
+  './golf/js/rounds.js': 'd963ba045c',
   './golf/js/board.js': '4bdebaa52e',
   './golf/js/save.js': '0518326d7b',
-  './golf/js/progress.js': 'ff5cfe9387',
+  './golf/js/progress.js': 'ef29c8e351',
   './golf/js/tutorial.js': '750f5299f7',
   './golf/js/mp.js': 'fb043d2c2b',
   './golf/js/mp-ui.js': '934185247c',
@@ -1384,6 +1388,10 @@ const REST_MANIFEST = {
   './golf/courses/bayclub-map.js': '71e85e27af',
   './golf/courses/bayclub-ground.js': '15e1d05cfe',
   './golf/courses/bayclub-card.js': '4a1cd012a7',
+  './golf/courses/freshpond.js': 'd082d0e9ac',
+  './golf/courses/freshpond-map.js': '32c127e1ad',
+  './golf/courses/freshpond-ground.js': '39eaac6c2f',
+  './golf/courses/freshpond-card.js': '216c4e6f5d',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',

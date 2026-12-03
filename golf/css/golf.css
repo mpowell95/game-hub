@@ -437,7 +437,7 @@
 }
 /* Padded on the right so a long heading ("Round complete") cannot run under the close X. */
 .gf-root .gf-result__name { font-size: 30px; font-weight: 800; text-shadow: var(--gf-shadow); padding-right: 26px; }
-.gf-root .gf-result__sub { font-size: 13px; color: var(--gf-dim); margin-top: 3px; }
+.gf-root .gf-result__sub { font-size: 15px; color: #eef2f6; margin-top: 4px; line-height: 1.35; }   /* 15px, near white (2026-12-03 playtest; was 13px dim) */
 /* NINE TO A ROW, LIKE A REAL CARD (2026-09-06). It was one flex row of however many holes the
    round had, which is fine at three and unreadable at eighteen: 393px across eighteen cells is
    21px each, too narrow for a two-digit score let alone a ring around it. A real scorecard breaks
@@ -628,11 +628,13 @@
    start tapping round buttons that would throw it away. Same orange CTA treatment as the
    tutorial's, because it is the same kind of thing: the obvious next tap. */
 .gf-root .gf-resume {
-  width: 100%; flex-direction: column; gap: 2px; min-height: 54px; padding: 8px 12px;
-  margin-bottom: 8px;
+  /* display: flex is load-bearing (2026-12-03 playtest): .gf-btn is a block, so the column did nothing
+     and the two lines ran together ("resume roundFresh Pond 1-9, hole 2 of 9"). */
+  width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-height: 58px; padding: 8px 12px; margin-bottom: 8px;
 }
 .gf-root .gf-resume.is-cta { background: #d97400; box-shadow: 0 0 0 2px #ffce3a inset, 3px 3px 0 rgba(0, 0, 0, .45); }
-.gf-root .gf-resume small { font-size: 12px; font-weight: 700; opacity: .92; text-transform: none; letter-spacing: 0; }
+.gf-root .gf-resume small { font-size: 15px; font-weight: 700; opacity: .92; text-transform: none; letter-spacing: 0; }
 
 /* --- the lesson's popups and arrows ---------------------------------------------------------
    NO SCRIM. Three of the nine steps are about the swing METER, which has to be read while the
@@ -1156,6 +1158,11 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
   background: transparent; color: #e6ecf2; border: 2px solid transparent; border-radius: 10px; box-shadow: none;
   font-size: 17px; font-weight: 600;
 }
+/* The COURSE row sizes each name to itself (2026-12-03, three courses: at 360 px "Pine Valley" and "Fresh
+   Pond" ran past equal thirds), and a narrow phone takes it down to 15px. */
+.gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { flex: 1 1 auto; padding: 6px 6px; }
+@media (max-width: 389px) { .gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { font-size: 15px; padding: 6px 3px; } }
+@media (max-width: 339px) { .gf-root .gf-setup .gf-seg.gf-courseseg { flex-wrap: wrap; } .gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { flex: 1 1 40%; } }
 .gf-root .gf-setup .gf-seg .gf-btn.is-on {
   background: rgba(255, 206, 58, .14); color: #fff; border-color: var(--gf-gold); font-weight: 800; box-shadow: none;
 }

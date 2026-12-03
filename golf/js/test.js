@@ -27,6 +27,11 @@ import fs from 'node:fs';   // section 12b reads the shipped ui.js/render.js as 
 const BAY_CARD = COURSES.find((c) => c.id === 'bayclub');
 const BAY_CARD_HOLES = BAY_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
 const BAY_WAS_READY = courseReady(BAY_CARD);
+// The REAL courses (from OpenStreetMap + lidar): Bay Club, and Fresh Pond (2026-12-03, Cambridge, 9 holes).
+const REAL_COURSES = new Set(['bayclub', 'freshpond']);
+const FP_CARD = COURSES.find((c) => c.id === 'freshpond');
+const FP_CARD_HOLES = FP_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
+const FP_WAS_READY = courseReady(FP_CARD);
 for (const c of COURSES) await ensureCourse(c);
 // THE ARCHIVED COURSES STAY IN THE ENGINE TESTS (2026-12-03): Red Mesa, Oasis Sands and Coral Keys left
 // the game (archive/golf-courses/), but their designed holes are the best physics fixtures there are
@@ -2289,10 +2294,10 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
       const shapeGap = blocks[last] - blocks[0];
       if (c.holes.length < 6) {
         // A three-hole course has one block: nothing to compare.
-      } else if (c.id === 'bayclub') {
-        // A REAL course (2026-12-02): its holes are the club's, in the club's order, not designed to
+      } else if (REAL_COURSES.has(c.id)) {
+        // A REAL course (2026-12-02; Fresh Pond 2026-12-03): its holes are the club's, in the club's order, not designed to
         // a difficulty ramp. Printed, never asserted.
-        console.log('  Bay Club (real course): closing block ' + (shapeGap >= 0 ? '+' : '') + shapeGap.toFixed(1) + ' vs its opening one');
+        console.log(`  ${c.name} (real course): closing block ` + (shapeGap >= 0 ? '+' : '') + shapeGap.toFixed(1) + ' vs its opening one');
       } else if (c.id === "oasissands" && shapeGap <= 0) {
         console.log("  NAMED GAP: " + c.id + " closing block is " + (-shapeGap).toFixed(1)
           + " EASIER than its opening one - see the note in 15c (BREAK_K 0.12 -> 0.45, 2026-09-07)");
@@ -2463,9 +2468,10 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
     ok(`...and bends downhill across a slope (${(start[1] - across[1]).toFixed(2)} yd)`, start[1] - across[1] > 0.3);
     const flatTwin = { ...th }; delete flatTwin.terrain;
     ok('a hole with no terrain is flat off the green, as every designed course always was', H.slopeAt(flatTwin, 0, 100).every((v) => v === 0));
-    ok('no designed course carries terrain (only real courses do)', COURSES.filter((c) => c.id !== 'bayclub').every((c) => c.holes.every((hh) => !hh.terrain)));
+    ok('no designed course carries terrain (only real courses do)', COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => c.holes.every((hh) => !hh.terrain)));
     const BAY = COURSES.find((c) => c.id === 'bayclub');
     ok('every Bay Club hole carries its real ground over its whole bounds', BAY.holes.every((hh) => hh.terrain && H.validateHole(hh).length === 0));
+    ok('every Fresh Pond hole carries its real ground over its whole bounds', COURSES.find((c) => c.id === 'freshpond').holes.every((hh) => hh.terrain && H.validateHole(hh).length === 0));
     const tilt = (hh) => hh.green.slope.cells.reduce((a, g) => [a[0] + g[0] / 64, a[1] + g[1] / 64], [0, 0]);
     ok(`Bay Club green 1 falls right to left, as the lidar map says (${tilt(BAY.holes[0]).map((v) => v.toFixed(2))})`, tilt(BAY.holes[0])[0] < -0.1);
     ok(`Bay Club green 3 falls back to front (${tilt(BAY.holes[2]).map((v) => v.toFixed(2))})`, tilt(BAY.holes[2])[1] < -0.05);
@@ -2512,7 +2518,7 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
     ok('no lie effect from the tee box (tees are level)', SH.lieTilt(sideH, [0, 5], 0, CLUBS[6]).deg === 0);
     ok('no lie effect with a putter in hand', SH.lieTilt(sideH, [0, 60], 0, CL.PUTTER).deg === 0);
     ok('no lie effect, no elevation, on a hole without real ground',
-      COURSES.filter((c) => c.id !== 'bayclub').every((c) => c.holes.every((hh) => { const t = SH.lieTilt(hh, hh.route[2] || hh.tee, 0, CLUBS[6]); return t.mul === 1 && t.deg === 0 && SH.elevatedCarry(hh, hh.tee, 0, 150, CLUBS[6]) === 150; })));
+      COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => c.holes.every((hh) => { const t = SH.lieTilt(hh, hh.route[2] || hh.tee, 0, CLUBS[6]); return t.mul === 1 && t.deg === 0 && SH.elevatedCarry(hh, hh.tee, 0, 150, CLUBS[6]) === 150; })));
     const rd = SH.slopeRead(sideH, [0, 60], 0, CLUBS[6], 150);
     near('the HUD reads what the shot does: 3 deg left over 150 yd', rd.sideYd, Math.tan(side.deg * Math.PI / 180) * 150, 0.001);
     near('...and the feet to the landing (flat ground: 0)', SH.slopeRead(flatH, [0, 60], 0, CLUBS[6], 150).feet, 0, 0.01);
@@ -2588,7 +2594,7 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
       near('...20 ft down a 2 % green runs 20 / (1 - 0.24) ft', put([0, c2], true)[1] * 3, 20 / (1 - f2), 0.6);
       near('...20 ft up it runs 20 / (1 + 0.24) ft', put([0, -c2], true)[1] * 3, 20 / (1 + f2), 0.6);
       ok('...only on real ground: every designed hole keeps BREAK_K',
-        COURSES.every((c) => c.holes.every((hh) => SH.breakK(hh) === (c.id === 'bayclub' ? SH.BREAK_K_REAL : SH.BREAK_K))));
+        COURSES.every((c) => c.holes.every((hh) => SH.breakK(hh) === (REAL_COURSES.has(c.id) ? SH.BREAK_K_REAL : SH.BREAK_K))));
     }
   }
 }
@@ -2973,15 +2979,17 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // have all golf unlocked"). The ladder rules above are still tested with `ladder` true; the game
   // runs with them OFF. The admin override still sits on top of the course defaults.
   // ...except Bay Club (2026-12-02, the real course's holes 1-3), admin only until Matt says "release it".
-  const RELEASED = COURSES.filter((c) => c.id !== 'bayclub');
+  // ...and Fresh Pond (2026-12-03), the same.
+  const RELEASED = COURSES.filter((c) => !REAL_COURSES.has(c.id));
   ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 4);
   ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
   ok('Bay Club is admin only until released', P.courseAdminOnlyByDefault('bayclub'));
+  ok('Fresh Pond is admin only until released', P.courseAdminOnlyByDefault('freshpond') && !P.courseOpenByDefault('freshpond'));
   // Bay Club's TEE CHUTES (Matt, 2026-12-02: "The trees are too close to the tee box on hole 2. My first
   // drive didn't go anywhere because it hit the tree."): a straight-ish driver from every Bay Club tee,
   // aimed up to 15 deg off the pin line or the route's line at any power, never stops on a tree near the tee.
-  {
-    const BAY = COURSES.find((c) => c.id === 'bayclub');
+  // Fresh Pond (2026-12-03) is held to the same.
+  for (const BAY of COURSES.filter((c) => REAL_COURSES.has(c.id))) {
     const stuck = [];
     for (const h of BAY.holes) {
       const far = h.route.find((q) => Math.hypot(q[0] - h.tee[0], q[1] - h.tee[1]) > 120) || h.pin;
@@ -3000,7 +3008,7 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
         }
       }
     }
-    ok(`Bay Club: no drive hits a tree in front of the tee (${stuck.slice(0, 3).join(', ') || 'none'})`, stuck.length === 0);
+    ok(`${BAY.name}: no drive hits a tree in front of the tee (${stuck.slice(0, 3).join(', ') || 'none'})`, stuck.length === 0);
   }
   ok('the ladder is off: a brand new player has every round of every course',
     P.ALL_UNLOCKED === true && COURSES.every((c) => roundsFor(c).every((r) => P.roundUnlocked(c, r.id, {}))));
@@ -3375,7 +3383,7 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // the shot that hit the cap was not on disk and a kill inside the 700 ms before the card rewound
   // the player one shot. Found by driving it.
   ok('[KNOWN-BUG PROBE] the shot that hits the cap is saved before the card\'s beat',
-    /_pickUp\(\)\s*\{[\s\S]{0,1200}?this\._saveRound\(\);\n    setTimeout/.test(ui));
+    /_pickUp\(\)\s*\{[\s\S]{0,1200}?this\._saveRound\(\);\n    (\{ const seq = this\._holeSeq; )?setTimeout/.test(ui));
   ok('...and a resume past the allowance finishes the hole instead of re-offering it',
     /if \(this\._capReached\(\)\) \{ this\._pickUp\(\); return true; \}/.test(ui));
   ok('the cap has both languages', !!STRINGS.en.picked_up && !!STRINGS.es.picked_up
@@ -3488,7 +3496,7 @@ console.log('\n-- 21. SWAMP: a hazard you play OUT OF, not a penalty (2026-09-22
   ok('swamp is a member of the closed set of surface kinds', SURFACE_KINDS.has('swamp'));
   // Bay Club (2026-12-02) is the first: its mapped wetland in the woods left of hole 2.
   ok('...and no designed course uses it, so nothing existing moved',
-    COURSES.filter((c) => c.id !== 'bayclub').every((c) => c.holes.every((h) => h.base !== 'swamp' && !h.surfaces.some((x) => x.kind === 'swamp'))));
+    COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => c.holes.every((h) => h.base !== 'swamp' && !h.surfaces.some((x) => x.kind === 'swamp'))));
 
   // THE LIE ROW IS THE WHOLE COST. A lake charges a stroke and hands the ball back somewhere dry;
   // a swamp charges nothing and makes you hit it.
@@ -3757,7 +3765,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok('holes 3, 4 and 5 play east, south and south (as the real course lies)',
     Math.abs(BAY.holes[2].frame.phi - Math.PI / 2) < 0.2 && Math.abs(BAY.holes[3].frame.phi) > 2.6 && Math.abs(BAY.holes[4].frame.phi) > 2.3);
   // The camera: unturned it is exactly the old projection; turned, up the hole points the hole's way.
-  const flat = RN.makeCamera(COURSES.find((c) => c.id !== 'bayclub').holes[0], 400, 800);
+  const flat = RN.makeCamera(COURSES.find((c) => !REAL_COURSES.has(c.id)).holes[0], 400, 800);
   flat.x = 10; flat.y = 200;
   const s0 = flat.scr(30, 260);
   ok('an unturned camera draws exactly as before', Math.abs(s0[0] - ((30 - 10) * flat.ppy + 200)) < 1e-9 && Math.abs(s0[1] - ((200 - 260) * flat.ppy + 400)) < 1e-9);
@@ -3799,11 +3807,36 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf
   // player's phone gets the scorecard, never the 456 KB course, until Bay Club is picked or played.
   ok('Bay Club starts as its scorecard, not the course', !BAY_WAS_READY && BAY_CARD_HOLES.length === BAY.holes.length);
+  {
+    const FP = COURSES.find((c) => c.id === 'freshpond');
+    ok('Fresh Pond starts as its scorecard too, and it agrees with the course', !FP_WAS_READY && FP_CARD_HOLES.length === 9
+      && FP_CARD_HOLES.every((h, i) => h.n === FP.holes[i].n && h.par === FP.holes[i].par && h.cardYards === FP.holes[i].cardYards));
+    ok('Fresh Pond is par 35 (4 4 3 4 5 3 4 3 5), every hole on one map', FP.holes.map((h) => h.par).join('') === '443453435' && FP.holes.every((hh) => hh.map === FP.holes[0].map));
+    // THE PLAYTEST'S FIXES (2026-12-03). A drop from under a tree gives a clear shot at the pin where one
+    // exists within 20 yd (it used to land 2.5 yd off the canopy, behind the same oak, four times running).
+    const bad = (hh) => (k, p) => k === 'trees' || k === 'water' || k === 'oob' || SH.amongTrees(hh, p);
+    let tried = 0; let clear = 0;
+    for (const hh of FP.holes) {
+      for (const tr of H.treesOf(hh).filter((x) => hh.route.some((q) => Math.hypot(q[0] - x.x, q[1] - x.y) < 45)).slice(0, 4)) {
+        const ty = hh.treeTypes[tr.type]; const toPin = Math.atan2(hh.pin[0] - tr.x, hh.pin[1] - tr.y) + Math.PI;
+        const at = [tr.x + Math.sin(toPin) * (ty.trunk + 2), tr.y + Math.cos(toPin) * (ty.trunk + 2)];   // behind the trunk
+        const mv = SH.dropNear(hh, at, (k, p) => bad(hh)(k, p) || !SH.clearLineToPin(hh, p, CL.autoSelectClub), 20) || SH.dropNear(hh, at, bad(hh));
+        if (!mv) continue;
+        tried++; if (SH.clearLineToPin(hh, mv.rest, CL.autoSelectClub)) clear++;
+      }
+    }
+    ok(`Fresh Pond: a drop from behind a tree gets a clear shot at the pin (${clear} of ${tried})`, tried >= 10 && clear >= tried * 0.9);
+    // The aim starts along the fairway line only where the line to the pin would land in water or OOB,
+    // on real courses only: no designed hole changes, and every changed start lands dry.
+    const aimMoves = (c) => c.holes.filter((hh) => { const cl = CL.autoSelectClub(H.distYd(hh.tee, hh.pin), H.surfaceAt(hh, hh.tee[0], hh.tee[1])); return Math.abs(SH.startAim(hh, hh.tee, cl) - Math.atan2(hh.pin[0] - hh.tee[0], hh.pin[1] - hh.tee[1])) > 1e-9; });
+    ok('a designed course always starts aimed at the pin', COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => aimMoves(c).length === 0));
+    ok(`Fresh Pond 5 starts aimed along the fairway, not at the pond (${aimMoves(FP).map((hh) => hh.n).join(', ')})`, aimMoves(FP).some((hh) => hh.n === 5));
+  }
   ok('...and the scorecard agrees with the course (number, par, yards)', BAY_CARD_HOLES.every((h, i) => h.n === BAY.holes[i].n && h.par === BAY.holes[i].par && h.cardYards === BAY.holes[i].cardYards));
   const roundsSrc = fs.readFileSync(new URL('./rounds.js', import.meta.url), 'utf8');
   const swSrc = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('rounds.js never imports the course up front', !/^import .*courses\/bayclub\.js/m.test(roundsSrc) && /import\('\.\.\/courses\/bayclub\.js'\)/.test(roundsSrc));
-  ok('...the service worker never warms it (LAZY), nor its map or ground', /golf\\\/courses\\\/bayclub\(-map\|-ground\)\?\\\.js/.test(swSrc.match(/const LAZY_REST = .*/)[0]));
+  ok('...the service worker never warms it (LAZY), nor its map or ground (Fresh Pond too)', swSrc.match(/const LAZY_REST = .*/)[0].includes('golf\\/courses\\/(bayclub|freshpond)(-map|-ground)?\\.js'));
   // ONLY WHAT CHANGED IS DOWNLOADED AGAIN (2026-12-03, Matt: "only changes are downloaded, not the full
   // course ... over and over"): three files, each re-fetched only when its own bytes change, and a
   // phone never plays one part against another's older copy.
@@ -3824,7 +3857,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
 }
 
 console.log('\n-- 28. ONLY THE COURSES WE PLAY SHIP (2026-12-03) --');
-ok(`the game ships Pine Valley and Bay Club only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub');
+ok(`the game ships Pine Valley, Bay Club, and Fresh Pond only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub,freshpond');
 {
   const sw = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('...no archived course is in the service worker\'s list', !/'\.\/golf\/courses\/(redmesa|oasissands|coralkeys)\.js',/.test(sw));

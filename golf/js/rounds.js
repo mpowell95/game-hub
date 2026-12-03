@@ -12,6 +12,7 @@ import PINE_VALLEY from '../courses/pinevalley.js';
 // archive/golf-courses/ (the hole editor and the engine tests still read them), and every stored
 // round, best and name stays where it is and stays on My Stats (js/game-stats-ui.js GOLF_COURSES).
 import { BAY_CLUB_CARD } from '../courses/bayclub-card.js';
+import { FRESH_POND_CARD } from '../courses/freshpond-card.js';
 
 /** A COURSE LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"). Bay Club
  *  is a real course on one big map (about 630 KB in three files), admin only, and every golf player's phone downloaded
@@ -46,8 +47,11 @@ export function ensureCourse(c) {
   return c._loading;
 }
 const BAY_CLUB = lazyCourse(BAY_CLUB_CARD, () => import('../courses/bayclub.js'));
+// Fresh Pond, Cambridge MA (2026-12-03, Matt: "Build Fresh Pond Golf Course ... the same way Bay Club was
+// built"): the second real course, 9 holes, loaded only when picked like Bay Club.
+const FRESH_POND = lazyCourse(FRESH_POND_CARD, () => import('../courses/freshpond.js'));
 
-export const COURSES = [PINE_VALLEY, BAY_CLUB];
+export const COURSES = [PINE_VALLEY, BAY_CLUB, FRESH_POND];
 // A Course Creator preview (golf/index.html, `?editor=custom`) is a course that exists nowhere
 // else: index.html pushes its override onto this list for that page load only, AFTER the static
 // import graph (this file included) has evaluated - so nothing here can see it at module time.
