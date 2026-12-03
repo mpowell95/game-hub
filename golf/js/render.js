@@ -1575,42 +1575,6 @@ export function drawFrame(ctx, map, hole, cam, st) {
     ctx.drawImage(map.canvas, srcX, srcY, srcW, srcH, 0, 0, viewW, viewH);
   }
 
-  // --- the pin ---------------------------------------------------------------
-  const px = sx(hole.pin[0]);
-  const py = sy(hole.pin[1]);
-  if (!st.holed) {
-    ctx.fillStyle = pal.pinPole;
-    ctx.fillRect(Math.round(px) - 1, Math.round(py) - 22, 2, 22);
-    ctx.fillStyle = pal.pin;
-    ctx.beginPath();
-    ctx.moveTo(Math.round(px) + 1, Math.round(py) - 22);
-    ctx.lineTo(Math.round(px) + 13, Math.round(py) - 17);
-    ctx.lineTo(Math.round(px) + 1, Math.round(py) - 12);
-    ctx.closePath(); ctx.fill();
-  }
-  // THE CUP IS DRAWN AT THE RADIUS THAT ACTUALLY CAPTURES, so what you see is what goes in.
-  //
-  // Matt: "the ball rolls over the hole without going in - and leaves a 1-3 ft putt after", and
-  // separately "the hole needs to be a little larger. it's a tiny tiny dot right now that does not
-  // get bigger when you zoom into the green". Those are one bug. Measured at the green view
-  // (34 yds across a 393 px screen, 11.6 px/yd):
-  //
-  //     cup drawn      radius 2.8 px   (0.24 yd, and floored at 2.5 px so it did not scale)
-  //     ball sprite    radius 3.0 px
-  //     capture        radius 3.5 px   (CUP_CAPTURE_YD = 0.30 yd)
-  //
-  // The ball was BIGGER THAN THE HOLE. Two sprites that size visibly overlap out to about 0.52 yd
-  // of centre separation, but capture needs 0.30 - so between those two numbers the ball plainly
-  // covers the hole on screen, does not drop, and finishes one to three feet away. Exactly the
-  // report. Drawing the cup at CUP_CAPTURE_YD closes the gap from the honest side: the hole is
-  // bigger, it scales with the zoom, and a ball that looks like it went in did.
-  //
-  // A rim, because a flat disc at this size reads as a dot rather than a hole.
-  const cupR = Math.max(2.5, CUP_CAPTURE_YD * cam.ppy);
-  ctx.fillStyle = '#0f1508';
-  ctx.beginPath(); ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2c3a1e';
-  ctx.beginPath(); ctx.arc(px, py, Math.max(1.5, cupR - 1.5), 0, Math.PI * 2); ctx.fill();
 
   // --- the aim ladder (§21.1) ------------------------------------------------
   // Dot N is where the ball LANDS at 25/50/75/100 % of the club's distance from this lie; dot 5
@@ -1669,6 +1633,53 @@ export function drawFrame(ctx, map, hole, cam, st) {
 
   // --- the green's slope read -----------------------------------------------
   drawSlope(ctx, hole, cam, sx, sy, pal);
+
+  // --- the pin ---------------------------------------------------------------
+  const px = sx(hole.pin[0]);
+  const py = sy(hole.pin[1]);
+  if (!st.holed) {
+    ctx.fillStyle = pal.pinPole;
+    ctx.fillRect(Math.round(px) - 1, Math.round(py) - 22, 2, 22);
+    ctx.fillStyle = pal.pin;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(px) + 1, Math.round(py) - 22);
+    ctx.lineTo(Math.round(px) + 13, Math.round(py) - 17);
+    ctx.lineTo(Math.round(px) + 1, Math.round(py) - 12);
+    ctx.closePath(); ctx.fill();
+  }
+  // THE CUP IS DRAWN AT THE RADIUS THAT ACTUALLY CAPTURES, so what you see is what goes in.
+  //
+  // Matt: "the ball rolls over the hole without going in - and leaves a 1-3 ft putt after", and
+  // separately "the hole needs to be a little larger. it's a tiny tiny dot right now that does not
+  // get bigger when you zoom into the green". Those are one bug. Measured at the green view
+  // (34 yds across a 393 px screen, 11.6 px/yd):
+  //
+  //     cup drawn      radius 2.8 px   (0.24 yd, and floored at 2.5 px so it did not scale)
+  //     ball sprite    radius 3.0 px
+  //     capture        radius 3.5 px   (CUP_CAPTURE_YD = 0.30 yd)
+  //
+  // The ball was BIGGER THAN THE HOLE. Two sprites that size visibly overlap out to about 0.52 yd
+  // of centre separation, but capture needs 0.30 - so between those two numbers the ball plainly
+  // covers the hole on screen, does not drop, and finishes one to three feet away. Exactly the
+  // report. Drawing the cup at CUP_CAPTURE_YD closes the gap from the honest side: the hole is
+  // bigger, it scales with the zoom, and a ball that looks like it went in did.
+  //
+  // A rim, because a flat disc at this size reads as a dot rather than a hole.
+  //
+  // AND IT GROWS WITH THE ZOOM (2026-12-03, Matt: "the hole doesn't seem to resize when you zoom. it
+  // stays a tiny dot. like it takes up the same number of pixels"). He was right: the 2.5 px floor
+  // made the far view's cup TWICE its true size, so the camera's 2.8x zoom onto the green grew it
+  // only 1.4x (2.5 -> 3.5 px), and it was drawn UNDER the aim line, the ladder squares and the
+  // slope chevrons, whose sizes never change. Now: true size at every zoom (floor 1.2 px, only so a
+  // far cup is not lost), one solid dark hole with a light lip, drawn on TOP of the aim line and the
+  // chevrons (the pin and the cup are painted after them below), so it reads as a hole, not a dot
+  // on a line.
+  const cupR = Math.max(1.2, CUP_CAPTURE_YD * cam.ppy);
+  ctx.fillStyle = '#0b1006';
+  ctx.beginPath(); ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = Math.max(0.75, Math.min(1.5, cupR * 0.25));
+  ctx.beginPath(); ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.stroke();
 
   // --- the golfer -----------------------------------------------------------
   // A small pixel figure stands at the ball: white cap with a black outline, skin-tone face, grey

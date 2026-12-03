@@ -2489,11 +2489,13 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
 
     // THE BOUNCE AND THE RUN-OUT ON REAL GROUND (2026-12-02, Matt: "Check the bounce/rollout as
     // well. It should be realistic"). Physics: a slope pushes a rolling ball by its grade against the
-    // surface's rolling friction (fairway mu 0.114), so a 4 % slope is 0.35 of the friction.
+    // surface's rolling friction (fairway mu 0.114), so a 4 % slope is 0.25 of the friction (5/7 of it).
     const roll = (hh, dir, yd) => distYd([0, 150], SH.rollWatchingCup(hh, [0, 150], dir, yd).rest);
     near('real ground: a fairway run-out on the flat is exactly as asked', roll(flatH, 0, 20), 20, 0.1);
-    near('...4 % downhill runs 1 / (1 - 0.35) = 1.54 x as far', roll(upH, Math.PI, 20) / 20, 1 / (1 - 0.04 / (SH.ROLL_MU_GREEN * SH.PUTT_DRAG.fairway)), 0.04);
-    near('...4 % uphill runs 1 / (1 + 0.35) = 0.74 x as far', roll(upH, 0, 20) / 20, 1 / (1 + 0.04 / (SH.ROLL_MU_GREEN * SH.PUTT_DRAG.fairway)), 0.04);
+    // A ROLLING ball feels 5/7 of the grade (2026-12-03; v1695 used all of it: 1.54x / 0.74x).
+    const fs4 = 0.04 * SH.ROLL_SLOPE_SHARE / (SH.ROLL_MU_GREEN * SH.PUTT_DRAG.fairway);
+    near('...4 % downhill runs 1 / (1 - 0.25) = 1.33 x as far', roll(upH, Math.PI, 20) / 20, 1 / (1 - fs4), 0.04);
+    near('...4 % uphill runs 1 / (1 + 0.25) = 0.80 x as far', roll(upH, 0, 20) / 20, 1 / (1 + fs4), 0.04);
     {
       const bendR = SH.rollWatchingCup(sideH, [0, 150], 0, 20).rest;   // ground rises to the right
       ok(`...a side slope bends it to the low side (${bendR[0].toFixed(1)} yd)`, bendR[0] < -1);
@@ -2525,6 +2527,26 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
       ok(`...a driver skims, so it kicks less than a wedge (${(drv.kick / (Math.PI / 180)).toFixed(1)} deg)`, Math.abs(drv.kick) < Math.abs(side.kick));
       ok('...flat ground and a designed hole: no change', SH.landingBounce(flatH, [0, 150], 0, ap, 80, 'fairway').mul === 1
         && SH.landingBounce(COURSES[0].holes[0], [0, 150], 0, ap, 80, 'fairway').mul === 1);
+    }
+    {
+      // REAL GREENS (2026-12-03, Matt: "Yes, make the greens realistic too"): on real ground a green
+      // breaks by its true grade against Stimp ~9 friction (5/7 of the grade for a rolling ball).
+      const gr = (cell, real) => {
+        const h = { pin: [0, 1e6], base: 'green', surfaces: [], treeTypes: [], trees: [], treeBelts: [],
+          green: { poly: [[-999, -999], [999, -999], [999, 999], [-999, 999]], slope: { cols: 1, rows: 1, cells: [cell] } } };
+        if (real) h.terrain = flatH.terrain;
+        return h;
+      };
+      const c2 = 0.02 * H.GRADE_TO_SLOPE;                // a 2 % green, as the course file stores it
+      const pw = SH.puttPowerFor(20, SH.MAX_PUTT_FT);
+      const put = (cell, real) => SH.simulatePutt({ hole: gr(cell, real), from: [0, 0], aimRad: 0, power: pw }).rest;
+      const realB = put([c2, 0], true)[0] * 36; const oldB = put([c2, 0], false)[0] * 36;
+      ok(`real green: a 20 ft putt across 2 % breaks ${realB.toFixed(0)} in (designed rule: ${oldB.toFixed(0)} in)`, realB > 26 && realB < 34 && realB > oldB * 1.8);
+      const f2 = 0.02 * SH.ROLL_SLOPE_SHARE / SH.ROLL_MU_GREEN;
+      near('...20 ft down a 2 % green runs 20 / (1 - 0.24) ft', put([0, c2], true)[1] * 3, 20 / (1 - f2), 0.6);
+      near('...20 ft up it runs 20 / (1 + 0.24) ft', put([0, -c2], true)[1] * 3, 20 / (1 + f2), 0.6);
+      ok('...only on real ground: every designed hole keeps BREAK_K',
+        COURSES.every((c) => c.holes.every((hh) => SH.breakK(hh) === (c.id === 'bayclub' ? SH.BREAK_K_REAL : SH.BREAK_K))));
     }
   }
 }
