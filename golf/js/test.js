@@ -2979,12 +2979,12 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // have all golf unlocked"). The ladder rules above are still tested with `ladder` true; the game
   // runs with them OFF. The admin override still sits on top of the course defaults.
   // ...except Bay Club (2026-12-02, the real course's holes 1-3), admin only until Matt says "release it".
-  // ...and Fresh Pond (2026-12-03), the same.
-  const RELEASED = COURSES.filter((c) => !REAL_COURSES.has(c.id));
-  ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 4);
+  // Fresh Pond RELEASED 2026-12-03 (Matt: "release it for testing").
+  const RELEASED = COURSES.filter((c) => c.id !== 'bayclub');
+  ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 5);
   ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
   ok('Bay Club is admin only until released', P.courseAdminOnlyByDefault('bayclub'));
-  ok('Fresh Pond is admin only until released', P.courseAdminOnlyByDefault('freshpond') && !P.courseOpenByDefault('freshpond'));
+  ok('Fresh Pond is released: open to everyone, not admin only', !P.courseAdminOnlyByDefault('freshpond') && P.courseOpenByDefault('freshpond'));
   // Bay Club's TEE CHUTES (Matt, 2026-12-02: "The trees are too close to the tee box on hole 2. My first
   // drive didn't go anywhere because it hit the tree."): a straight-ish driver from every Bay Club tee,
   // aimed up to 15 deg off the pin line or the route's line at any power, never stops on a tree near the tee.
