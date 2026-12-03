@@ -55,7 +55,10 @@ export function validateSave(raw, courses, rounds) {
     if (!st || typeof st !== 'object') return null;
     const stats = {};
     for (const k of ['birdies', 'eagles', 'aces', 'points', 'longestDriveYd']) {
-      if (!isNum(st[k]) || st[k] < 0) return null;
+      // POINTS GO BELOW ZERO (2026-12-03): Stableford gives a bogey -1 and a double -3, so a round
+      // three holes in can stand at -3. This line used to refuse every such save, the Resume button
+      // vanished and the next round overwrote it. Counts can't be negative; points can.
+      if (!isNum(st[k]) || (k !== 'points' && st[k] < 0)) return null;
       stats[k] = st[k];
     }
 

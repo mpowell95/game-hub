@@ -24,7 +24,7 @@
 // Yards throughout. x across the hole (right positive), y up it away from the tee.
 // EDITED IN THE HOLE EDITOR on 2026-09-16 - see HANDOFF-GOLF-HOLE-EDITOR.md
 
-import { makeHole } from '../js/holegen.js';
+import { makeHole } from '../../golf/js/holegen.js';
 
 /** Red Mesa's obstacle table. All three are `trees` to the engine, and all three behave
  *  differently, which is the point of the {trunk, canopy, height} triple.

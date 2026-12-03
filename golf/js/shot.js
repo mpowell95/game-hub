@@ -1434,7 +1434,14 @@ export function elevatedCarry(hole, from, aimRad, carry, club) {
 export function slopeRead(hole, from, aimRad, club, shotYd) {
   if (!hole.terrain) return null;
   const h0 = terrainHeight(hole, from[0], from[1]);
-  const hp = terrainHeight(hole, hole.pin[0], hole.pin[1]);
+  // WHERE THE AIM LANDS, NOT THE PIN (2026-12-03, Matt: "those figures should change depending on where
+  // I'm aiming. If ... the right side of the fairway is way higher than the left side, as I move my aim
+  // from the left to the right, the elevation figure should increase accordingly"). The height of the
+  // spot `shotYd` out along the aim (the caller passes the shot's length: the pin's distance or the
+  // club's carry, whichever is shorter), against the ball's. It is that spot's height that changes
+  // the carry (`elevatedCarry`), so the number and the shot now agree.
+  const L = [from[0] + Math.sin(aimRad) * shotYd, from[1] + Math.cos(aimRad) * shotYd];
+  const hp = terrainHeight(hole, L[0], L[1]);
   const feet = h0 == null || hp == null ? 0 : (hp - h0) * 3;
   const tilt = lieTilt(hole, from, aimRad, club);
   return { feet, sideYd: Math.tan(tilt.deg * DEG) * shotYd, lenYd: (tilt.mul - 1) * shotYd, tilt };

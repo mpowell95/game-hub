@@ -21,7 +21,7 @@ import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
-import { buildMap, buildTiledMap, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
+import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
 // moving to the next hole scrolls over the same picture rather than painting a new one. It is
@@ -29,6 +29,7 @@ import { buildMap, buildTiledMap, makeCamera, drawFrame, PALETTE, paletteFor, fi
 // can load the rest in the background when hole 1 is already being shown"): this hole's own stretch
 // now, everything else one tile at a time once it is on screen.
 const COURSE_MAPS = new WeakMap();
+const OVERVIEWS = new WeakMap();   // the course map view's whole-course picture, per map and theme
 function mapFor(hole, theme) {
   if (!hole.map) return buildMap(hole, theme);
   let byTheme = COURSE_MAPS.get(hole.map);
@@ -36,10 +37,13 @@ function mapFor(hole, theme) {
   const key = theme || '';
   if (!byTheme.has(key)) byTheme.set(key, buildTiledMap(hole.map, theme));
   const m = byTheme.get(key);
-  const box = holeBoxOnMap(hole, 60);
-  m.ensureBox(box);
-  const focus = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
-  if (!m.ready(focus)) setTimeout(() => m.fillIn(focus), 1200);
+  // The opening flyover starts over the GREEN and holds there a second (INTRO_HOLD_MS): only the tiles
+  // around the green are painted before the hole shows; the rest follow one at a time, nearest the
+  // green first, so the tee's are ready by the time the camera arrives (2026-12-03: painting the
+  // whole hole first froze the screen ~0.8 s on Play).
+  const [pe, pn] = holeToWorld(hole.frame, hole.pin[0], hole.pin[1]);
+  m.ensureBox({ minX: pe - 70, maxX: pe + 70, minY: pn - 110, maxY: pn + 110 });
+  if (!m.ready([pe, pn])) m.fillIn([pe, pn]);
   return m;
 }
 /** The hole's own stretch (`view`, else its tee-to-pin line), on the course map, `pad` yards out. */
@@ -59,7 +63,7 @@ function ownPicture(hole) {
   const pic = {};
   for (const k of Object.keys(hole)) if (k !== 'trees') pic[k] = hole[k];
   const box = hole.view || hole.bounds;
-  return { ...pic, bounds: box, terrain: null, bigMap: true, trees: hole.treesIn ? hole.treesIn(box, 40) : hole.trees };
+  return { ...pic, bounds: box, terrain: null, bigMap: true, lite: true, trees: hole.treesIn ? hole.treesIn(box, 40) : hole.trees };
 }
 import { recordGolf, withMode, logPlayData } from '../../js/game-stats.js';
 import { loadStats } from '../../js/game-stats.js';
@@ -731,11 +735,14 @@ class GolfGame {
             aria-label="${esc(t('hole_thumb', { n: h.n, par: h.par }))}"></canvas>`).join('')}
         </div>`).join('')}
       </div>
-      <div class="gf-card gf-panel">
+      <div class="gf-card gf-panel${c.load ? ' gf-hasmap' : ''}">
+        <div class="gf-card-text">
         <div class="gf-card-meta">
           <span>${esc(t('course_meta', { holes: c.holes.length, par: c.par, yds: Math.round(c.holes.reduce((a, h) => a + h.cardYards, 0)) }))}</span>
         </div>
         <div class="gf-card-blurb">${esc(t(c.blurbKey))}</div>
+        </div>
+        ${c.load ? `<button type="button" class="gf-btn gf-mapbtn" data-role="map"><span>${esc(t('map_btn'))}</span></button>` : ''}
       </div>
       <div class="gf-card">
         <div class="gf-rounds${rounds.length === 1 ? ' is-one' : ''}">
@@ -813,6 +820,8 @@ class GolfGame {
     // mid-round must not be asked to throw that round away to do it.
     const board = el.querySelector('[data-role="board"]');
     if (board) this._on(board, 'click', () => this._openBoard());
+    const mapBtn = el.querySelector('[data-role="map"]');
+    if (mapBtn) this._on(mapBtn, 'click', () => this._renderCourseMap());
     this._on(el.querySelector('[data-role="tutorial"]'), 'click',
       () => this._askDiscard(() => this._startTutorial()));
   }
@@ -953,7 +962,12 @@ class GolfGame {
       const key = `${courseId}:${i}:${cv.width}x${cv.height}`;
       let thumb = this._stripCache.get(key);
       if (!thumb) {
-        const map = buildMap(ownPicture(hole), course.theme);
+        const pic = ownPicture(hole);
+        if (pic !== hole) {   // a course map's hole: drawn at about the size it is shown
+          const b = pic.bounds;
+          pic.picScale = Math.min(1, 1.5 * Math.min(cv.width / ((b.maxX - b.minX) * 2.4), cv.height / ((b.maxY - b.minY) * 2.4)));
+        }
+        const map = buildMap(pic, course.theme);
         // Fit the whole hole in, letterboxed on whichever axis has room to spare - the same rule
         // the single picture used, so a hole is never cropped and the shapes stay comparable.
         const sc = Math.min(cv.width / map.w, cv.height / map.h);
@@ -983,7 +997,8 @@ class GolfGame {
       // screen hanging.
       const chunk = (list) => {
         if (this.destroyed || !strip.isConnected || !list.length) return;
-        for (const cv of list.splice(0, 4)) paint(cv);
+        // ONE a frame for a course on one big map (Bay Club): each picture is a big map's worth.
+        for (const cv of list.splice(0, (opts.course || this.course).load ? 1 : 4)) paint(cv);
         if (list.length) requestAnimationFrame(() => chunk(list));
       };
       if (typeof IntersectionObserver !== 'function') { chunk([...arts]); return; }
@@ -1658,6 +1673,16 @@ class GolfGame {
     // free look back to the ball, and a local here would leave it easing back UNDER the finger.
     let startX = 0; let startY = 0; let baseX = 0; let baseY = 0; let moved = 0; let skipOnTap = false;
     this.dragging = false;
+    // NO SWIPING OUT OF A HOLE (2026-12-03, Matt: "You shouldn't be able to swipe left or right out of
+    // the game when you're playing a hole in golf"; his recording: dragging the map on Bay Club 9 slid
+    // the Multiplayer screen in). The phone's back / forward swipe starts at the screen's EDGE; a touch
+    // that starts within EDGE_PX of either side is held by a non-passive preventDefault, which stops
+    // that gesture before it begins. Pause > Quit (and the hub's ‹ Hub) still leave the hole.
+    const EDGE_PX = 30;
+    this._on(this.canvas, 'touchstart', (ev) => {
+      const t = ev.touches && ev.touches[0];
+      if (t && (t.clientX < EDGE_PX || t.clientX > window.innerWidth - EDGE_PX)) ev.preventDefault();
+    }, { passive: false });
     this._on(this.canvas, 'pointerdown', (ev) => {
       // WHILE THE BALL IS MOVING, THIS IS STILL A PAN. Matt, 2026-09-06: "as the ball rolls, I
       // tried to move the screen so I could see it go in/near the hole. As soon as I did, the shot
@@ -3622,6 +3647,105 @@ class GolfGame {
       if (!this._tab) this._showTab(res.active ? 'online' : 'solo');
       else if (this._tab === 'online') UI.fitOnline(this);
     } catch (err) { console.warn('[golf] the Online tab could not load', err); }
+  }
+
+  /** THE WHOLE COURSE, NOT PLAYED, JUST LOOKED AT (2026-12-03, Matt: "an option to just view the full
+   *  course. not play, just move around the map and see what's going on ... you can't zoom in any
+   *  farther than the normal game play view, but you can zoom out to see multiple holes at once").
+   *  A course on one map only (Bay Club). Opens on the whole course; drag to move, pinch (or the mouse
+   *  wheel) to zoom, between the play view's 95 yd across and the whole course. Each hole's number
+   *  sits on its tee and a flag on its green. The hub's button and the back swipe return to setup. */
+  _renderCourseMap() {
+    const c = this.course;
+    if (!courseReady(c)) { this._waitForCourse(() => this._renderCourseMap()); return; }
+    this._dropStripObs();
+    this._stopLoop();
+    this.hole = null;
+    this.rootEl.innerHTML = '';
+    const el = document.createElement('div');
+    el.className = 'gf-mapview';
+    el.innerHTML = `<canvas class="gf-mapview__cv"></canvas><p class="gf-mp-note gf-mapview__wait">${esc(t('mp_loading'))}</p>`;
+    this.rootEl.appendChild(el);
+    this._setMpBack(() => { this._mapView = null; this._renderSetup(); }, 1);
+    const cv = el.querySelector('canvas');
+    const ctx = cv.getContext('2d');
+    const tiled = mapFor(c.holes[0], c.theme);
+    const mb = c.holes[0].map.bounds;
+    const marks = c.holes.map((h) => ({ n: h.n, tee: holeToWorld(h.frame, h.tee[0], h.tee[1]), green: holeToWorld(h.frame, h.pins[0][0], h.pins[0][1]) }));
+    const V = { cam: { x: (mb.minX + mb.maxX) / 2, y: (mb.minY + mb.maxY) / 2, ppy: 1 }, overview: null, dirty: true, w: 0, h: 0 };
+    this._mapView = V;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      V.w = r.width; V.h = r.height;
+      cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      V.minPpy = Math.min(V.w / (mb.maxX - mb.minX), V.h / (mb.maxY - mb.minY));   // the whole course
+      V.maxPpy = V.w / VIEW_W_YDS;                                                     // the play view
+      V.cam.ppy = Math.min(V.maxPpy, Math.max(V.minPpy, V.cam.ppy === 1 ? V.minPpy : V.cam.ppy));
+      V.dirty = true;
+    };
+    const clamp = () => {
+      const cam = V.cam;
+      cam.ppy = Math.min(V.maxPpy, Math.max(V.minPpy, cam.ppy));
+      const hw = V.w / 2 / cam.ppy; const hh = V.h / 2 / cam.ppy;
+      cam.x = mb.maxX - mb.minX <= hw * 2 ? (mb.minX + mb.maxX) / 2 : Math.min(mb.maxX - hw, Math.max(mb.minX + hw, cam.x));
+      cam.y = mb.maxY - mb.minY <= hh * 2 ? (mb.minY + mb.maxY) / 2 : Math.min(mb.maxY - hh, Math.max(mb.minY + hh, cam.y));
+    };
+    const zoomAt = (k, sx, sy) => {
+      const cam = V.cam;
+      const before = [cam.x + (sx - V.w / 2) / cam.ppy, cam.y - (sy - V.h / 2) / cam.ppy];
+      cam.ppy = Math.min(V.maxPpy, Math.max(V.minPpy, cam.ppy * k));
+      cam.x = before[0] - (sx - V.w / 2) / cam.ppy; cam.y = before[1] + (sy - V.h / 2) / cam.ppy;
+      clamp(); V.dirty = true;
+    };
+    fit(); clamp();
+    // The overview (the whole course, once) after the first frame, so the screen is up first.
+    setTimeout(() => {
+      if (this._mapView !== V) return;
+      const key = c.theme || '';
+      const cache = (OVERVIEWS.get(c.holes[0].map) || OVERVIEWS.set(c.holes[0].map, new Map()).get(c.holes[0].map));
+      if (!cache.has(key)) cache.set(key, buildOverview(c.holes[0].map, c.theme));
+      V.overview = cache.get(key);
+      const w = el.querySelector('.gf-mapview__wait'); if (w) w.remove();
+      V.dirty = true;
+    }, 30);
+    // Drag to move; two fingers to zoom; the wheel to zoom.
+    const pts = new Map();
+    let pinch = null;
+    const EDGE_PX = 30;
+    this._on(cv, 'touchstart', (ev) => { const t0 = ev.touches && ev.touches[0]; if (t0 && (t0.clientX < EDGE_PX || t0.clientX > window.innerWidth - EDGE_PX)) ev.preventDefault(); }, { passive: false });
+    this._on(cv, 'pointerdown', (ev) => {
+      cv.setPointerCapture?.(ev.pointerId);
+      pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), ppy: V.cam.ppy }; }
+    });
+    this._on(cv, 'pointermove', (ev) => {
+      const prev = pts.get(ev.pointerId);
+      if (!prev) return;
+      const now = [ev.clientX, ev.clientY];
+      pts.set(ev.pointerId, now);
+      const r = cv.getBoundingClientRect();
+      if (pts.size >= 2 && pinch) {
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        zoomAt((pinch.ppy * d / pinch.d) / V.cam.ppy, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+      } else if (pts.size === 1) {
+        V.cam.x -= (now[0] - prev[0]) / V.cam.ppy; V.cam.y += (now[1] - prev[1]) / V.cam.ppy;
+        clamp(); V.dirty = true;
+      }
+    });
+    const up = (ev) => { pts.delete(ev.pointerId); if (pts.size < 2) pinch = null; };
+    this._on(cv, 'pointerup', up); this._on(cv, 'pointercancel', up);
+    this._on(cv, 'wheel', (ev) => { ev.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(Math.exp(-ev.deltaY * 0.0015), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+    const draw = () => {
+      if (this.destroyed || this._mapView !== V || !el.isConnected) return;
+      const r = el.getBoundingClientRect();
+      if (Math.round(r.width) !== Math.round(V.w) || Math.round(r.height) !== Math.round(V.h)) { fit(); clamp(); }
+      if (V.dirty) { V.dirty = false; drawMapView(ctx, tiled, V.overview, V.cam, V.w, V.h, marks); }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
   }
 
   /** A page of the online flow in place of the setup screen (golf/js/mp-ui.js `page`). */

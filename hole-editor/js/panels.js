@@ -4,7 +4,7 @@
 // thumbnails, click to select, drag to reorder). Per-tool context panels (section 6) are step 4.
 
 import { paletteFor, fillsFor } from '../../golf/js/render.js';
-import { RED_MESA } from '../../golf/courses/redmesa.js';
+import { RED_MESA } from '../../archive/golf-courses/redmesa.js';
 import { GREEN_SHAPES, SLOPE_PRESETS } from '../../golf/js/holegen.js';
 import { renderMapThumbnail, editorTheme } from './canvas.js';
 
