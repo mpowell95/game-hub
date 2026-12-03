@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } f
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, clearLineToPin, startAim, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -2675,7 +2675,7 @@ class GolfGame {
 
   /** The choice case. A ball in the trees is playable, so the player gets the reference's two
    *  buttons rather than a rule applied over their head. A drop costs a stroke and goes through
-   *  the SAME `dropNear` the water rule uses, so both kinds of drop land by one set of numbers. */
+   *  `treeDropSpot`, built on the SAME `dropNear` the water rule uses. */
   _showDropPrompt() {
     if (this.dropEl) return;
     const el = document.createElement('div');
@@ -2698,12 +2698,10 @@ class GolfGame {
     const rehit = el.querySelector('[data-role="drop-rehit"]');
     if (rehit) this._on(rehit, 'click', () => this._moveForPenalty(this.lastFrom, 'rehit', close));
     this._on(el.querySelector('[data-role="drop-take"]'), 'click', () => {
-      // Out of the trees AND never into the water; a stroke either way. FIRST a spot (within 20 yd)
-      // with a clear shot at the pin (2026-12-03, Fresh Pond's playtest: the nearest spot outside the
-      // canopy left the same oak in the way of every shot at the green); none, the nearest dry spot.
-      const bad = (k, p) => k === 'trees' || k === 'water' || k === 'oob' || amongTrees(this.hole, p);
-      const moved = dropNear(this.hole, this.ball, (k, p) => bad(k, p) || !clearLineToPin(this.hole, p, autoSelectClub), 20)
-        || dropNear(this.hole, this.ball, bad);
+      // Out of the trees AND never into the water; a stroke either way: `treeDropSpot` (shot.js), which
+      // never comes back empty while the last shot's spot is known (deep in a wood it used to, and the
+      // button did nothing).
+      const moved = treeDropSpot(this.hole, this.ball, this.lastFrom, autoSelectClub);
       this._moveForPenalty(moved && moved.rest, 'treedrop', close);
     });
   }
@@ -3760,10 +3758,16 @@ class GolfGame {
       const pts = [[v.minX, v.minY], [v.maxX, v.minY], [v.maxX, v.maxY], [v.minX, v.maxY]].map((q) => holeToWorld(h.frame, q[0], q[1]));
       const xs = pts.map((q) => q[0]); const ys = pts.map((q) => q[1]);
       const bw = Math.max(...xs) - Math.min(...xs); const bh = Math.max(...ys) - Math.min(...ys);
-      const goal = clamp({ x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, ppy: 0.92 * Math.min(V.w / bw, V.h / bh) });
-      if (snap) { V.cam = goal; V.goal = null; } else V.goal = goal;
       label.textContent = t('map_hole', { n: h.n, par: h.par, yds: Math.round(h.cardYards) });
       label.hidden = false;
+      // The hole fits ABOVE the name bar at the bottom (2026-12-03, Bay Club's playtest: the bar covered
+      // a flag at the bottom edge): fitted into the height left, centred in it.
+      const lr = label.getBoundingClientRect(); const er = el.getBoundingClientRect();
+      const L = lr.height ? Math.max(0, er.bottom - lr.top + 6) : 0;
+      const hUse = Math.max(V.h * 0.5, V.h - L);
+      const ppy = 0.92 * Math.min(V.w / bw, hUse / bh);
+      const goal = clamp({ x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 - (V.h - hUse) / 2 / ppy, ppy });
+      if (snap) { V.cam = goal; V.goal = null; } else V.goal = goal;
       V.dirty = true;
     };
     fit();
@@ -3813,8 +3817,15 @@ class GolfGame {
       pts.delete(ev.pointerId); if (pts.size < 2) pinch = null;
       if (was === 1 && movedPx <= 6 && V.spots) {
         const r = cv.getBoundingClientRect(); const x = ev.clientX - r.left; const y = ev.clientY - r.top;
+        // A tap ON a flag's cloth is that hole, the one drawn last (on top) first (2026-12-03, Bay Club's
+        // playtest: the flags of 6 and 7 framed hole 5, whose tee or flag sat nearer the tap's centre);
+        // anywhere else, the nearest tee or flag within 30 px.
         let best = null; let bd = 30;
-        for (const q of V.spots) { const d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = q; } }
+        for (let k = V.spots.length - 1; k >= 0 && !best; k--) {
+          const b = V.spots[k].box;
+          if (b && x >= b[0] - 3 && x <= b[0] + b[2] + 3 && y >= b[1] - 3 && y <= b[1] + b[3] + 3) best = V.spots[k];
+        }
+        if (!best) for (const q of V.spots) { const d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = q; } }
         if (best) frameHole(best.i);
       }
     };

@@ -11,6 +11,9 @@
 // 7-9 on 2026-12-03 (Matt: "build out holes 7-9").
 // THE GROUND IS REAL (2026-12-02): every green's break and the course's ground (`terrain`, a
 // height every 5 yd) come from the USGS 3DEP lidar map (2021).
+// THE SCENERY IS THE SUMMER PHOTO'S (2026-12-03, USDA NAIP 2023-08-22, leaf-on): the wetlands under trees
+// are woods (only their open parts are swamp), plants at the ponds' edges are swamp, open grass beside the
+// play is rough, and the trees standing in the mapped rough are placed one by one (`TREES`).
 // ONE MAP (2026-12-03, Matt: "can we make it like the real course? so you could even scroll over to
 // different holes"): every shape below is in yards EAST (x) and NORTH (y) of one point, written once;
 // each hole is a FRAME on it (`frame`: its tee on the map and its bearing). golf/js/world.js turns
@@ -49,7 +52,7 @@ const collar = (g) => {
 // bayclub-ground.js (the lidar heights). A phone keeps each and re-downloads only the one whose bytes
 // changed. Each part states its own content hash; this file checks them, so a phone can never play
 // a new hole list on an old map.
-if (MAP_HASH !== "2a9a5e170738" || GROUND_HASH !== "eb808ed06a4f") throw new Error('[golf] Bay Club: a part of the course is out of date');
+if (MAP_HASH !== "b3088bb35627" || GROUND_HASH !== "eb808ed06a4f") throw new Error('[golf] Bay Club: a part of the course is out of date');
 
 const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, deep: DEEP, grass: GRASS, trees: TREES },
   { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 9100), collar, slopeFrom });
@@ -302,4 +305,4 @@ export const BAY_CLUB = {
 export default BAY_CLUB;
 
 /** This file's own content hash (before this line); bayclub-card.js names the one it expects. */
-export const V = '47e26f189ed5';
+export const V = 'c28125e87e07';

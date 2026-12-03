@@ -2053,7 +2053,13 @@ export function drawFrame(ctx, map, hole, cam, st) {
     // him a realistic size on the hole"): a fixed 18-34 px on screen was 11 yd tall in the fairway
     // view and 4 yd by the green. Now GOLFER_YD tall at the camera's own scale (about 8 px from the
     // fairway, 22 px on the green), never under GOLFER_MIN_PX so he can still be found.
-    drawGolfer(ctx, gx, gy, Math.max(GOLFER_MIN_PX, GOLFER_YD * cam.ppy), st.swingPose || 0);
+    // A RIGHT-HANDER, whichever way the shot goes (2026-12-03, Matt: "make sure the character is a righty.
+    // he just putted a ball lefty for me on fresh pond"): he was always drawn LEFT of the ball facing
+    // right, which is a right-hander only when the shot goes UP the screen; a north-up course map sends
+    // shots every way. The aim's direction ON SCREEN goes in, and he stands where a right-hander stands.
+    const aimA = st.aimRad || 0;
+    const [tx, ty] = P(anchor[0] + Math.sin(aimA) * 10, anchor[1] + Math.cos(aimA) * 10);
+    drawGolfer(ctx, gx, gy, Math.max(GOLFER_MIN_PX, GOLFER_YD * cam.ppy), st.swingPose || 0, [tx - ax, ty - ay]);
   }
 
   // --- the ball, and its shadow ---------------------------------------------
@@ -2227,64 +2233,72 @@ export function slopeChevronGrid(mag) { return mag < 0.34 ? 1 : mag < 0.67 ? 2 :
 export const GOLFER_YD = 2.2;   // 1.9 until v1714 (Matt: "a bit bigger ... just a tiny bit")
 export const GOLFER_MIN_PX = 18;
 
-/** The golfer (REDRAWN 2026-12-03, Matt: "let's improve the player a lot. Make him a realistic size on
- *  the hole"). `h` is his height in px; he stands to the LEFT of the ball, feet on its ground line,
- *  facing it, so the ball is never hidden by him. Drawn as shapes (a shadow, shoes, trousers, polo,
- *  arms, head and cap, a club), each with a dark outline so he still reads at 11 px.
+/** The golfer (REDRAWN twice 2026-12-03; the second time Matt, with two pictures of the reference game:
+ *  "make our guy look more like this guy. and make sure the character is a righty"). A chunky pixel
+ *  figure seen from above and in front, like the reference's: a big white cap with its brim toward the
+ *  ball, a strip of face and hair, a white polo, grey trousers, dark shoes, every block outlined in
+ *  black, a silver club. `h` is his height in px (drawn on a 16-block grid), `(bx, by)` is the BALL.
  *
- *  `pose` 0 is address, 1 the top of the backswing, 2 through impact, 3 THE FINISH (the one on
- *  screen longest). As before, only the arms and the club move between poses: the reference's
- *  golfer keeps his head and body exactly still (ui.js's _frame carries the trace). */
-export function drawGolfer(ctx, bx, by, h, pose) {
-  const s = h / 100;                                  // one hundredth of his height
-  const x0 = bx - 24 * s;                             // where he stands: clear of the ball
-  const P = (dx, dy) => [x0 + dx * s, by + dy * s];
-  const line = Math.max(0.9, 1.3 * s);
-  const ink = '#17210f';
-  const shape = (pts, fill) => {
-    ctx.beginPath();
-    pts.forEach(([dx, dy], i) => { const [px, py] = P(dx, dy); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
-    ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = line; ctx.strokeStyle = ink; ctx.stroke();
-  };
+ *  A RIGHT-HANDER: `aim` is the shot's direction on screen. He faces the ball with the target on his
+ *  LEFT, so he stands on the right of the aim line (looking down it), half his height from the ball,
+ *  and the brim, hands and club are on the ball's side. The club runs from his hands to the ball at
+ *  address and impact, away from the target at the top of the backswing, toward it at the finish.
+ *  `pose` 0 address, 1 top of the backswing, 2 impact, 3 finish (ui.js's _frame drives it). */
+export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1]) {
+  const al = Math.hypot(aim[0], aim[1]) || 1;
+  const dx = aim[0] / al; const dy = aim[1] / al;             // the target, on screen (y down)
+  // Golfer -> ball, on screen: the aim turned a quarter clockwise on the ground. In screen pixels
+  // (y down) that is (-dy, dx): target up (0,-1) puts the ball to his right, him left of it.
+  const fx = -dy; const fy = dx;
+  const u = h / 16;                                           // one block
+  // His feet, half his height from the ball; further when the ball is UP the screen from him (it would
+  // sit behind his body), so the ball is never hidden.
+  const dist = h * (0.5 + Math.max(0, -fy) * 0.55);
+  const gx = bx - fx * dist; const gy = by - fy * dist;
+  const sx = fx >= 0 ? 1 : -1;                                // which way he faces: toward the ball
+  const R = (x0, y0, w, hh) => [gx + (sx > 0 ? x0 : -x0 - w) * u, gy + y0 * u, w * u, hh * u];
+  const px = (v) => Math.round(v);
+  const box = ([x, y, w, hh], fill) => { ctx.fillStyle = fill; ctx.fillRect(px(x), px(y), Math.max(1, px(x + w) - px(x)), Math.max(1, px(y + hh) - px(y))); };
+  const o = Math.max(1, u * 0.9);                             // the black outline
+  const ink = '#101410';
+  // The blocks, in his own frame (facing right: +x toward the ball; y up from his feet, negative).
+  const PARTS = [
+    [[-3, -5, 2.5, 5], '#8e959c'], [[0.5, -5, 2.5, 5], '#9aa1a8'],        // trousers, two legs
+    [[-3.4, -1.2, 3, 1.2], '#22262a'], [[0.2, -1.2, 3.2, 1.2], '#22262a'], // shoes
+    [[-4, -9.6, 7.5, 4.8], '#e8eaed'],                                     // polo
+    [[-4, -6.6, 7.5, 1.6], '#c6cacf'],                                     // its shaded lower half
+    [[-3.6, -11.4, 7.2, 2], '#e2b56a'],                                    // face
+    [[-3.6, -11.4, 2.6, 2], '#7b5636'],                                    // hair at the back
+    [[-4.6, -16, 8.6, 4.8], '#f6f7f8'],                                    // cap
+    [[-4.6, -16, 8.6, 1.3], '#ffffff'],                                    // its lit top
+    [[-4.6, -12.4, 8.6, 1.2], '#c9cdd2'],                                  // its shadowed band
+    [[3.4, -13.2, 3.4, 1.6], '#f6f7f8'],                                   // the brim, toward the ball
+  ];
   ctx.save();
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // His shadow, thrown left and a little down like the trees' (render.js SHADOW_*).
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath(); ctx.ellipse(...P(-6, 1), 22 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
-  // Where his hands are and where the club head goes, per pose.
-  const hands = [[16, -44], [-4, -90], [18, -42], [20, -92]][pose] || [16, -44];
-  const head = [[24 + 0.1, 0], [-34, -112], [34, -2], [-12, -104]][pose] || [24, 0];
-  // The club behind the arms on the backswing and finish, in front of them at address and impact.
+  // His shadow on the grass (the trees' sun, upper left: thrown right and down a little).
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
+  ctx.beginPath(); ctx.ellipse(gx + 1.2 * u, gy - 0.2 * u, 5 * u, 1.6 * u, 0, 0, Math.PI * 2); ctx.fill();
+  // Hands and club head, by pose: at the ball, or swung away from / toward the target.
+  const hands = pose === 1 ? [gx + (-dx * 2 - sx * 0.5) * u, gy - 12 * u] : pose === 3 ? [gx + (dx * 2 + sx * 0.5) * u, gy - 12.5 * u]
+    : [gx + sx * 3.6 * u, gy - 6.4 * u];
+  const head = pose === 1 ? [hands[0] - dx * 7 * u, hands[1] - 5 * u - Math.abs(dy) * 2 * u]
+    : pose === 3 ? [hands[0] + dx * 6 * u, hands[1] - 6 * u - Math.abs(dy) * 2 * u] : [bx, by];
   const club = () => {
-    ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = '#2b2f26';
-    ctx.beginPath(); ctx.moveTo(...P(hands[0], hands[1])); ctx.lineTo(...P(head[0], head[1])); ctx.stroke();
-    ctx.fillStyle = '#c9ced3'; ctx.strokeStyle = ink; ctx.lineWidth = line;
-    ctx.beginPath(); ctx.ellipse(...P(head[0], head[1]), 4 * s, 2.4 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = ink; ctx.lineWidth = Math.max(1.6, u * 1.3);
+    ctx.beginPath(); ctx.moveTo(hands[0], hands[1]); ctx.lineTo(head[0], head[1]); ctx.stroke();
+    ctx.strokeStyle = '#d7dbe0'; ctx.lineWidth = Math.max(0.8, u * 0.6);
+    ctx.beginPath(); ctx.moveTo(hands[0], hands[1]); ctx.lineTo(head[0], head[1]); ctx.stroke();
+    box([head[0] - 1.1 * u - o, head[1] - 0.8 * u - o, 2.2 * u + 2 * o, 1.6 * u + 2 * o], ink);
+    box([head[0] - 1.1 * u, head[1] - 0.8 * u, 2.2 * u, 1.6 * u], '#eef0f2');
   };
-  if (pose === 1 || pose === 3) club();
-  // Legs, a slight knee flex, and shoes.
-  shape([[-12, -50], [-3, -50], [-4, -26], [-6, -4], [-13, -4], [-11, -27]], '#5b6774');
-  shape([[1, -50], [10, -50], [11, -27], [12, -4], [5, -4], [3, -26]], '#66727f');
-  shape([[-16, -5], [-5, -5], [-4, 1], [-17, 1]], '#f4f4f2');
-  shape([[2, -5], [14, -5], [15, 1], [2, 1]], '#f4f4f2');
-  // The polo, leaning over the ball at address (the spine tilts toward the ball).
-  shape([[-12, -52], [11, -52], [15, -78], [-4, -82]], '#eef2f6');
-  shape([[-12, -54], [11, -54], [11, -50], [-12, -50]], '#2c3440');   // belt
-  // Arms: from the shoulder to the hands.
-  ctx.strokeStyle = ink; ctx.lineWidth = Math.max(1.6, 6.5 * s);
-  ctx.beginPath(); ctx.moveTo(...P(8, -76)); ctx.lineTo(...P(hands[0], hands[1])); ctx.stroke();
-  ctx.strokeStyle = '#d9a06a'; ctx.lineWidth = Math.max(0.8, 4.2 * s);
-  ctx.beginPath(); ctx.moveTo(...P(8, -76)); ctx.lineTo(...P(hands[0], hands[1])); ctx.stroke();
-  ctx.strokeStyle = '#eef2f6'; ctx.lineWidth = Math.max(0.8, 4.6 * s);   // short sleeve
-  ctx.beginPath(); ctx.moveTo(...P(8, -76)); ctx.lineTo(...P(8 + (hands[0] - 8) * 0.25, -76 + (hands[1] + 76) * 0.25)); ctx.stroke();
-  // Head, cap and brim (facing the ball).
-  ctx.fillStyle = '#d9a06a'; ctx.strokeStyle = ink; ctx.lineWidth = line;
-  ctx.beginPath(); ctx.arc(...P(9, -89), 8 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  shape([[1, -91], [17, -91], [15, -98], [9, -101], [3, -98]], '#ffffff');
-  shape([[15, -92], [24, -91], [24, -89], [15, -89]], '#ffffff');
-  // Gloved hands.
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.arc(...P(hands[0], hands[1]), 3.4 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (pose === 1 || pose === 3) club();                       // behind him at the top and the finish
+  // The outline first (every block grown by `o`), then the colours.
+  for (const [r] of PARTS) { const [x, y, w, hh] = R(...r); box([x - o, y - o, w + 2 * o, hh + 2 * o], ink); }
+  for (const [r, fill] of PARTS) box(R(...r), fill);
+  // Hands (gloved) where the club is held.
+  box([hands[0] - u - o, hands[1] - u - o, 2 * u + 2 * o, 2 * u + 2 * o], ink);
+  box([hands[0] - u, hands[1] - u, 2 * u, 2 * u], '#ffffff');
   if (pose !== 1 && pose !== 3) club();
   ctx.restore();
 }
@@ -2382,7 +2396,7 @@ export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball
     const left = hits(right) && !hits([gx - 1 - w, gy - poleH + 1, w, 19]);
     const box = drawFlagstick(ctx, gx, gy, poleH, m.n, { left, cloth: tiled.pal.pin, pole: tiled.pal.pinPole });
     cloths.push(box);
-    spots.push({ i, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 });
+    spots.push({ i, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2, box });
   });
   // The ball, when the map was opened from a hole being played.
   if (ball) {

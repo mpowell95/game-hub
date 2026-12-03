@@ -553,7 +553,10 @@
   animation: gf-banner 2.4s ease-out forwards;
 }
 .gf-root .gf-banner b { font-size: 34px; font-weight: 800; text-shadow: var(--gf-shadow); letter-spacing: .01em; }
-.gf-root .gf-banner span { font-size: 14px; font-weight: 700; color: var(--gf-ink); text-shadow: var(--gf-shadow); }
+/* The sub-line sits on its own dark backing at 16px (2026-12-03, Bay Club's playtest: 14px white with no
+   backing was hard to read over a bright fairway). */
+.gf-root .gf-banner span { font-size: 16px; font-weight: 700; color: #fff; text-shadow: none;
+  background: rgba(12, 18, 8, .78); border-radius: 10px; padding: 5px 12px; max-width: calc(100% - 32px); text-wrap: balance; }
 @keyframes gf-banner {
   0% { opacity: 0; transform: translateY(8px); }
   12% { opacity: 1; transform: translateY(0); }
