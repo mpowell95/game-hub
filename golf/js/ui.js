@@ -4632,6 +4632,29 @@ class GolfGame {
     const multi = groups.length > 1;
     const now = (i) => (i === this.pos ? ' class="is-now"' : '');
     const total = (a, b, f) => { let s = 0; for (let i = a; i < b; i++) s += f(i); return s; };
+    // NINE OR EIGHTEEN HOLES READ DOWN, A NINE TO A COLUMN (2026-12-03, Matt: "looks very cluttered
+    // with the yardages. we might not be able to do 9 and 9 like a real scorecard"): holes down the
+    // side, Par / Yds / Score across, Out or In at the foot; eighteen = the two nines side by side.
+    // A three-hole set keeps the card read across.
+    if (idx.length > 3) {
+      const cols = groups.map(([a, b], gi) => {
+        const lbl = groups.length > 1 ? (gi === 0 ? t('sc_out') : t('sc_in')) : holes[a] && holes[a].n === 10 ? t('sc_in') : t('sc_out');
+        let got = 0; let any = false;
+        const rows = [];
+        for (let i = a; i < b; i++) {
+          const sc = this.scores[i]; const mark = this._scoreMark(sc, holes[i].par);
+          if (Number.isFinite(sc)) { got += sc; any = true; }
+          rows.push(`<tr${now(i)}><th>${holes[i].n}</th><td>${holes[i].par}</td><td>${Math.round(holes[i].cardYards)}</td><td class="gf-scard__s">${Number.isFinite(sc) ? `<i class="gf-mark${mark ? ` is-${mark}` : ''}">${sc}</i>` : ''}</td></tr>`);
+        }
+        return `<table class="gf-scard gf-scard--v">
+          <tr class="gf-scard__head"><th>${esc(t('sc_hole'))}</th><td>${esc(t('sc_par'))}</td><td>${esc(t('sc_yds_s'))}</td><td>${esc(t('sc_score'))}</td></tr>
+          ${rows.join('')}
+          <tr class="gf-scard__foot"><th>${esc(lbl)}</th><td>${total(a, b, (i) => holes[i].par)}</td><td>${Math.round(total(a, b, (i) => holes[i].cardYards))}</td><td class="gf-scard__s">${any ? got : ''}</td></tr>
+        </table>`;
+      }).join('');
+      return `<div class="gf-scard__wrap gf-scard__wrap--v${groups.length > 1 ? ' is-two' : ''}">${cols}</div>${this._cardTotalHTML(idx, holes)}`;
+    }
+
     const tables = groups.map(([a, b], gi) => {
       const cols = []; for (let i = a; i < b; i++) cols.push(i);
       const lbl = !multi ? (idx.length === 9 && holes[0] && holes[0].n === 10 ? t('sc_in') : idx.length === 9 ? t('sc_out') : t('sc_total')) : gi === 0 ? t('sc_out') : t('sc_in');
@@ -4647,11 +4670,15 @@ class GolfGame {
         }).join('')}<td class="gf-scard__tot">${any ? got : ''}</td></tr>
       </table>`;
     }).join('');
+    return `<div class="gf-scard__wrap">${tables}</div>${this._cardTotalHTML(idx, holes)}`;
+  }
+
+  _cardTotalHTML(idx, holes) {
     const playedIdx = idx.map((_, i) => i).filter((i) => Number.isFinite(this.scores[i]));
     const strokes = playedIdx.reduce((x, i) => x + this.scores[i], 0);
     const toPar = strokes - playedIdx.reduce((x, i) => x + holes[i].par, 0);
     const toParTxt = toPar === 0 ? t('to_par_even') : toPar < 0 ? t('to_par_under', { n: -toPar }) : t('to_par_over', { n: toPar });
-    return `<div class="gf-scard__wrap">${tables}</div>${playedIdx.length ? `<div class="gf-result__total">${esc(t('sc_total_line', { n: strokes, par: toParTxt }))}</div>` : ''}`;
+    return `${playedIdx.length ? `<div class="gf-result__total">${esc(t('sc_total_line', { n: strokes, par: toParTxt }))}</div>` : ''}`;
   }
 
   /** THE ROUND'S SCORECARD, from the pause menu (2026-12-03, Matt: yes to "scorecard and map in the
