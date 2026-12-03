@@ -974,3 +974,44 @@ html[lang="es"] .ba-root .ba-pop.is-extra { font-size: min(36px, 6.4vw); }   /* 
 .ba-root .ba-coach-bubble.is-below .ba-coach-arrow { top: -12px; border-right: 0; border-bottom: 0; }
 .ba-root .ba-coach-bubble.is-above .ba-coach-arrow { bottom: -12px; border-left: 0; border-top: 0; }
 .ba-root .ba-coach-swaparrow { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
+
+/* --- rules v6 (2026-12-03, admin devices only): one-at-a-time team pick, aim, a bomb's pieces, the berry shop ------------ */
+.ba-root .ba-draft.is-alt .ba-slots { display: flex; gap: 8px; }
+.ba-root .ba-draft.is-alt .ba-slot, .ba-root .ba-draft.is-alt .ba-slot.is-empty { width: 66px; height: 74px; }
+.ba-root .ba-draft.is-alt .ba-slot-art svg { width: 54px; height: 54px; }
+.ba-root .ba-draft.is-alt .ba-slot-gem { top: 9px; right: 4px; width: 22px; height: 22px; }
+.ba-root .ba-draft.is-alt .ba-slot-gem svg { width: 22px; height: 22px; }
+.ba-root .ba-slot.is-foe { background: #E0532F; }
+.ba-root .ba-slot.is-foe.is-empty { background: var(--bas-line); }
+.ba-root .ba-pick.is-gone { opacity: .3; }
+.ba-root .ba-pick.is-gone .ba-pick-art::before { background: #E0532F; }
+@media (max-width: 380px) { .ba-root .ba-draft.is-alt .ba-slot, .ba-root .ba-draft.is-alt .ba-slot.is-empty { width: 58px; height: 66px; } .ba-root .ba-draft.is-alt .ba-slot-art svg { width: 46px; height: 46px; } }
+
+.ba-root .ba-aim { position: absolute; inset: 0; z-index: 5; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; padding: 2px; }
+.ba-root .ba-aim-q {
+  appearance: none; border: 3px dashed var(--ba-el, #ffce3a); border-radius: 12px; background: rgba(0, 0, 0, .28); color: #fff;
+  display: grid; place-items: center; cursor: pointer; touch-action: manipulation; padding: 0;
+  animation: ba-aim-pulse 1.1s ease-in-out infinite;
+}
+.ba-root .ba-aim-q svg { width: 40px; height: 40px; filter: drop-shadow(0 1px 2px #000); }
+.ba-root .ba-aim-q:active { background: rgba(255, 206, 58, .35); }
+.ba-root .ba-aim-tag {
+  position: absolute; left: 50%; top: -34px; transform: translateX(-50%); white-space: nowrap; font-size: 18px; font-weight: 900;
+  color: #fff; background: rgba(0, 0, 0, .7); padding: 3px 14px; border-radius: 999px; pointer-events: none;
+}
+@keyframes ba-aim-pulse { 50% { background: rgba(255, 206, 58, .18); } }
+@media (prefers-reduced-motion: reduce) { .ba-root .ba-aim-q { animation: none; } }
+
+.ba-root .ba-pot-title { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.ba-root .ba-pot-title svg { width: 40px; height: 40px; color: #d42a4a; }
+.ba-root .ba-pot-title b { font-size: 30px; font-weight: 900; color: #fff; }
+.ba-root .ba-pot-row { width: 100%; display: flex; justify-content: center; gap: 10px; }
+.ba-root .ba-potbtn {
+  appearance: none; flex: 1 1 0; min-width: 0; min-height: 120px; border-radius: 16px; border: 3px solid var(--ba-el, #ffce3a);
+  background: rgba(255, 255, 255, .08); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; cursor: pointer; touch-action: manipulation; padding: 8px 4px;
+}
+.ba-root .ba-potbtn-art svg { width: 64px; height: 64px; }
+.ba-root .ba-potbtn b { font-size: 20px; font-weight: 900; white-space: nowrap; }
+.ba-root .ba-stat-berry.is-shop { cursor: pointer; border-radius: 10px; box-shadow: 0 0 0 2px #ffce3a; padding: 0 4px; }
+.ba-root .ba-badge.is-chill svg { filter: drop-shadow(0 0 4px #bfe6ff); }

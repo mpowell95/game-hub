@@ -6,7 +6,7 @@
 //          leaves both teams, and marks down what the other side could do next (2026-11-22)
 // `rand` is the caller's (the UI's Math.random, the soak's seeded one); the match's own RNG is
 // never touched, so the computer cannot change the board it is thinking about.
-import { apply, legalMoves, previewSwap, evolveOptions } from './engine.js';
+import { apply, legalMoves, previewSwap, evolveOptions, quadCells, SHOP_COST } from './engine.js';
 import { BY_ID, specialOf, costOf, BERRIES_TO_EVOLVE } from './monsters.js';
 
 export const LEVELS = ['easy', 'medium', 'hard'];
@@ -25,7 +25,7 @@ const HARD_MIN_ROUNDS = 3;
 function specialValue(id, evo, rv) {
   const sp = specialOf(id, evo, rv || 1);
   return (sp.dmg || 0) + (sp.heal || 0) * 0.7 + (sp.shield || 0) * 0.7 + (sp.drain || 0) * 2
-    + (sp.freeze ? 6 : 0) + (sp.chain || 0) * 2 + (sp.curse ? sp.curse.tick * sp.curse.turns : 0)
+    + (sp.freeze ? 6 : 0) + (sp.chill ? 6 : 0) + (sp.chain || 0) * 2 + (sp.curse ? sp.curse.tick * sp.curse.turns : 0)
     + (sp.rows ? 4 * sp.rows : 0) + (sp.convert ? sp.convert : 0);
 }
 
@@ -90,8 +90,62 @@ export function chooseEvolve(state, side) {
   return best;
 }
 
+/** v6: a decision the engine is waiting for (`state.wait`): where a board attack lands, or who gets a bomb's pieces. */
+export function decideWait(state, level = 'medium', rand = Math.random) {
+  const w = state.wait, sd = state.sides[w.side];
+  if (w.t === 'aim') {
+    if (level === 'easy') return { type: 'aim', q: Math.floor(rand() * 4) };
+    const partner = sd.mons[1 - w.mon], pel = partner ? BY_ID[partner.id].el : null;
+    const sp = specialOf(sd.mons[w.mon].id, sd.mons[w.mon].evo, state.rv || 1);
+    let best = 0, bestV = -Infinity;
+    for (let q = 0; q < 4; q++) {
+      const cells = quadCells(q);
+      // A convert wants pieces to turn (not already the partner's colour); a clear wants the partner's colour.
+      const v = cells.filter((i) => state.board[i] && (sp.convert ? state.board[i].k !== pel : (pel === 'all' ? true : state.board[i].k === pel))).length + rand() * 0.5;
+      if (v > bestV) { bestV = v; best = q; }
+    }
+    return { type: 'aim', q: best };
+  }
+  const n = w.n | 0;
+  if (level === 'easy') { const r = rand(); return { type: 'pick', to: r < 0.34 ? 'b' : r < 0.67 ? 0 : 1 }; }
+  let best = 'b';
+  let bestV = sd.mons.some((m) => !m.evo) ? (sd.berries + 2 >= BERRIES_TO_EVOLVE ? 7 : 3.5) : 2.5;
+  sd.mons.forEach((m, mi) => {
+    const cost = costOf(m.id, state.rv || 1), room = Math.max(0, 2 * cost - m.energy);
+    const gain = BY_ID[m.id].el === 'all' ? Math.floor(Math.min(n, room * 2) / 2) : Math.min(n, room);
+    const v = gain * (1 + m.energy / cost) + (m.energy < cost && m.energy + gain >= cost ? 8 : 0) + rand() * 0.1;
+    if (v > bestV) { bestV = v; best = mi; }
+  });
+  return { type: 'pick', to: best };
+}
+
+/** v6: apply a move, then settle every decision it asks for the quick way (the computer's look-ahead). */
+function applyAuto(st, mv, rand) {
+  let r = apply(st, mv);
+  for (let k = 0; k < 8 && r.ok && r.state.wait && r.state.winner == null; k++) {
+    const nx = apply(r.state, decideWait(r.state, 'medium', rand));
+    if (!nx.ok) break;
+    r = nx;
+  }
+  return r;
+}
+
+/** v6 berry shop: Medium and Hard spend 2 berries when they would do nothing else (both evolved), or to stay alive. */
+function shopMove(state, level) {
+  if ((state.rv || 1) < 6 || level === 'easy' || state.wait) return null;
+  const sd = state.sides[state.turn];
+  if (sd.berries < SHOP_COST) return null;
+  const allEvo = sd.mons.every((m) => m.evo);
+  if (!allEvo && !(sd.hp <= 20 && sd.berries < BERRIES_TO_EVOLVE)) return null;
+  const healOK = state.turnNo <= 40 && sd.hp <= sd.maxHp - 5;
+  return { type: 'buy', item: healOK ? 'heal' : 'shield' };
+}
+
 export function chooseMove(state, level, rand = Math.random, opts = {}) {
   const side = state.turn;
+  if (state.wait) return decideWait(state, level, rand);
+  const buy = shopMove(state, level);
+  if (buy) return buy;
   if (level === 'hard') {
     const mv = hardMove(state, side, rand, opts);
     if (mv) return mv;
@@ -132,6 +186,7 @@ function sideValue(st, side) {
   if (sd.mons.some((m) => !m.evo)) v += Math.min(sd.berries, BERRIES_TO_EVOLVE) * (sd.berries >= BERRIES_TO_EVOLVE ? 3 : 1.8);
   v -= sd.curse.left * sd.curse.tick;
   if (sd.frozen) v -= 6;
+  if (sd.chill) v -= 5;
   return v;
 }
 
@@ -156,7 +211,7 @@ function replyGain(st, rand) {
   const opp = st.turn, base = evalFor(st, opp);
   let best = 0;
   for (const { mv } of candidates(st, opp, HARD_REPLY)) {
-    const r = apply(guessOf(st, rand), mv);
+    const r = applyAuto(guessOf(st, rand), mv, rand);
     if (r.ok) best = Math.max(best, evalFor(r.state, opp) - base);
   }
   return best;
@@ -169,7 +224,7 @@ function planValue(st, side, rand, depth) {
   if (depth >= 3) return evalFor(st, side);
   let best = -Infinity;
   for (const { mv } of candidates(st, side, HARD_SECOND)) {
-    const r = apply(guessOf(st, rand), mv);
+    const r = applyAuto(guessOf(st, rand), mv, rand);
     if (r.ok) best = Math.max(best, planValue(r.state, side, rand, depth + 1));
   }
   return best === -Infinity ? evalFor(st, side) : best;
@@ -183,7 +238,7 @@ function hardMove(state, side, rand, opts = {}) {
   const sum = cands.map(() => 0), n = cands.map(() => 0);
   for (let k = 0; k < HARD_GUESSES; k++) {
     cands.forEach(({ mv }, i) => {
-      const r = apply(guessOf(state, rand), mv);
+      const r = applyAuto(guessOf(state, rand), mv, rand);
       if (r.ok) { sum[i] += planValue(r.state, side, rand, 1); n[i]++; }
     });
     if (k + 1 >= HARD_MIN_ROUNDS && opts.now && opts.until && opts.now() >= opts.until) break;
@@ -195,6 +250,18 @@ function hardMove(state, side, rand, opts = {}) {
     if (v > bestV) { bestV = v; best = mv; }
   });
   return best;
+}
+
+/** v6 team pick, one at a time (Matt, 2026-12-03: "Player locks in 1 monster, then the computer picks 1 monster, then the player,
+ *  then the computer. you cannot choose a monster that's already been chosen."): ONE monster for the computer, not already picked
+ *  and not of its first pick's element. Easy and Medium stick to the starters; Hard picks from everything the player has unlocked. */
+export function chooseOne(level, unlocked, taken, mine = [], rand = Math.random) {
+  const starters = unlocked.filter((id) => !BY_ID[id].unlock);
+  const okEl = (id) => !mine.some((x) => BY_ID[x].el === BY_ID[id].el);
+  let pool = (level === 'hard' ? unlocked : starters).filter((id) => !taken.includes(id) && okEl(id));
+  if (!pool.length) pool = unlocked.filter((id) => !taken.includes(id) && okEl(id));
+  if (!pool.length) pool = Object.keys(BY_ID).filter((id) => !taken.includes(id) && okEl(id));
+  return pool[Math.floor(rand() * pool.length)] || null;
 }
 
 /** The computer's draft: two different monsters, not the ones the player took. Easy and Medium

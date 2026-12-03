@@ -17,12 +17,17 @@ import { loadProfile } from '../../js/profile-store.js';
 import { diffShapeSVG, tierOf } from '../../js/difficulty-tiers.js';
 import { STRINGS } from './strings.js';
 import * as E from './engine.js';
-import { chooseMove, chooseTeam, HARD_BUDGET_MS } from './cpu.js';
-import { MONSTERS, BY_ID, unlockedIds, specialOf, costOf, RULES_VERSION, ELEMENT_COLOR, ELEMENTS, monName, BERRIES_TO_EVOLVE } from './monsters.js';
+import { chooseMove, chooseTeam, chooseOne, HARD_BUDGET_MS } from './cpu.js';
+import { isAdminDevice } from '../../js/admin-config.js';
+import { MONSTERS, BY_ID, unlockedIds, specialOf, costOf, RULES_VERSION, NEXT_RULES, ELEMENT_COLOR, ELEMENTS, monName, BERRIES_TO_EVOLVE } from './monsters.js';
 import { monsterSVG, gemSVG, elementBadge, arenaSVG, lobbyBG } from './art.js';
 import { mirror, mirrorEvents, entryOf, moveOf, teamMode, onlineMode, matchDetail } from './online.js';
 /** A match vs the computer: the player's drafted team (side 0) and who opened. */
-const modeOf = (s) => ({ ...teamMode(s, 0), first: s && s.first === 1 ? 'them' : 'me' });
+const modeOf = (s) => ({ ...teamMode(s, 0), first: s && s.first === 1 ? 'them' : 'me', ...(s && s.rv >= 6 ? { rules: 'v' + s.rv } : {}) });
+/** Rules v6 (2026-12-03, Matt: "Go. Admin only"): ADMIN DEVICES ONLY, matches vs the computer, until Matt says "release it".
+ *  Online matches and every other phone stay on RULES_VERSION. Plan: game-hub-server docs/BATTLE-ARENA-REDESIGN-2026-12-03.md. */
+const v6On = () => { try { return isAdminDevice(); } catch { return false; } };
+const screenRv = () => (v6On() ? NEXT_RULES : RULES_VERSION);
 import { playAttack, evolveScene } from './attacks.js';
 import { noteTipShown, noteTipDone } from '../../js/tips-log.js';
 
@@ -150,6 +155,7 @@ function effectLines(sp) {
   if (sp.shield) out.push(t('fx_shield', { n: sp.shield }));
   if (sp.drain) out.push(t('fx_drain', { n: sp.drain }));
   if (sp.freeze) out.push(t('fx_freeze'));
+  if (sp.chill) out.push(t('fx_chill'));
   if (sp.curse) out.push(t('fx_curse', { n: sp.curse.tick, k: sp.curse.turns }));
   if (sp.chain) out.push(t('fx_chain', { n: sp.chain }));
   if (sp.rows) out.push(sp.rows === 1 ? t('fx_rows1') : t('fx_rowsN', { n: sp.rows }));
@@ -178,6 +184,7 @@ function tileLines(sp) {
   if (sp.shield) out.push(t('tx_shield', { n: sp.shield }));
   if (sp.drain) out.push(t('tx_drain', { n: sp.drain }));
   if (sp.freeze) out.push(t('tx_freeze'));
+  if (sp.chill) out.push(t('tx_chill'));
   if (sp.curse) out.push(t('tx_curse', { n: sp.curse.tick, k: sp.curse.turns }));
   if (sp.chain) out.push(t('tx_chain', { n: sp.chain }));
   if (sp.rows) out.push(sp.rows === 1 ? t('tx_rows') : t('tx_rowsN', { n: sp.rows }));
@@ -189,6 +196,8 @@ function tileLines(sp) {
 
 /** How to play > Powers: every word a monster's power uses, defined (strings `pw_*` = the word, `pw_*_d` = what it does). */
 const POWER_KEYS = ['pw_dmg', 'pw_heal', 'pw_shield', 'pw_drain', 'pw_freeze', 'pw_curse', 'pw_chain', 'pw_rows', 'pw_col', 'pw_block', 'pw_convert', 'pw_all'];
+/** Rules v6's list: Chill for Freeze, plus Aim. */
+const powerKeys = () => (v6On() ? POWER_KEYS.map((k) => (k === 'pw_freeze' ? 'pw_chill' : k)).concat('pw_aim') : POWER_KEYS);
 
 /** How to play's pictures (2026-11-13, Matt: "try to use images"): one small scene per rule, drawn from the
  *  game's own gems and monsters, 132x56. The words beside each are a caption, not the explanation. */
@@ -634,7 +643,7 @@ class BattleArena {
           ${Object.keys(HELP_PICS).map((k) => `<div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${HELP_PICS[k]()}</svg><span>${escapeHTML(t(k))}</span></div>`).join('')}
         </div>
         <div class="ba-help-pane" data-pane="powers" hidden>
-          ${POWER_KEYS.map((k) => `<div class="ba-pw-row"><b>${escapeHTML(t(k))}</b><span>${escapeHTML(t(k + '_d'))}</span></div>`).join('')}
+          ${powerKeys().map((k) => `<div class="ba-pw-row"><b>${escapeHTML(t(k))}</b><span>${escapeHTML(t(k + '_d'))}</span></div>`).join('')}
         </div>
       </div>`;
     this.root.appendChild(el);
@@ -659,19 +668,27 @@ class BattleArena {
     const unlocked = unlockedIds(wins);
     this.unlocked = unlocked;
     this.wins = wins;
-    this.picks = oneOfEach(this.settings.team.filter((id) => unlocked.includes(id)));
+    // Rules v6 vs the computer: the team pick is ONE AT A TIME (Matt, 2026-12-03: "Player locks in 1 monster, then the computer
+    // picks 1 monster, then the player, then the computer. you cannot choose a monster that's already been chosen.").
+    this.alt = !opts.onFight && v6On();
+    this.foePicks = [];
+    this.picks = this.alt ? [] : oneOfEach(this.settings.team.filter((id) => unlocked.includes(id)));
     // The same tiles as Monsters: name and power on each (Matt, 2026-11-14: "Why does this screen suck? We just redid the other one").
     const cells = MONSTERS.map((m) => this.tileHTML(m, true)).join('');
     this.root.innerHTML = `
       ${lobbyBG(true)}
-      <div class="ba-draft">
+      <div class="ba-draft${this.alt ? ' is-alt' : ''}">
         <div class="ba-draft-top">
           <button type="button" class="ba-iconbtn" data-role="back" aria-label="${t('back')}">${ICONS.back}</button>
-          <div class="ba-slots">
+          <div class="ba-slots">${this.alt ? `
             <div class="ba-slot" role="button" tabindex="0" data-slot="0"></div>
+            <div class="ba-slot is-foe" role="button" tabindex="0" data-foe="0"></div>
             <div class="ba-slot" role="button" tabindex="0" data-slot="1"></div>
+            <div class="ba-slot is-foe" role="button" tabindex="0" data-foe="1"></div>` : `
+            <div class="ba-slot" role="button" tabindex="0" data-slot="0"></div>
+            <div class="ba-slot" role="button" tabindex="0" data-slot="1"></div>`}
           </div>
-          <span class="ba-iconbtn-spacer"></span>
+          ${this.alt ? '' : '<span class="ba-iconbtn-spacer"></span>'}
         </div>
         <div class="ba-grid">${cells}</div>
         <div class="ba-draft-actions">
@@ -689,11 +706,16 @@ class BattleArena {
     this.on(grid, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } });
     this.on(this.root.querySelector('.ba-slots'), 'click', (e) => {
       const s = e.target.closest('.ba-slot');
-      const id = s && this.picks[Number(s.dataset.slot)];
+      const id = s && (s.dataset.foe != null ? this.foePicks[Number(s.dataset.foe)] : this.picks[Number(s.dataset.slot)]);
       if (id) this.showCard(id, { draft: true });
     });
     this.on(this.root.querySelector('[data-role="back"]'), 'click', () => (opts.onBack ? opts.onBack() : this.renderHome()));
     this.on(this.root.querySelector('[data-role="random"]'), 'click', () => {
+      if (this.alt) {
+        const pool = this.unlocked.filter((id) => this.canAltPick(id));
+        if (pool.length) this.altPick(pool[Math.floor(Math.random() * pool.length)]);
+        return;
+      }
       const pool = this.unlocked.slice();
       this.picks = [];
       while (this.picks.length < 2 && pool.length) {
@@ -703,21 +725,41 @@ class BattleArena {
       this.paintDraft();
     });
     this.on(this.root.querySelector('[data-role="fight"]'), 'click', (e) => {
-      if (this.picks.length !== 2) return;
+      if (this.picks.length !== 2 || (this.alt && this.foePicks.length !== 2)) return;
       // A set-aside match vs the computer would be thrown away: two taps, the button saying so.
       const btn = e.currentTarget;
       if (!opts.onFight && this.savedMatchPending() && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = t('quitLoss'); return; }
       this.settings.team = this.picks.slice();
       writeJSON(SETTINGS_KEY, this.settings);
       if (opts.onFight) opts.onFight(this.picks.slice());
-      else this.startMatch(this.picks.slice());
+      else this.startMatch(this.picks.slice(), this.alt ? this.foePicks.slice() : null);
     });
+  }
+
+  /** v6 alternating pick: may the player take this monster now? (not picked by anyone, not their own pick's element) */
+  canAltPick(id) {
+    const all = this.picks.concat(this.foePicks);
+    return this.picks.length < 2 && this.picks.length <= this.foePicks.length && !all.includes(id)
+      && !this.picks.some((x) => BY_ID[x].el === BY_ID[id].el) && this.unlocked.includes(id);
+  }
+
+  /** v6: the player locks in `id`; the computer answers with one of its own. */
+  altPick(id) {
+    if (!this.canAltPick(id)) return;
+    this.picks.push(id);
+    const foe = chooseOne(this.settings.diff, this.unlocked, this.picks.concat(this.foePicks), this.foePicks);
+    if (foe) this.foePicks.push(foe);
+    this.paintDraft();
+    const slot = this.root.querySelector(`.ba-slot[data-foe="${this.foePicks.length - 1}"]`);
+    if (slot && !reducedMotion()) slot.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 420, delay: 250, easing: 'ease-out', fill: 'backwards' });
   }
 
   paintDraft() {
     const slots = this.root.querySelectorAll('.ba-slot');
-    slots.forEach((el, i) => {
-      const id = this.picks[i];
+    slots.forEach((el) => {
+      const foe = el.dataset.foe != null;
+      const i = Number(foe ? el.dataset.foe : el.dataset.slot);
+      const id = foe ? this.foePicks[i] : this.picks[i];
       el.classList.toggle('is-empty', !id);
       el.innerHTML = id ? `<div class="ba-slot-art">${monsterSVG(id)}</div><span class="ba-slot-gem">${elementBadge(BY_ID[id].el)}</span>` : '';
       el.setAttribute('aria-label', id ? BY_ID[id].name : String(i + 1));
@@ -725,11 +767,14 @@ class BattleArena {
     for (const c of this.root.querySelectorAll('.ba-pick')) {
       const id = c.dataset.id;
       c.classList.toggle('is-on', this.picks.includes(id));
+      c.classList.toggle('is-gone', !!this.alt && this.foePicks.includes(id));
       // Dimmed: the element of a picked monster is taken (a tap swaps it in instead).
       c.classList.toggle('is-taken', !this.picks.includes(id) && this.picks.some((x) => BY_ID[x] && BY_ID[id] && BY_ID[x].el === BY_ID[id].el));
     }
     const fight = this.root.querySelector('[data-role="fight"]');
-    if (fight) fight.disabled = this.picks.length !== 2;
+    if (fight) fight.disabled = this.picks.length !== 2 || (this.alt && this.foePicks.length !== 2);
+    const rnd = this.root.querySelector('[data-role="random"]');
+    if (rnd && this.alt) rnd.disabled = this.picks.length >= 2;
   }
 
   /** One monster tile (the draft, Monsters). Locked: a black silhouette, a lock and the wins still to
@@ -742,7 +787,7 @@ class BattleArena {
         <div class="ba-pick-art">${monsterSVG(m.id)}</div>
         ${locked ? '' : `<span class="ba-pick-gem">${elementBadge(m.el)}</span>`}
         ${locked ? `<span class="ba-pick-name is-lock">${ICONS.lock}${more}</span>` : named ? `<span class="ba-pick-name">${escapeHTML(m.name)}</span>
-        <span class="ba-pick-pow">${tileLines(specialOf(m.id, false)).map((l) => `<span>${escapeHTML(l)}</span>`).join('')}</span>` : ''}
+        <span class="ba-pick-pow">${tileLines(specialOf(m.id, false, screenRv())).map((l) => `<span>${escapeHTML(l)}</span>`).join('')}</span>` : ''}
       </div>`;
   }
 
@@ -777,7 +822,7 @@ class BattleArena {
   /** A monster's card: the big art, element + charge, its special, and both forms side by side (tap
    *  one to see it). In the draft it carries Pick / Remove. A LOCKED monster (draft, Monsters) is
    *  only its silhouette and the wins still to go. */
-  showCard(id, { draft = false, evolved = false, locked = false, rv = RULES_VERSION } = {}) {
+  showCard(id, { draft = false, evolved = false, locked = false, rv = screenRv() } = {}) {
     const m = BY_ID[id];
     if (!m) return;
     if (draft) locked = !this.unlocked.includes(id);
@@ -801,7 +846,7 @@ class BattleArena {
     };
     const form = (e) => `<button type="button" class="ba-form" data-evo="${e ? 1 : 0}" aria-pressed="${evo === e}"
         aria-label="${t(e ? 'evolved' : 'normal')}: ${escapeHTML(monName(id, e))}">${monsterSVG(id, e)}</button>`;
-    const action = !draft || locked ? '' : `<button type="button" class="ba-bigbtn" data-role="pick">${this.picks.includes(id) ? t('remove') : t('pick')}</button>`;
+    const action = !draft || locked || (this.alt && !this.canAltPick(id)) ? '' : `<button type="button" class="ba-bigbtn" data-role="pick">${this.picks.includes(id) ? t('remove') : t('pick')}</button>`;
     el.innerHTML = locked ? `
       <div class="gh-modal ba-card is-locked" role="dialog" aria-modal="true" aria-label="${t('locked')}">
         <button type="button" class="gh-modal__close" data-role="close" aria-label="${t('close')}">&times;</button>
@@ -831,6 +876,7 @@ class BattleArena {
     });
     const pick = el.querySelector('[data-role="pick"]');
     this.on(pick, 'click', () => {
+      if (this.alt) { close(); this.altPick(id); return; }
       // Never two of one element (Matt, 2026-11-14: "You shouldn't be able to choose 2 of the same"): picking a monster of a
       // picked one's element SWAPS them.
       const same = this.picks.find((x) => x !== id && BY_ID[x].el === BY_ID[id].el);
@@ -844,18 +890,19 @@ class BattleArena {
   }
 
   // --- a match ----------------------------------------------------------------------------------
-  startMatch(team) {
+  startMatch(team, foeGiven = null) {
     this.settleSavedMatch();
     const unlocked = unlockedIds(totalWins());
-    const foe = chooseTeam(this.settings.diff, unlocked, team);
+    const foe = foeGiven && foeGiven.length === 2 ? foeGiven : chooseTeam(this.settings.diff, unlocked, team);
+    const rv = screenRv();
     const rnd = () => { try { return (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0; } catch { return Math.floor(Math.random() * 4294967296) >>> 0; } };
     // The first-match tutorial (Matt, 2026-11-16: "the 3 in a row will show 3 tiles that match one of their selected monsters,
     // right? regardless of what they choose?"): while its first swap is unseen, the player moves first, on a board that has a
     // 3 in a row of their own colour (a seed is a seed: the board is still the RNG's, just one of the many that has one).
     const tutorial = !this.tipSeen('doSwap');
     const first = tutorial ? ME : this.settings.nextFirst;
-    let seed = rnd(), state = E.newMatch({ seed, teams: [team, foe], first, rv: RULES_VERSION });
-    for (let k = 0; tutorial && k < 60 && !ownLine(state, team); k++) { seed = rnd(); state = E.newMatch({ seed, teams: [team, foe], first, rv: RULES_VERSION }); }
+    let seed = rnd(), state = E.newMatch({ seed, teams: [team, foe], first, rv });
+    for (let k = 0; tutorial && k < 60 && !ownLine(state, team); k++) { seed = rnd(); state = E.newMatch({ seed, teams: [team, foe], first, rv }); }
     this.diff = this.settings.diff;
     this.link = null;
     this.state = this.canon = state;
@@ -1026,6 +1073,8 @@ class BattleArena {
     this.on(this.root.querySelector('.ba-menu'), 'click', () => this.showPause());
     this.on(this.root.querySelector('.ba-stagebtn'), 'click', () => this.showStage());
     this.on(this.root.querySelector('.ba-field'), 'click', (e) => this.onMonTap(e));
+    const myBerries = this.sideEl(ME) && this.sideEl(ME).querySelector('.ba-stat-berry');
+    if (myBerries) this.on(myBerries, 'click', () => this.showShop());
     this.offViewport = onViewportResize(() => this.fit());
     this.fit();
     this.buildTiles();
@@ -1163,7 +1212,7 @@ class BattleArena {
 
   canInput() {
     const s = this.state;
-    return !!s && this.screen === 'battle' && !this.busy && s.winner == null && s.turn === ME && !(this._tip && this._tip.block);
+    return !!s && this.screen === 'battle' && !this.busy && s.winner == null && s.turn === ME && !s.wait && !(this._tip && this._tip.block);
   }
 
   /** Swipe a tile into its neighbour, or tap one then the other. Bound to the board only. */
@@ -1267,7 +1316,10 @@ class BattleArena {
       const m = res.move || res.lg;
       if (m) {
         if (!this._bj) this._bj = { mv: [], t0: Date.now(), res: 1 };
-        if (this._bj.mv.length < 300) this._bj.mv.push([m.side, m.type === 'swap' ? 's' : m.type === 'evolve' ? 'e' : 'p', m.type === 'swap' ? m.a : m.mon, m.type === 'swap' ? m.b : null, this.canon.moveNo | 0, Date.now() - this._bj.t0]);
+        // v6 decisions: 'a' aim (quadrant), 'k' a bomb's pieces (monster or 'b'), 'b' the berry shop (item).
+        const code = { swap: 's', evolve: 'e', aim: 'a', pick: 'k', buy: 'b' }[m.type] || 'p';
+        const arg = m.type === 'swap' ? m.a : m.type === 'aim' ? m.q : m.type === 'pick' ? m.to : m.type === 'buy' ? m.item : m.mon;
+        if (this._bj.mv.length < 300) this._bj.mv.push([m.side, code, arg, m.type === 'swap' ? m.b : null, this.canon.moveNo | 0, Date.now() - this._bj.t0]);
       }
     } catch { /* logging never blocks play */ }
     this.save();
@@ -1307,6 +1359,7 @@ class BattleArena {
     if (fresh) this._myTurns = (this._myTurns | 0) + 1;
     if (this._tip && this._tip.tg.note) this.hideTip(true);
     this.syncAll();
+    if (s.wait && s.wait.side === ME) { this.askWait(); return; }
     this.checkTips();
   }
 
@@ -1748,6 +1801,101 @@ class BattleArena {
 
   hideEvolve() { for (const p of this.root.querySelectorAll('.ba-evo-pill')) p.hidden = true; for (const m of this.root.querySelectorAll('.ba-mon')) m.classList.remove('is-evo-pick'); }
 
+  // --- rules v6: decisions (2026-12-03) ----------------------------------------------------------------------------------
+  /** The engine waits for this player: aim a board attack (a corner of the board), or give a bomb's pieces away. */
+  askWait() {
+    const s = this.state;
+    if (!s || !s.wait || s.wait.side !== ME || this.screen !== 'battle' || this.busy) return;
+    if (this.root.querySelector('.ba-aim, .ba-potcard')) return;
+    if (s.wait.t === 'aim') this.showAim(s.wait.mon); else this.showPot(s.wait.n | 0);
+  }
+
+  /** Aim: the board split into four corners (quadrant-level aim, Matt: "don't allow exact aiming"); the exact spot inside
+   *  the corner is the match's own dice. */
+  showAim(mi) {
+    const wrap = this.root.querySelector('.ba-boardwrap');
+    const board = this.root.querySelector('.ba-board');
+    if (!wrap || !board) return;
+    const m = this.state.sides[ME].mons[mi];
+    const el = document.createElement('div');
+    el.className = 'ba-aim';
+    el.style.setProperty('--ba-el', ELEMENT_COLOR[BY_ID[m.id].el] || '#ffce3a');
+    el.innerHTML = `<b class="ba-aim-tag">${escapeHTML(t('aimHint'))}</b>` + [0, 1, 2, 3].map((q) => `<button type="button" class="ba-aim-q" data-q="${q}" aria-label="${escapeHTML(t('aim'))} ${q + 1}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`).join('');
+    board.appendChild(el);
+    this.on(el, 'click', (e) => {
+      const b = e.target.closest('.ba-aim-q');
+      if (!b) return;
+      const st = this.state;
+      if (!st || !st.wait || st.wait.t !== 'aim' || this.busy) return;
+      const res = this.step({ type: 'aim', q: Number(b.dataset.q), side: ME });
+      if (!res.ok) return;
+      el.remove();
+      this.poke();
+      this.commit(res, true);
+    });
+  }
+
+  /** A bomb's pieces: all of them to one monster, or +2 berries. No X: the move waits for the answer. */
+  showPot(n) {
+    const sd = this.state.sides[ME];
+    const el = document.createElement('div');
+    el.className = 'gh-overlay ba-overlay';
+    const monBtn = (m, mi) => `<button type="button" class="ba-potbtn" data-to="${mi}" style="--ba-el:${ELEMENT_COLOR[BY_ID[m.id].el] || '#C9A2F0'}">
+        <span class="ba-potbtn-art">${monsterSVG(m.id, m.evo)}</span><b>+${n}</b></button>`;
+    el.innerHTML = `
+      <div class="gh-modal ba-evocard ba-potcard" role="dialog" aria-modal="true" aria-label="${escapeHTML(t('potTitle', { n }))}">
+        <div class="ba-pot-title">${gemSVG('bomb')}<b>${n}</b></div>
+        <div class="ba-pot-row">${sd.mons.map(monBtn).join('')}
+          <button type="button" class="ba-potbtn" data-to="b"><span class="ba-potbtn-art">${gemSVG('berry')}</span><b>${escapeHTML(t('potBerries'))}</b></button></div>
+      </div>`;
+    this.root.appendChild(el);
+    this.on(el, 'click', (e) => {
+      const b = e.target.closest('.ba-potbtn');
+      if (!b) return;
+      const st = this.state;
+      if (!st || !st.wait || st.wait.t !== 'pick' || this.busy) return;
+      const to = b.dataset.to === 'b' ? 'b' : Number(b.dataset.to);
+      const res = this.step({ type: 'pick', to, side: ME });
+      if (!res.ok) return;
+      el.remove();
+      this.poke();
+      this.commit(res, true);
+    });
+  }
+
+  /** The berry shop (v6): 2 berries = Shield 5 or Heal 5, no move spent. Opened from the player's berry count. */
+  canShop() {
+    const s = this.state;
+    return !!s && (s.rv || 1) >= 6 && !this.link && s.turn === ME && s.winner == null && !s.wait && !this.busy && s.sides[ME].berries >= E.SHOP_COST;
+  }
+  showShop() {
+    if (!this.canShop()) return;
+    const el = document.createElement('div');
+    el.className = 'gh-overlay ba-overlay';
+    el.innerHTML = `
+      <div class="gh-modal ba-evocard ba-potcard" role="dialog" aria-modal="true" aria-label="${escapeHTML(t('shopTitle'))}">
+        <button type="button" class="gh-modal__close" data-role="close" aria-label="${t('close')}">&times;</button>
+        <div class="ba-pot-title">${ICONS.berry}<b>${E.SHOP_COST}</b></div>
+        <div class="ba-pot-row">
+          <button type="button" class="ba-potbtn" data-item="shield"><span class="ba-potbtn-art">${ICONS.shield}</span><b>${escapeHTML(t('shopShield'))}</b></button>
+          <button type="button" class="ba-potbtn" data-item="heal"><span class="ba-potbtn-art">${ICONS.heart}</span><b>${escapeHTML(t('shopHeal'))}</b></button>
+        </div>
+      </div>`;
+    this.root.appendChild(el);
+    const close = () => el.remove();
+    this.on(el, 'click', (e) => {
+      if (e.target === el || e.target.closest('[data-role="close"]')) { close(); return; }
+      const b = e.target.closest('.ba-potbtn');
+      if (!b || !this.canShop()) return;
+      const res = this.step({ type: 'buy', item: b.dataset.item, side: ME });
+      if (!res.ok) return;
+      close();
+      this.poke();
+      this.commit(res, true);
+    });
+  }
+
   // --- the turn clock and the hint ----------------------------------------------------------------
   /** The move clock: 25 s a MOVE (reset after each), LIVE ONLINE MATCHES ONLY (Matt, 2026-10-24: never vs the
    *  computer). `this.timed` is false for every match today; when it is on, the clock runs only
@@ -1817,13 +1965,14 @@ class BattleArena {
     el.querySelector('.ba-hp-n').textContent = String(hp);
     el.classList.toggle('is-low', hp <= side.maxHp * 0.25);
     el.querySelector('.ba-stat-hp').setAttribute('aria-label', `${t('hp')} ${hp} / ${side.maxHp}`);
-    const allEvo = side.mons.every((m) => m.evo);
+    const allEvo = side.mons.every((m) => m.evo) && (this.state.rv || 1) < 6;   // v6: berries also buy from the shop
     const b = el.querySelector('.ba-stat-berry');
     b.hidden = allEvo;
+    b.classList.toggle('is-shop', sd === ME && this.canShop());
     b.querySelector('.ba-berry-n').textContent = `${side.berries}/${BERRIES_TO_EVOLVE}`;
     b.setAttribute('aria-label', t('berries', { n: side.berries }));
     let badges = '';
-    if (side.frozen) badges += `<span class="ba-badge">${ICONS.snow}</span>`;
+    if (side.frozen || side.chill) badges += `<span class="ba-badge${side.chill ? ' is-chill' : ''}">${ICONS.snow}</span>`;
     if (side.curse && side.curse.left > 0) badges += `<span class="ba-badge">${ICONS.hex}<b>${side.curse.left}</b></span>`;
     el.querySelector('.ba-badges').innerHTML = badges;
   }
@@ -1868,7 +2017,7 @@ class BattleArena {
     const cost = costOf(m.id, this.state.rv || 1);
     const e = energyOverride != null ? energyOverride : m.energy;
     el.querySelector('.ba-bar-fill').style.transform = `scaleX(${Math.min(1, e / cost)})`;
-    el.querySelector('.ba-bar-txt').textContent = `${e}/${cost}`;
+    el.querySelector('.ba-bar-txt').textContent = e > cost ? `${cost}/${cost} +${e - cost}` : `${e}/${cost}`;   // v6: kept past full
     el.classList.toggle('is-full', e >= cost);
     el.setAttribute('aria-label', `${monName(m.id, m.evo)}, ${t('energy', { n: e, max: cost })}`);
   }
@@ -1906,7 +2055,7 @@ class BattleArena {
         <div class="ba-stage-hex">${gemSVG('bomb', 5)}</div>
         <b class="ba-stage-name">${escapeHTML(t('stage_boiler'))}</b>
         <div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${HELP_PICS.helpBomb()}</svg><span>${escapeHTML(t('stageBomb'))}</span></div>
-        <div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${STAGE_ZERO()}</svg><span>${escapeHTML(t('stageZero'))}</span></div>
+        ${(this.state && (this.state.rv || 1) >= 6) ? "" : `<div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${STAGE_ZERO()}</svg><span>${escapeHTML(t('stageZero'))}</span></div>`}
       </div>`;
     this.root.appendChild(el);
     const close = () => el.remove();
@@ -2366,6 +2515,21 @@ class BattleArena {
           await this.sleep(rm ? 200 : 520);
           break;
         }
+        case 'chill':
+          for (const a of this.teamArts(e.side)) this.burst(this.centre(a), '#bfe6ff', 10, 46, 8);
+          this.paintSide(e.side);
+          await this.sleep(rm ? 120 : 420);
+          break;
+        case 'chilled': {
+          const a = this.teamArts(e.side)[0];
+          if (a) this.pop(this.centre(a), escapeHTML(t('chilled')), '', 1100);
+          this.paintSide(e.side);
+          await this.sleep(rm ? 120 : 380);
+          break;
+        }
+        case 'buy':
+          this.paintSide(e.side);
+          break;
         case 'curse':
           for (const a of this.teamArts(e.side)) this.burst(this.centre(a), '#9b6fe0', 10, 46, 8);
           this.paintSide(e.side);
@@ -2380,7 +2544,7 @@ class BattleArena {
             const el = this.tiles.get(tile.id);
             if (!el) continue;
             this.setTileArt(el, tile);
-            this.burst(this.cellCentre(i), ELEMENT_COLOR.leaf, 5, 24, 7);
+            this.burst(this.cellCentre(i), ELEMENT_COLOR[e.k] || ELEMENT_COLOR.leaf, 5, 24, 7);
             if (!rm) el.animate([{ transform: this.xy(i) + ' scale(0.3)' }, { transform: this.xy(i) + ' scale(1.2)', offset: 0.6 }, { transform: this.xy(i) }], { duration: 360, easing: 'ease-out' });
           }
           await this.sleep(380);
