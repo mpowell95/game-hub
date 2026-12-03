@@ -1158,6 +1158,11 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
   background: transparent; color: #e6ecf2; border: 2px solid transparent; border-radius: 10px; box-shadow: none;
   font-size: 17px; font-weight: 600;
 }
+/* The COURSE row sizes each name to itself (2026-12-03, three courses: at 360 px "Pine Valley" and "Fresh
+   Pond" ran past equal thirds), and a narrow phone takes it down to 15px. */
+.gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { flex: 1 1 auto; padding: 6px 6px; }
+@media (max-width: 389px) { .gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { font-size: 15px; padding: 6px 3px; } }
+@media (max-width: 339px) { .gf-root .gf-setup .gf-seg.gf-courseseg { flex-wrap: wrap; } .gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { flex: 1 1 40%; } }
 .gf-root .gf-setup .gf-seg .gf-btn.is-on {
   background: rgba(255, 206, 58, .14); color: #fff; border-color: var(--gf-gold); font-weight: 800; box-shadow: none;
 }
