@@ -2106,8 +2106,8 @@ export function drawSlope(ctx, hole, cam, sx, sy, pal, P = null, phi = 0) {
 export function slopeChevronGrid(mag) { return mag < 0.34 ? 1 : mag < 0.67 ? 2 : 3; }
 
 /** The golfer: how tall he stands, in yards (about 5 ft 9 in), and the least he is drawn, in px. */
-export const GOLFER_YD = 1.9;
-export const GOLFER_MIN_PX = 16;
+export const GOLFER_YD = 2.2;   // 1.9 until v1714 (Matt: "a bit bigger ... just a tiny bit")
+export const GOLFER_MIN_PX = 18;
 
 /** The golfer (REDRAWN 2026-12-03, Matt: "let's improve the player a lot. Make him a realistic size on
  *  the hole"). `h` is his height in px; he stands to the LEFT of the ball, feet on its ground line,
