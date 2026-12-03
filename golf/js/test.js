@@ -515,27 +515,21 @@ console.log('\n-- 8b. ONE TEMPO, AND A GREEN BAND THAT NARROWS WITH THE CLUB --'
         late === 'power' && s.power > 0, `got ${late} with power ${s.power}`);
     }
     {
-      // [KNOWN-BUG PROBE] THE FLOOR IS THE NEEDLE'S OWN DRAWN WIDTH, not a number somebody liked.
-      // The needle's key is 5 CSS px (ui.js's `needleAt(read.pos, 5, 2, ...)`) and the accuracy
-      // bar is a trapezoid 33.4 px along its inner edge and 51.5 px along its outer for the whole
-      // 2 * BAR_HALF window, so 5 px is 0.027 power units at the wide end. The floor is that wide
-      // end - refuse only while the needle has CERTAINLY not moved by its own width.
-      const A0 = SW.ARC_A0_DEG * Math.PI / 180, D = SW.ARC_DEG_PER_UNIT * Math.PI / 180;
-      const OUT_R = 54, BAND = 19, IN_R = OUT_R - BAND;
-      const polar = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
-      const ang = (v) => A0 + v * D;
-      const [tlx, tly] = polar(IN_R, ang(SW.BAR_HALF));
-      const [trx, tryy] = polar(IN_R, ang(-SW.BAR_HALF));
-      const [blx, bly] = polar(OUT_R, ang(SW.BAR_HALF));
-      const [brx, bry] = polar(OUT_R, ang(-SW.BAR_HALF));
-      const wide = Math.max(Math.hypot(trx - tlx, tryy - tly), Math.hypot(brx - blx, bry - bly));
-      const need = 5 / wide * 2 * SW.BAR_HALF;
-      ok('[KNOWN-BUG PROBE] the minimum tap is the needle\'s own width on the bar',
-        Math.abs(SW.MIN_TAP_POS - need) < 0.004,
-        `MIN_TAP_POS ${SW.MIN_TAP_POS} vs a ${wide.toFixed(1)} px bar = ${need.toFixed(4)}`);
-      // ...and the ui.js it is measured against still draws the needle that wide.
-      ok('...and ui.js still draws the needle 5 px wide',
-        /needleAt\(read\.pos, 5, 2,/.test(fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8')));
+      // [KNOWN-BUG PROBE] THE FLOOR IS NEVER WIDER THAN THE NEEDLE'S OWN DRAWN WIDTH. Refuse a tap only
+      // while the needle has CERTAINLY not moved by its own width. Written against the old 5 px needle
+      // on a 51.5 px trapezoid bar (floor = exactly that width); REWRITTEN 2026-12-03 to this invariant
+      // when Matt's meter-v3 redraw (docs/mockups/golf/meter-v3.html) made the bar the ring's own first
+      // stretch (radii 38-61) and the needle 9 px: the floor was kept, so the feel of the putter's
+      // first tap did not change, and the check is now that it stays under the needle's drawn width.
+      const D = SW.ARC_DEG_PER_UNIT * Math.PI / 180;
+      const uiNow = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+      const OUT_R = Number((uiNow.match(/const OUT_R = (\d+); const BAND = (\d+);/) || [])[1]);
+      const NEEDLE = Number((uiNow.match(/needleAt\(read\.pos, (\d+), \d+, '#ffffff'\)/) || [])[1]);
+      const wide = OUT_R * 2 * SW.BAR_HALF * D;     // the bar's outer arc, px
+      const need = NEEDLE / wide * 2 * SW.BAR_HALF;
+      ok('[KNOWN-BUG PROBE] the minimum tap is no wider than the needle drawn on the bar',
+        OUT_R > 0 && NEEDLE > 0 && SW.MIN_TAP_POS <= need && SW.MIN_TAP_POS > 0.01,
+        `MIN_TAP_POS ${SW.MIN_TAP_POS} vs a ${NEEDLE} px needle on a ${wide.toFixed(1)} px bar = ${need.toFixed(4)}`);
       // [KNOWN-BUG PROBE] A TAP THAT IS REFUSED MUST SAY SO, AND THE DEAD ZONE MUST LOOK ALIVE.
       // Matt, 2026-09-09, playing the released build: *"the putting double tap bug is back. I have
       // to click swing twice to get it to start moving."* MEASURED in a real browser: on the
@@ -550,7 +544,7 @@ console.log('\n-- 8b. ONE TEMPO, AND A GREEN BAND THAT NARROWS WITH THE CLUB --'
         ok('...and the CSS it needs is shipped',
           /\.gf-btn\.is-refused/.test(fs.readFileSync(new URL('../css/golf.css', import.meta.url), 'utf8')));
         ok('the needle charges while a dead zone runs down', /_chargeK\(now, read\)/.test(uiS)
-          && /needleAt\(read\.pos, 5 \+ 5 \* charge/.test(uiS));
+          && /needleAt\(read\.pos, 9 \+ 4 \* charge/.test(uiS));
         ok('...and the charge is off on the tutorial\'s still dial', /opts\.read \? 0 : this\._chargeK/.test(uiS));
       }
 
@@ -1723,19 +1717,12 @@ console.log('\n-- 12d. THE GREEN SLOPE READ, AND THE METER SCALE --');
     'Matt: "The 100 has the green line, which is good. but the others need lines as well."');
   ok('the green stripe IS the 100 % line', /arc\(0\.985, 1\.004/.test(ui));
 
-  // The lie readout is a picture of the surface, not the word.
-  // THE `!data-role="lie"` CLAUSE WAS DROPPED ON 2026-09-08, deliberately. It was written when the
-  // word REPLACED the picture, and the picture is the measured reference behaviour - that half is
-  // unchanged and is still asserted. What changed is that the word is now a CAPTION beside it:
-  // Matt, *"The % power bar isn't clear. It must say why. Rough, deep rough, bunker, etc."* Section
-  // 19 asserts the caption; this asserts the picture is still the readout.
-  ok('[KNOWN-BUG PROBE] the lie readout is a PICTURE of the surface',
-    /function lieArt\(kind, pal\)/.test(ui) && /data-role="lieart"/.test(ui));
-  ok('...and it paints from the SAME map the ground is painted from',
-    /fillsFor\(pal\)\[kind\]/.test(ui),
-    'a second colour table would let the tile show a green the course does not have');
-  ok('...and the lie name survives for a screen reader',
-    /setAttribute\('aria-label', t\(`lie_\$\{lie\}`\)\)/.test(ui));
+  // The lie readout WAS a picture of the surface (a probe pinned it, 2026-09). REWRITTEN 2026-12-03 to
+  // Matt's own call on the hud-v4 mockup: the picture is gone and the surface is a ROW in the
+  // right-hand box, "Rough 82%", shown only when it costs power ("it's unnecessary to say 100% ever").
+  ok('[KNOWN-BUG PROBE] the surface is named in words with its power, and only below 100 %',
+    !/function lieArt\(/.test(ui) && /this\.el\.lierow\.hidden = !\(L\.power < 1\)/.test(ui)
+    && /this\.el\.power\.textContent = L\.power < 1 \? `\$\{Math\.round\(L\.power \* 100\)\}%`/.test(ui));
 
   // [KNOWN-BUG PROBE] A LESSON CARET STANDS OFF THE METER AND POINTS AT IT.
   //
@@ -1765,7 +1752,7 @@ console.log('\n-- 12d. THE GREEN SLOPE READ, AND THE METER SCALE --');
     // the lesson runs put "75" 0.1 px from the top of the canvas at 13 px type.
     ok('...and only a tick a caret is under moves out of its way',
       /const near = hasMarks && marks\.some/.test(ui)
-      && /near \? CARET_GAP \+ CARET_LEN \+ 8 : 11/.test(ui));
+      && /near \? CARET_GAP \+ CARET_LEN \+ 8 : 16/.test(ui));
   }
 }
 

@@ -21,7 +21,7 @@ import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, clearLineToPin, startAim, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
-import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
+import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
 // moving to the next hole scrolls over the same picture rather than painting a new one. It is
@@ -115,63 +115,8 @@ function esc(v) {
  *  It shows the arrow AT ZERO too - the reference does, and Matt's note was that ours said "Wind
  *  Calm", which is a phrase the original never uses. Calm is greyed and points up; wind rotates it
  *  to its bearing and brightens it. */
-/** THE LIE READOUT IS A PICTURE, NOT A WORD.
- *
- *  Matt's list, from putting our screen beside the reference: ours printed the word "Green" in a
- *  panel. MEASURED off the reference at full resolution: it is an ISOMETRIC BLOCK of the surface
- *  itself - a top face in that surface's own colour with a lighter speckle, a brown SOIL band
- *  across the bottom, a hard black outline with rounded corners - and a large dimpled golf ball
- *  sitting on it, OVERHANGING THE TOP EDGE by about a third of itself, with a soft shadow on the
- *  surface beneath it. About 60 x 49 CSS px with a 37 px ball.
- *
- *  The colours are not a second palette. `fillsFor` is the same map the GROUND is painted from, so
- *  the tile cannot show a green that is a different green from the one under the ball, and a theme
- *  change carries it automatically. The speckle and the shadow are tints of that same colour.
- *
- *  The lie's NAME is still there, on the element's aria-label - a picture is the right readout for
- *  a glance and the wrong one for a screen reader. */
-function lieArt(kind, pal) {
-  const base = fillsFor(pal)[kind] || pal.fairwayA;
-  const tint = (f) => {
-    const n = parseInt(base.slice(1), 16);
-    const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
-    return `rgb(${c((n >> 16) & 255)},${c((n >> 8) & 255)},${c(n & 255)})`;
-  };
-  const soil = kind === 'water' ? '#1a5c9e' : '#8a5a28';
-  const speck = tint(kind === 'water' ? 1.18 : 0.93);
-  // A FIXED speckle, not a random one: the tile is rebuilt whenever the lie changes and a pattern
-  // that reshuffled would shimmer as the player walked up the hole.
-  const dots = [[8, 20], [25, 15], [44, 23], [13, 36], [37, 40], [49, 34], [20, 46], [42, 47]]
-    .map(([x, y]) => `<rect x="${x}" y="${y}" width="5" height="5" fill="${speck}"/>`).join('');
-  const dimples = [];
-  for (let r = 0; r < 5; r++) {
-    for (let c = 0; c < 5; c++) {
-      const dx = 30 + (c - 2) * 6.2;
-      const dy = 18.5 + (r - 2) * 6.2;
-      if (Math.hypot(dx - 30, dy - 18.5) > 13) continue;
-      // A dimple is an INDENT, so it is always darker than the half it sits on - which means the
-      // split has to be the same diagonal the shading uses, not a separate guess. Below-left of
-      // the line from (17.7,6.2) to (42.3,30.8) is the shaded half.
-      const onShade = (dy - 18.5) > (dx - 30);
-      dimples.push(`<rect x="${dx - 1.3}" y="${dy - 1.3}" width="2.6" height="2.6" fill="${onShade ? '#9aa2a9' : '#cdd3d8'}"/>`);
-    }
-  }
-  // THE PROPORTIONS ARE THE REFERENCE'S, measured off its own tile: the block is 1070 x 920 device
-  // px, the ball is 620 across (0.58 of the width, 0.67 of the height), it overhangs the top edge by
-  // 26 % of itself, and the brown soil band is the bottom 16 %. A first pass made the ball too big
-  // for the tile and there was almost no surface left to look at, which is the whole point of it.
-  return `<svg viewBox="0 0 60 63" width="60" height="63" aria-hidden="true">
-    <rect x="2" y="10" width="56" height="51" rx="3" fill="${soil}" stroke="#0b0f07" stroke-width="2.5"/>
-    <path d="M4.5 12.5 h51 v39.5 h-51 z" fill="${base}"/>
-    ${dots}
-    <ellipse cx="30" cy="35" rx="15" ry="4.2" fill="${tint(0.78)}"/>
-    <circle cx="30" cy="18.5" r="17.4" fill="#ffffff" stroke="#0b0f07" stroke-width="2.5"/>
-    <!-- The ball is lit from the upper right, so the lower-LEFT half is in shade. Split along the
-         diagonal rather than vertically: that is where the reference's own shading line runs. -->
-    <path d="M17.7 6.2 A17.4 17.4 0 0 0 42.3 30.8 Z" fill="#c7ced4"/>
-    ${dimples.join('')}
-  </svg>`;
-}
+// THE LIE PICTURE (`lieArt`) IS GONE (2026-12-03, Matt's hud-v4 mockup): the surface is a row in the
+// right-hand box, "Rough 82%", shown only below 100 %. Its story: notes/golf/CLAUDE-HISTORY.md.
 
 /** A hole's picture is exactly as wide as the hole is, which is what leaves NO letterbox: the tile
  *  is not a box the hole is fitted into, it IS the hole's own shape. Straight off `bounds`, which
@@ -316,8 +261,8 @@ const CARET_HALF = 5.5;
  *  of half-width; 0.16 rad is that plus the label's own half-width, so a caret and a number are
  *  never asked to share the same spot and nothing else on the dial moves. */
 const CARET_NEAR = 0.16;
-const METER_W = 176;
-const METER_H = 150;
+const METER_W = 164;
+const METER_H = 160;
 
 /** Put this game's stylesheet in the page, and CALL BACK WHEN IT HAS ACTUALLY APPLIED.
  *
@@ -1457,7 +1402,6 @@ class GolfGame {
   _endIntro() {
     if (!this.intro) return;
     this.intro = null;
-    if (this.el && this.el.tc) this.el.tc.setAttribute('data-faded', '0');
     this._aimCamera(true);
   }
 
@@ -1517,33 +1461,29 @@ class GolfGame {
            symbol out of this, so changing club costs one <use> instead of re-parsing 19 KB. -->
       <svg class="gf-artdefs" aria-hidden="true" focusable="false">${CLUB_ART_DEFS}</svg>
       <div class="gf-hud">
+        <!-- THE TOP OF THE SCREEN, TWO MATCHING BOXES (2026-12-03, Matt's mockups docs/mockups/golf/hud-v4.html:
+             "we need a better way to display all the info on the top of the screen"). Left: Pause and the
+             hole (Hole, Par, Shot, the round so far). Right: the pin, then the ground and the wind; a tap
+             opens the green with its front and back. The middle of the screen is the course again. -->
         <div class="gf-tl">
-          <div class="gf-tl-col">
-            <div class="gf-tl-row">
-              <button type="button" class="gf-btn" data-role="pause"><span>${t('pause')}</span></button>
-              <div class="gf-flag"><span style="color:${PALETTE.pin}">&#9873;</span><span data-role="holeno"></span></div>
-            </div>
-            <div class="gf-panel gf-info">
-              <b data-role="par"></b>
-              <b data-role="shot"></b>
-              <span class="gf-mode" data-role="mode"></span>
-            </div>
+          <button type="button" class="gf-btn gf-pausebtn" data-role="pause"><i class="gf-pz" aria-hidden="true"></i><span>${t('pause')}</span></button>
+          <div class="gf-panel gf-box gf-holebox">
+            <div class="gf-box__big" data-role="holeno"></div>
+            <div class="gf-r"><span>${t('hud_par')}</span><b data-role="par"></b></div>
+            <div class="gf-r"><span>${t('hud_shot')}</span><b data-role="shot"></b></div>
+            <div class="gf-r" data-role="totrow"><span>${t('hud_total')}</span><b class="gf-tot" data-role="tot"></b></div>
+            <div class="gf-mode" data-role="mode"></div>
           </div>
         </div>
 
-        <div class="gf-tc" data-role="tc">
-          <span class="gf-lieart" data-role="lieart"></span>
-          <div class="gf-panel gf-lie" data-role="lie"></div>
-          <div class="gf-panel gf-power" data-role="power"></div>
-          <div class="gf-dist" data-role="dist"></div>
-          <div class="gf-fb" data-role="fb" hidden></div>
-          <div class="gf-slope" data-role="slope" hidden></div>
-        </div>
-
-        <div class="gf-tr gf-panel" data-role="windpanel">
-          <span>${t('wind')}</span>
-          <span class="gf-windarrow" data-role="windarrow">${windArrow(0)}</span>
-          <b data-role="wind">0.0</b>
+        <div class="gf-tr gf-panel gf-box gf-ibox" data-role="tc" data-open="0">
+          <svg class="gf-chev" data-role="chev" width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="M2 2 L7 7 L12 2" stroke="#e6ecf2" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div class="gf-box__big gf-ibox__dist" data-role="dist"></div>
+          <div class="gf-ibox__green" data-role="fb" hidden></div>
+          <div class="gf-r" data-role="elevrow" hidden><span>${t('hud_elev')}</span><b data-role="elev"></b></div>
+          <div class="gf-r" data-role="lierow" hidden><span data-role="lie"></span><b data-role="power"></b></div>
+          <div class="gf-r gf-slope" data-role="slope" hidden></div>
+          <div class="gf-r" data-role="windpanel"><span>${t('wind')}</span><b><span class="gf-windarrow" data-role="windarrow">${windArrow(0)}</span><span data-role="wind">0</span></b></div>
         </div>
 
         <div class="gf-bl">
@@ -1566,7 +1506,7 @@ class GolfGame {
         </div>
 
         <div class="gf-br">
-          <canvas class="gf-meter" data-role="meter" width="176" height="150" aria-hidden="true"></canvas>
+          <canvas class="gf-meter" data-role="meter" width="164" height="160" aria-hidden="true"></canvas>
           <button type="button" class="gf-btn gf-swing" data-role="swing" aria-label="${t('a11y_swing')}"><span>${t('swing')}</span></button>
         </div>
       </div>`;
@@ -1576,7 +1516,7 @@ class GolfGame {
     this.meter = this.rootEl.querySelector('[data-role="meter"]');
     this.mctx = this.meter.getContext('2d');
     this.el = {};
-    for (const k of ['par', 'shot', 'mode', 'holeno', 'lieart', 'lie', 'power', 'dist', 'fb', 'slope', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
+    for (const k of ['par', 'shot', 'tot', 'totrow', 'mode', 'holeno', 'chev', 'lie', 'lierow', 'power', 'dist', 'fb', 'elev', 'elevrow', 'slope', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
       this.el[k] = this.rootEl.querySelector(`[data-role="${k}"]`);
     }
     // The four floating HUD clusters, by class: they carry no data-role because nothing
@@ -1594,6 +1534,14 @@ class GolfGame {
   _bindPlay() {
     const q = (r) => this.rootEl.querySelector(`[data-role="${r}"]`);
     this._on(q('pause'), 'click', () => this._pauseMenu());
+    // The right-hand box opens to the green and closes again; the choice is remembered (settings
+    // `hudOpen`, a preference). Nothing to open on a putt.
+    this._on(q('tc'), 'click', () => {
+      if (this._putting()) return;
+      this.settings.hudOpen = !this.settings.hudOpen;
+      saveSettings(this.settings);
+      this._paintHud();
+    });
 
     // Press-and-hold auto-repeat for the four nudge controls, after a 400 ms delay (§4).
     const hold = (el, fn) => {
@@ -1739,9 +1687,6 @@ class GolfGame {
       this.previewDx = baseX - R[0] * ddx + U[0] * ddy;
       this.previewDy = baseY - R[1] * ddx + U[1] * ddy;
       this._clampPreview();
-      // The lie tile and the yardage fade while the view is away from the ball, and snap back when
-      // it returns - the reference's own idea, and a good one: it says "this is not your shot".
-      this.el.tc.setAttribute('data-faded', Math.hypot(this.previewDx, this.previewDy) > 4 ? '1' : '0');
     });
     const release = (ev) => {
       if (!this.dragging) return;
@@ -1757,7 +1702,7 @@ class GolfGame {
       }
       // A TAP (no real drag) snaps the view back to the ball. A drag HOLDS, so the player can
       // study the green for as long as they like.
-      if (tapped) { this.returning = true; this.el.tc.setAttribute('data-faded', '0'); }
+      if (tapped) this.returning = true;
     };
     this._on(this.canvas, 'pointerup', release);
     this._on(this.canvas, 'pointercancel', release);
@@ -1841,7 +1786,6 @@ class GolfGame {
     // fade on purpose.
     if (r === 'begin') {
       this.previewDx = 0; this.previewDy = 0; this.returning = false;
-      this.el.tc.setAttribute('data-faded', '0');
     }
     if (r === 'fire') this._fire();
     // The lesson's three swing steps are exactly the three taps, so they are reported from the one
@@ -2486,7 +2430,6 @@ class GolfGame {
     // framed on wherever the player was watching from, which is not where their ball is now.
     if (this.previewDx || this.previewDy) {
       this.previewDx = 0; this.previewDy = 0; this.returning = false;
-      this.el.tc.setAttribute('data-faded', '0');
     }
     // WHERE THE SHOT WAS STRUCK FROM IS `a.from`, NOT `this.ball` (2026-09-06).
     //
@@ -2791,13 +2734,15 @@ class GolfGame {
     this._hudRects = null;        // ...and so may the corners (`_pinOverHud`)
     const lie = this._lie();
     const L = lieOf(lie);
-    this.el.par.textContent = t('par_n', { n: this.hole.par });
-    this.el.shot.textContent = t('shot_n', { n: this.shotN });
+    this.el.holeno.textContent = t('hud_hole', { n: this.hole.n });
+    this.el.par.textContent = String(this.hole.par);
+    this.el.shot.textContent = String(this.shotN);
     // THE LESSON IS NOT A PRACTICE HOLE, AND THE HUD SAID IT WAS. It runs as `roundId:
     // 'practice'` (one hole, no `bestRoundByCourse` write), which is right for the recorder and
-    // wrong for the label: the result card says "Tutorial complete" while the panel three inches
-    // above it read "practice" for the whole lesson.
-    this.el.mode.textContent = this.mp
+    // wrong for the label: the result card says "Tutorial complete" while the panel above it read
+    // "practice" for the whole lesson.
+    // A REAL ROUND SHOWS ITS TOTAL TO PAR SO FAR instead (2026-12-03, Matt's mockup: "Total +1").
+    const modeTxt = this.mp
       ? (this.mp.game && this.pos >= this.mp.game.holes.length
         ? t('mp_hud_po', { name: String((this.mp.them && this.mp.them.name) || '?').split(/\s+/)[0], n: this.pos - this.mp.game.holes.length + 1 })
         : t('mp_hud', { name: String((this.mp.them && this.mp.them.name) || '?').split(/\s+/)[0], n: this.pos + 1, all: this.mp.game ? this.mp.game.holes.length : this.holeIdxs.length }))
@@ -2805,44 +2750,47 @@ class GolfGame {
       ? t('mode_tutorial')
       : this.roundId === 'practice'
         ? t('mode_practice')
-        : `${t(roundById(this.roundId).labelKey)} ${this.pos + 1}/${this.holeIdxs.length}`;
-    this.el.mode.style.textTransform = this.mp ? 'none' : '';
-    this.el.holeno.textContent = String(this.hole.n);
-    // The lie is a PICTURE of the surface now, not the word. The name stays on the aria-label.
-    if (this._lieArtFor !== lie) {
-      this.el.lieart.innerHTML = lieArt(lie, paletteFor(this.course && this.course.theme));
-      this._lieArtFor = lie;
+        : '';
+    this.el.mode.textContent = modeTxt;
+    this.el.mode.hidden = !modeTxt;
+    this.el.totrow.hidden = !!modeTxt;
+    if (!modeTxt) {
+      const done = this.holeIdxs.filter((_, i) => Number.isFinite(this.scores[i]));
+      const toPar = done.reduce((a, i) => a + this.scores[this.holeIdxs.indexOf(i)], 0)
+        - done.reduce((a, i) => a + this.course.holes[i].par, 0);
+      this.el.tot.textContent = toPar === 0 ? t('board_even') : toPar > 0 ? `+${toPar}` : `-${-toPar}`;
     }
-    this.el.lieart.setAttribute('aria-label', t(`lie_${lie}`));
-    // AND THE LIE IS NAMED IN WORDS, NOT ONLY DRAWN (2026-09-08). Matt: *"The % power bar isn't
-    // clear. It must say why. Rough, deep rough, bunker, etc."* The tile has been a PICTURE since
-    // the reference measuring pass, with the word surviving only on the aria-label - so a `Power:
-    // 82%` line appeared under it with nothing on screen saying what the 82 % was FOR.
-    //
-    // IT IS ITS OWN LINE, not appended to the percentage. That pairing was tried and reverted once
-    // already ("on one line 'Heavy rough Power: 82%' grew wide enough to run into the flag and the
-    // quit button" - visible in Matt's own playtest footage), and the longest string here is the
-    // Spanish `Rough alto`, which is longer still.
-    this.el.lie.textContent = t(`lie_${lie}`);
-    // Every bad lie does two things and BOTH are shown before the swing: it caps distance, and it
-    // narrows the accuracy band. The percentage is the cap; the band is drawn narrower.
-    // TWO LINES, which is what the spec specified all along (§21.2: `Bunker` / `Power: 88%`).
-    // On one line "Heavy rough Power: 82%" grew wide enough to run into the flag and the quit
-    // button - visible in Matt's playtest footage.
-    this.el.power.textContent = L.power < 1 ? t('power_pct', { n: Math.round(L.power * 100) }) : '';
-    this.el.power.hidden = !(L.power < 1);
 
-    // Yards off the green, FEET on it. The switch is on the SURFACE, not on a distance threshold:
-    // that matches both of the reference's observations and needs no constant to guess at.
+    // THE BOX ON THE RIGHT (2026-12-03, docs/mockups/golf/hud-v4.html). Closed: the pin, big. Open
+    // (a tap; remembered in settings, `hudOpen`): the green itself with the pin's yards on it, the
+    // back above and the front below. Then one row each, all the same size: Elevation (real ground
+    // only), the surface and its power (only below 100 %: Matt, "it's unnecessary to say 100% ever"),
+    // the way the lie pushes the shot, and the wind (never on a putt: `simulatePutt` has no wind).
+    // Putting: the feet, big, and the elevation; no green to open.
     const d = this._distToPin();
     const club = this._activeClub();
     const putting = isPutter(club);
+    const open = !putting && !!this.settings.hudOpen;
+    const box = this.el.tc;
+    if (box.dataset.open !== (open ? '1' : '0')) { box.dataset.open = open ? '1' : '0'; this._tcRect = null; this._hudRects = null; }
+    box.dataset.putt = putting ? '1' : '0';
+    box.setAttribute('role', putting ? 'group' : 'button');
+    if (putting) box.removeAttribute('aria-expanded'); else box.setAttribute('aria-expanded', open ? 'true' : 'false');
+    this.el.chev.style.display = putting ? 'none' : '';
+    this.el.chev.style.transform = open ? 'rotate(180deg)' : '';
     // WHOLE YARDS, and feet with a decimal only under 10 ft (2026-12-03 review: "316.4 yds").
     const ftNow = d * FT_PER_YD;
-    this.el.dist.textContent = putting
-      ? `${ftNow < 10 ? ftNow.toFixed(1) : Math.round(ftNow)} ${t('ft')}`
-      : `${Math.round(d)} ${t('yds')}`;
-    this._paintFrontBack(d, putting);
+    this.el.dist.innerHTML = putting
+      ? `${ftNow < 10 ? ftNow.toFixed(1) : Math.round(ftNow)}<small> ${t('ft')}</small>`
+      : `${Math.round(d)}<small> ${t('yds')}</small>`;
+    this.el.dist.hidden = open;
+    this._paintGreenMap(d, putting, open);
+
+    // THE SURFACE, IN WORDS, AND ITS POWER CAP, on ONE row ("Rough 82%"; Matt: "Do not have it say
+    // 'Lie: Rough'"). Every bad lie caps distance and narrows the band; the band is drawn narrower.
+    this.el.lie.textContent = t(`lie_${lie}`);
+    this.el.power.textContent = L.power < 1 ? `${Math.round(L.power * 100)}%` : '';
+    this.el.lierow.hidden = !(L.power < 1) || putting;
 
     this._paintSlope(d, club, putting, L);
 
@@ -2881,47 +2829,84 @@ class GolfGame {
     this._swingLabelKey = null; this._swingArmed = null;
   }
 
-  /** THE GROUND, READ OUT (2026-12-02, Matt's mockup docs/mockups/golf/slopes.html: "say how many
-   *  feet up or down it is ... then just use an arrow for the way the lie will push you and the
-   *  number"). Under the yardage: a triangle and the feet to the pin, then one arrow per way the lie
-   *  pushes a shot of this length with this club. Real-ground holes only; nothing while putting
-   *  (the green's chevrons are the read there); a chip appears only once it is worth a yard. */
-  /** FRONT AND BACK OF THE GREEN (2026-12-03, Matt: "Yardages to front and back - yes, add"): along the
-   *  line from the ball to the cup, where it enters the green and where it leaves it, in whole yards,
-   *  once the green is in reach of a full shot (within 260 yd) and not while putting or on the green. */
-  _paintFrontBack(d, putting) {
+  /** THE GREEN, OPENED (2026-12-03, Matt: "F? B? what? Can we get a mini map of the green with these
+   *  labels?", then docs/mockups/golf/hud-v4.html). The hole's own green, turned as the screen shows
+   *  it, a flag at the real pin with its yards on the green, the BACK of the green above and the
+   *  FRONT below: where the line from the ball to the cup enters and leaves it, in whole yards. */
+  _paintGreenMap(d, putting, open) {
     const box = this.el && this.el.fb;
     if (!box) return;
-    let html = '';
-    const lie = this._lie();
-    if (!putting && d <= 260 && lie !== 'green' && lie !== 'fringe' && !this.anim && this.hole && this.hole.green) {
-      const poly = this.hole.green.poly; const b = this.ball; const p = this.hole.pin;
-      const ux = (p[0] - b[0]) / (d || 1); const uy = (p[1] - b[1]) / (d || 1);
-      let f = null; let k = null;
-      for (let s2 = 0; s2 <= d + 60; s2 += 0.5) {
-        if (pointInPoly([b[0] + ux * s2, b[1] + uy * s2], poly)) { if (f == null) f = s2; k = s2; }
-      }
-      if (f != null && k - f >= 2) {
-        const F = Math.round(f); const B = Math.round(k);
-        html = `<span aria-label="${esc(t('a11y_fb', { f: `${F} ${t('yds')}`, b: `${B} ${t('yds')}` }))}"><i>${esc(t('fb_front'))}</i> ${F}<span class="gf-fb__sep"></span><i>${esc(t('fb_back'))}</i> ${B}</span>`;
-      }
+    if (!open || putting || !this.hole || !this.hole.green) {
+      if (!box.hidden) { box.hidden = true; this._tcRect = null; }
+      return;
     }
+    // While the ball is in the air the numbers are the last shot's; they change when it lands.
+    if (this.anim && this._fbHTML) { box.hidden = false; return; }
+    const poly = this.hole.green.poly; const b = this.ball; const p = this.hole.pin;
+    const ux = (p[0] - b[0]) / (d || 1); const uy = (p[1] - b[1]) / (d || 1);
+    let f = null; let k = null;
+    for (let s2 = 0; s2 <= d + 60; s2 += 0.5) {
+      if (pointInPoly([b[0] + ux * s2, b[1] + uy * s2], poly)) { if (f == null) f = s2; k = s2; }
+    }
+    const F = f == null ? null : Math.round(f); const B = k == null ? null : Math.round(k);
+    // TURNED SO THE SHOT GOES UP THE BOX: the back of the green at the top, the front at the bottom,
+    // whichever way the hole lies on screen (x = the shot's right, y = back toward the ball).
+    const Uv = [ux, uy]; const Rv = [uy, -ux];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const scr = (q) => [q[0] * Rv[0] + q[1] * Rv[1], -(q[0] * Uv[0] + q[1] * Uv[1])];
+    const pts = poly.map((q) => { const s3 = scr(q); x0 = Math.min(x0, s3[0]); x1 = Math.max(x1, s3[0]); y0 = Math.min(y0, s3[1]); y1 = Math.max(y1, s3[1]); return s3; });
+    const W = 116, H = 104, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const K = Math.min(8, (W - 10) / (1.16 * Math.max(1, x1 - x0)), (H - 10) / (1.16 * Math.max(1, y1 - y0)));
+    const at = (s3, fr = 1) => [+(W / 2 + (s3[0] - mx) * K * fr).toFixed(1), +(H / 2 + (s3[1] - my) * K * fr).toFixed(1)];
+    const green1 = pts.map((s3) => at(s3));
+    const poly1 = (fr) => pts.map((s3) => at(s3, fr).join(',')).join(' ');
+    const [px, py] = at(scr(p));
+    // The pin's yards ON the green: above the flag if it fits there, else under the cup, else
+    // wherever has the most green; dark on the green, white if it has to sit off it.
+    const lx = Math.max(34, Math.min(W - 34, px + 9));
+    const spots = [py - 30, py + 22, py - 22, py + 30].filter((y) => y >= 12 && y <= H - 10);
+    const fits = (y) => [-24, 0, 24].every((dx) => pointInPoly([lx + dx, y], green1));
+    const ly = spots.find(fits)
+      ?? spots.find((y) => pointInPoly([lx, y], green1)) ?? (spots[0] ?? Math.max(12, py - 30));
+    const onGreen = fits(ly);
+    const yd = `<small> ${esc(t('yds'))}</small>`;
+    const html = `<div class="gf-box__mid">${B == null ? '' : `${B}${yd}`}</div>`
+      + `<svg class="gf-minigreen" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(F == null ? '' : t('a11y_fb', { f: `${F} ${t('yds')}`, b: `${B} ${t('yds')}` }))}">`
+      + `<polygon points="${poly1(1.16)}" fill="#96c04a"/><polygon points="${poly1(1)}" fill="#a8d95e" stroke="#7fb046" stroke-width="1"/>`
+      + `<line x1="${px}" y1="${py}" x2="${px}" y2="${py - 17}" stroke="#fff" stroke-width="2"/>`
+      + `<path d="M${px} ${py - 17} L${px + 11} ${py - 13.5} L${px} ${py - 10} Z" fill="#e01b1b"/>`
+      + `<circle cx="${px}" cy="${py}" r="2.8" fill="#111" stroke="#fff" stroke-width="1"/>`
+      + `<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" class="gf-minigreen__pin${onGreen ? '' : ' is-off'}">${Math.round(d)}<tspan class="gf-minigreen__u"> ${esc(t('yds'))}</tspan></text>`
+      + `</svg>`
+      + `<div class="gf-box__mid">${F == null ? '' : `${F}${yd}`}</div><hr>`;
     if (html !== this._fbHTML) { box.innerHTML = html; this._fbHTML = html; }
-    if (box.hidden !== !html) { box.hidden = !html; this._tcRect = null; }
+    if (box.hidden) { box.hidden = false; this._tcRect = null; }
   }
 
+  /** THE GROUND, READ OUT (2026-12-02, Matt's mockup docs/mockups/golf/slopes.html: "say how many
+   *  feet up or down it is ... then just use an arrow for the way the lie will push you and the
+   *  number"; moved into the right-hand box 2026-12-03). Elevation: the feet up or down to where the
+   *  aim lands (to the cup on a putt). Then one arrow per way the lie pushes a shot of this length
+   *  with this club, once it is worth a yard. Real-ground holes only. */
   _paintSlope(d, club, putting, L) {
     const box = this.el.slope;
     if (!box) return;
-    // NOTHING WHILE THE BALL IS MOVING (2026-12-02, Matt: "they blocked the ball when I hit it onto
-    // the green"): the line describes the NEXT shot, and a ball landing near the top of the map
-    // flies up under this box.
-    const r = putting || this.anim || this.waterBeat || !this.hole.terrain ? null
-      : slopeRead(this.hole, this.ball, this.aimRad, club, Math.min(d, club.carry * L.power));
+    const terrain = !!this.hole.terrain;
+    if (this.el.elevrow.hidden === terrain) { this.el.elevrow.hidden = !terrain; this._tcRect = null; }
+    // While the ball is moving the rows keep describing the shot just struck; they change with the next.
+    if (this.anim || this.waterBeat) return;
+    const r = !terrain ? null
+      : putting ? slopeRead(this.hole, this.ball, this._bearingToPin(), club, d)
+        : slopeRead(this.hole, this.ball, this.aimRad, club, Math.min(d, club.carry * L.power));
+    if (terrain) {
+      const ft = r ? Math.round(r.feet) : 0;
+      const eh = Math.abs(ft) >= 1
+        ? `<span role="img" aria-label="${esc(t(ft > 0 ? 'slope_up' : 'slope_down', { n: `${Math.abs(ft)} ${t('ft')}` }))}">${SLOPE_ICON[ft > 0 ? 'up' : 'down']}</span>${Math.abs(ft)} ${t('ft')}`
+        : `0 ${t('ft')}`;
+      if (eh !== this._elevHTML) { this.el.elev.innerHTML = eh; this._elevHTML = eh; }
+    }
     const chips = [];
-    if (r) {
-      const ft = Math.round(r.feet);
-      if (Math.abs(ft) >= 3) chips.push([ft > 0 ? 'up' : 'down', `${Math.abs(ft)} ${t('ft')}`]);
+    if (r && !putting) {
       // Each push's arrow is turned to where it sends the ball ON SCREEN: the shot's own left or
       // right, short or long, whichever way the hole lies (a course map turns by `phi`).
       const toScreen = (rad) => Math.round(((rad + ((this.cam && this.cam.phi) || 0)) * 180 / Math.PI + 360) % 360);
@@ -2930,46 +2915,21 @@ class GolfGame {
       const len = Math.round(r.lenYd);
       if (Math.abs(len) >= 1) chips.push([len < 0 ? 'short' : 'long', Math.abs(len), toScreen(this.aimRad + (len < 0 ? Math.PI : 0))]);
     }
-    // ONE SHORT LINE, no boxes (2026-12-02, Matt: "These take up too much of the screen"; three
-    // stacked chips covered the green and the flag). The arrows' numbers are yards, like the line
-    // above them; the unit is on the aria-label.
-    const html = chips.map(([k, n, deg]) => {
-      const said = typeof n === 'number' ? `${n} ${t(n === 1 ? 'yd' : 'yds')}` : n;
-      const icon = deg == null ? SLOPE_ICON[k] : `<i class="gf-pushdir" style="transform:rotate(${deg}deg)">${SLOPE_ICON.push}</i>`;
-      return `<span class="gf-slopechip" role="img" aria-label="${t('slope_' + k, { n: said })}">${icon}<b>${n}</b></span>`;
-    }).join('');
+    // ONE ROW, the unit said once at its end.
+    const html = chips.length ? `<span></span><b>${chips.map(([k, n, deg]) => {
+      const said = `${n} ${t(n === 1 ? 'yd' : 'yds')}`;
+      return `<span class="gf-slopechip" role="img" aria-label="${t('slope_' + k, { n: said })}"><i class="gf-pushdir" style="transform:rotate(${deg}deg)">${SLOPE_ICON.push}</i>${n}</span>`;
+    }).join('')}<span>${t(chips.length === 1 && chips[0][1] === 1 ? 'yd' : 'yds')}</span></b>` : '';
     if (html !== this._slopeHTML) { box.innerHTML = html; this._slopeHTML = html; }
     if (box.hidden !== !chips.length) { box.hidden = !chips.length; this._tcRect = null; }
   }
 
-  /** THE BALL IS NEVER HIDDEN UNDER THE YARDAGE (2026-12-02, Matt: "they blocked the ball when I
-   *  hit it onto the green"). Near the top of the map the camera stops at the edge, so a ball
-   *  landing on a back green flies up under the top-centre box; the box goes see-through while the
-   *  ball is under it. Its own attribute, so the preview's `data-faded` is left alone. */
+  /** THE FLAG IS NEVER LOST UNDER THE CONTROLS. Called every frame with the ball; only the cup is
+   *  needed now (the old top-centre readout, which faded over the ball, is gone: 2026-12-03, Matt:
+   *  "so it doesn't have to get faded to see the hole"). */
   _fadeTcOverBall(ballPos, height, cam) {
-    const tc = this.el && this.el.tc;
-    if (!tc || !this.canvas || !cam) return;
-    if (!this._tcRect) {
-      const v = this.canvas.getBoundingClientRect();
-      const r = tc.getBoundingClientRect();
-      this._tcRect = { l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top, w: v.width, h: v.height };
-    }
-    const R = this._tcRect;
-    const [sx, sy0] = cam.scr(ballPos[0], ballPos[1]);
-    const sy = sy0 - Math.round((height || 0) * cam.ppy * 0.55);
-    const M = 10;
-    const under = (x, y) => R.b > R.t && x > R.l - M && x < R.r + M && y > R.t - M && y < R.b + M;
-    // ...AND OVER THE FLAG, OR WHERE THE AIM LANDS (2026-12-03, the review: "the top yardage box sits on
-    // the green and flag on approaches"). The flag is drawn 16 px tall above its cup.
+    if (!this.el || !this.canvas || !cam || !this.hole) return;
     const [px, py] = cam.scr(this.hole.pin[0], this.hole.pin[1]);
-    let aimOver = false;
-    if (!this.anim && !this._putting()) {
-      const reach = Math.min(this._distToPin(), this._activeClub().carry * lieOf(this._lie()).power);
-      const [ax, ay] = cam.scr(this.ball[0] + Math.sin(this.aimRad) * reach, this.ball[1] + Math.cos(this.aimRad) * reach);
-      aimOver = under(ax, ay);
-    }
-    const over = under(sx, sy) || under(px, py) || under(px, py - 16) || aimOver ? '1' : '0';
-    if (tc.getAttribute('data-over') !== over) tc.setAttribute('data-over', over);
     this._pinOverHud(px, py);
   }
 
@@ -3145,7 +3105,6 @@ class GolfGame {
         this.intro.from = [this.cam.x, this.cam.y];
         // The address pose this hands over to, computed once so the arrival is exact.
         this.intro.to = this._ahead(this.ball, 0.5);
-        this.el.tc.setAttribute('data-faded', '1');
       }
       const el = now - this.intro.t0;
       const q = Math.min(1, Math.max(0, el - INTRO_HOLD_MS) / INTRO_MOVE_MS);
@@ -3450,9 +3409,12 @@ class GolfGame {
     // long before that and have to know to stand out of the way.
     const marks = opts.marks || (this.coach && this.coach.dialMarks && this.coach.dialMarks());
     const hasMarks = !!(marks && marks.length);
-    const cx = 88; const cy = 76;
-    const OUT_R = 54; const BAND = 19;
-    const R = OUT_R - BAND / 2;            // the band's centre radius
+    // THE METER, REDRAWN (2026-12-03, Matt's mockups docs/mockups/golf/meter-v3.html, "no flares"):
+    // a thicker SOLID ring, a striped over-swing block, the accuracy bar as the ring's own first
+    // stretch (same radii, so it reads as one dial), big labels, a thick needle and a gold notch
+    // where the power was planted. The scale (`ang`), the bands and every number are unchanged.
+    const cx = 90; const cy = 85;
+    const OUT_R = 61; const BAND = 23;
     const IN_R = OUT_R - BAND;
     // THE SCALE IS swing.js's, NOT THIS FILE'S. It converts the needle's measured speed in degrees
     // per frame into power units, so a copy here that drifted would put the meter and the model on
@@ -3462,208 +3424,130 @@ class GolfGame {
     const DEG_PER_UNIT = ARC_DEG_PER_UNIT * DEG;   // 90 deg -> 298 deg is 100 % power
     const ang = (v) => A0 + v * DEG_PER_UNIT;
     const polar = (r, a) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-    const arc = (from, to, style, width) => {
-      c.lineWidth = width; c.strokeStyle = style;
-      c.beginPath(); c.arc(cx, cy, R, ang(from), ang(to)); c.stroke();
+    // A RING SEGMENT from power `from` to `to`, between two radii. Everything on the dial is one.
+    const seg = (r0, r1, from, to) => {
+      c.beginPath(); c.arc(cx, cy, r1, ang(from), ang(to)); c.arc(cx, cy, r0, ang(to), ang(from), true); c.closePath();
+    };
+    const arc = (from, to, fill, r0 = IN_R, r1 = OUT_R) => { seg(r0, r1, from, to); c.fillStyle = fill; c.fill(); };
+    // Diagonal stripes clipped to the path just built (plain strokes: a canvas PATTERN stroked as
+    // opaque white on Matt's iPhone, 2026-11-15, CLAUDE-HISTORY "THE HATCH WAS PAINTED OVER A PIE").
+    const stripes = (col) => {
+      c.save(); c.clip(); c.strokeStyle = col; c.lineWidth = 3; c.beginPath();
+      for (let k = -METER_H; k < METER_W + METER_H; k += 7) { c.moveTo(k, METER_H); c.lineTo(k + METER_H, 0); }
+      c.stroke(); c.restore();
     };
 
-    // --- the band, its outline, and the zones -------------------------------------------------
-    // Black first, then white, then the content: two strokes wider than the band give a hard
-    // black key and a white rim on BOTH edges in one pass, which is how the reference reads.
-    // The visible band starts where the ACCURACY BAR ends, not at zero: the bar covers the arc's
-    // first 12 % and drawing the band under it only leaves a stub of white cap poking out below.
-    arc(BAR_HALF, SWING_MAX, '#0b0f07', BAND + 8);
-    arc(BAR_HALF, SWING_MAX, '#fffdfc', BAND + 4);
-    // THE BAND IS SEMI-TRANSPARENT AND HAS TO COMPOSITE OVER THE COURSE, NOT OVER ITS OWN RIM.
-    // Drawn straight on top of the white stroke it lands on 255 and comes out light grey - which
-    // is exactly what the first attempt looked like. Punching the band's own width back out to
-    // transparent first puts the fairway underneath it again, where the reference has it: its band
-    // measures #616736 over grass and #474d32 over a dark patch, so it is genuinely see-through.
-    c.globalCompositeOperation = 'destination-out';
-    arc(BAR_HALF, SWING_MAX, '#000', BAND);
-    c.globalCompositeOperation = 'source-over';
-    // 75,75,50 at 78 % composites to exactly the measured #616736 over fairway green.
-    arc(BAR_HALF, SWING_MAX, 'rgba(75,75,50,0.78)', BAND);
-
-    // THE OVER-SWING BLOCK STARTS AT 107.6 %, NOT AT 100 %. Measured at 311-338 deg, which on the
-    // corrected 87 + 2.08 deg/% scale is 107.6 % to 120.6 %. Between the 100 % line and here the
-    // reference draws PLAIN BAND: a buffer between the target and the danger, which is a better
-    // design than ours and was invisible while the scale was wrong.
-    arc(BLOCK_FROM, SWING_MAX, '#f07c03', BAND);
-    arc(BLOCK_FROM + 0.022, SWING_MAX - 0.035, '#fd0001', BAND);
-
-    // THE GREEN STRIPE IS THE 100 % LINE. Measured at 292-296 deg = 98.5-100.4 % on the corrected
-    // scale. The old build put it at 91-93 % and called it "a shade under full" - that was an
-    // artefact of assuming 100 % sat where the block starts. Matt said it plainly and was right:
-    // "The 100 has the green line."
-    arc(0.985, 1.004, '#01da04', BAND);
-
-    // The hatch, over everything. MEASURED contrast is tiny - #616736 band against #656938 hatch,
-    // four values apart - so this is a whisper, not the stripes the previous build drew.
-    // NO CANVAS PATTERN (2026-11-15, Matt's iPhone, iOS 18.7: the band was solid WHITE, before and
-    // after the swing). The hatch used to be a `createPattern` strokeStyle; on his phone it stroked as
-    // OPAQUE white, covering the band, its blocks and the green line, with only their anti-aliased
-    // edges and everything drawn after it (needle, labels) showing. Per-canvas patterns (v1585) did not
-    // fix it. So the same faint diagonals are plain strokes, CLIPPED TO THE BAND ITSELF: a ring
-    // segment (outer arc out, inner arc back), never a bare arc, whose clip would be a pie and lighten
-    // a wedge of course (CLAUDE-HISTORY "THE HATCH WAS PAINTED OVER A PIE").
-    c.save();
+    // --- the band: a black key, a white rim, then a solid dark ring -----------------------------
+    // The visible band starts where the ACCURACY BAR ends, not at zero: the bar is the arc's first 12 %.
+    arc(BAR_HALF, SWING_MAX, '#0b0f07', IN_R - 4, OUT_R + 4);
+    arc(BAR_HALF, SWING_MAX, '#ffffff', IN_R - 2, OUT_R + 2);
+    arc(BAR_HALF, SWING_MAX, '#2e3742');
+    // The faint hatch, clipped to the band itself (a ring segment, never a bare arc: its clip would
+    // be a pie and lighten a wedge of course).
     c.beginPath();
     c.arc(cx, cy, OUT_R, ang(BAR_HALF), ang(SWING_MAX));
     c.arc(cx, cy, IN_R, ang(SWING_MAX), ang(BAR_HALF), true);
     c.closePath();
-    c.clip();
-    c.strokeStyle = 'rgba(255,255,255,0.075)'; c.lineWidth = 2;
-    c.beginPath();
-    for (let k = -METER_H; k < METER_W + METER_H; k += 8) { c.moveTo(k, METER_H); c.lineTo(k + METER_H, 0); }
-    c.stroke();
-    c.restore();
+    stripes('rgba(255,255,255,0.06)');
 
-    // The arc's far end cap, black then white, so the block finishes as squarely as it starts.
-    for (const [w, col] of [[BAND + 8, '#0b0f07'], [BAND + 4, '#fffdfc']]) {
-      const a = ang(SWING_MAX);
-      c.lineWidth = 3; c.strokeStyle = col;
-      const [x0, y0] = polar(R - w / 2, a); const [x1, y1] = polar(R + w / 2, a);
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-    }
+    // THE OVER-SWING BLOCK STARTS AT 107.6 %, NOT AT 100 %. Measured at 311-338 deg, which on the
+    // corrected 87 + 2.08 deg/% scale is 107.6 % to 120.6 %. Between the 100 % line and here is
+    // PLAIN BAND: a buffer between the target and the danger. Striped, so it reads as "stop".
+    arc(BLOCK_FROM, SWING_MAX, '#f07c03');
+    arc(BLOCK_FROM + 0.03, SWING_MAX, '#e8140c');
+    seg(IN_R, OUT_R, BLOCK_FROM, SWING_MAX); stripes('rgba(255,255,255,0.22)');
+
+    // THE GREEN STRIPE IS THE 100 % LINE. Measured at 292-296 deg = 98.5-100.4 % on the corrected
+    // scale. Matt: "The 100 has the green line."
+    arc(0.985, 1.004, '#22e83a');
 
     // --- THE TICK LINES, ACROSS THE BAND -------------------------------------------------------
-    // Matt: "We need line indicators of where the 25% 50% 75% and 100% powers are. The 100 has the
-    // green line, which is good. but the others need lines as well. Just like all the example
-    // images and clips show." They do, and finding them is what caught the arc's scale being wrong
-    // - they are a LIGHT TINT rather than white, which is why a scan thresholded at >225 had missed
-    // them entirely. MEASURED at 139.0 / 191.6 / 243.0 deg; the 100 % one is the green stripe
-    // above. The tint itself is chosen to match "a light tint, not white" rather than sampled - the
-    // meter sits over a sand bunker in three of the four clips and the fourth is the putt frame the
-    // angles came from, where the line's own colour is mixed with the band under it.
+    // Matt: "We need line indicators of where the 25% 50% 75% and 100% powers are."
     //
     // ON THE PUTTER THEY SIT WHERE THE BALL GOES A QUARTER, A HALF AND THREE QUARTERS OF THE RANGE,
-    // not at a quarter, a half and three quarters of the POWER (2026-09-06). Matt: *"the 25%, 50%,
-    // 75%, and 100% red dots and power in general on the putter are all broken. none are correct."*
-    //
-    // He is right, and it is `PUTT_GAMMA`. A full shot's distance is LINEAR in power, so its dots
-    // land at 25/50/75/100 % of the club's carry and the ticks name them exactly. A putt's is
-    // `range * power ** 1.6`, so at even power the dots landed at 11 / 33 / 63 / 100 % of the range
-    // - the tick reading "50" pointed at a third of the way to the hole. The putter was the one
-    // club in the bag where the meter's own labels did not mean what they say.
-    //
-    // The curve itself STAYS - it is what makes a tap-in hittable at all (see "Short putts ran past
-    // the hole"): linear, a 2 ft putt needs 3.3 % of the meter, reached 53 ms after the first tap.
-    // So the LADDER is evenly spaced on the ground (15/30/45/60 ft, and see `render.js`) and the
-    // TICKS move to the powers that produce it. Everything the player reads now agrees, the spacing
-    // never changes, and the short putt stays makeable.
+    // not at a quarter, a half and three quarters of the POWER (2026-09-06; `PUTT_GAMMA`: a putt's
+    // distance is `range * power ** 1.6`, so even power put "50" at a third of the way). The LADDER
+    // is evenly spaced on the ground (see `render.js`) and the TICKS move to the powers that make it.
     const tickPow = putting ? (f) => Math.pow(f, 1 / PUTT_GAMMA) : (f) => f;
     for (const v of [0.25, 0.5, 0.75]) {
       const a = ang(tickPow(v));
-      c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,0.42)';
-      const [x0, y0] = polar(IN_R + 1, a); const [x1, y1] = polar(OUT_R - 1, a);
+      c.lineWidth = 2.5; c.strokeStyle = 'rgba(255,255,255,0.75)';
+      const [x0, y0] = polar(IN_R, a); const [x1, y1] = polar(OUT_R, a);
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
     }
 
-    // --- the tick labels, outside the arc ------------------------------------------------------
-    c.font = '800 13px ui-monospace, "SF Mono", Menlo, monospace';
+    // --- the tick labels, outside the arc: big, white, dark outline -----------------------------
+    c.font = '800 17px system-ui, -apple-system, sans-serif';
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const v of [0.25, 0.5, 0.75, 1.0]) {
-      // A LABEL ONLY MOVES IF A CARET IS ACTUALLY UNDER IT. Pushing all four out whenever the
-      // lesson is running shoved "75" hard against the top of the canvas (measured: 0.1 px of
-      // clearance at 13 px type) to make room for a caret that is nowhere near it. In practice the
-      // only collision is the 100 % mark, so the test is per label: is any caret within CARET_NEAR
-      // of this tick's own angle?
+      // A LABEL ONLY MOVES IF A CARET IS ACTUALLY UNDER IT (the lesson's carets; in practice only
+      // the 100 % mark collides).
       const ta = ang(tickPow(v));
       const near = hasMarks && marks.some((m) => m.power != null
         && Math.abs(((ang(m.power) - ta + Math.PI) % (2 * Math.PI)) - Math.PI) < CARET_NEAR);
-      const [lx, ly] = polar(OUT_R + (near ? CARET_GAP + CARET_LEN + 8 : 11), ta);
-      c.lineWidth = 3.5; c.strokeStyle = '#0b0f07'; c.lineJoin = 'round';
+      const [lx, ly] = polar(OUT_R + (near ? CARET_GAP + CARET_LEN + 8 : 16), ta);
+      c.lineWidth = 4; c.strokeStyle = '#0b0f07'; c.lineJoin = 'round';
       c.strokeText(String(v * 100), lx, ly);
       c.fillStyle = '#ffffff';
       c.fillText(String(v * 100), lx, ly);
     }
 
-    // --- the accuracy bar, nested in the arc's mouth -------------------------------------------
-    // ITS TRAPEZOID SHAPE IS NOT DECORATION. The four corners are the band's inner and outer radii
-    // at the two ends of the accuracy window, so the bar is literally the arc's first 12 %,
-    // straightened out. That is also why the needle inside it is a radial line rather than a
-    // vertical one, and why it is exactly vertical only at dead centre.
-    const [tlx, tly] = polar(IN_R, ang(BAR_HALF));
-    const [trx, try_] = polar(IN_R, ang(-BAR_HALF));
-    const [blx, bly] = polar(OUT_R, ang(BAR_HALF));
-    const [brx, bry] = polar(OUT_R, ang(-BAR_HALF));
-    const top = (u) => [tlx + (trx - tlx) * u, tly + (try_ - tly) * u];
-    const bot = (u) => [blx + (brx - blx) * u, bly + (bry - bly) * u];
-    const quad = (u0, u1, fill) => {
-      const [ax, ay] = top(u0); const [bx2, by2] = top(u1);
-      const [dx2, dy2] = bot(u1); const [ex, ey] = bot(u0);
-      c.fillStyle = fill;
-      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx2, by2); c.lineTo(dx2, dy2); c.lineTo(ex, ey);
-      c.closePath(); c.fill();
-    };
-    const outline = (w, col) => {
-      const [ax, ay] = top(0); const [bx2, by2] = top(1);
-      const [dx2, dy2] = bot(1); const [ex, ey] = bot(0);
-      c.lineWidth = w; c.strokeStyle = col; c.lineJoin = 'miter';
-      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx2, by2); c.lineTo(dx2, dy2); c.lineTo(ex, ey);
-      c.closePath(); c.stroke();
-    };
+    // --- the accuracy bar: the ring's own first stretch, either side of straight down ------------
+    // `barPosOf` turns a needle position into 0..1 across the bar (0 = the BAR_HALF end); `bot(u)`
+    // is that spot on the bar's OUTER edge (the lesson's bar caret hangs from it).
+    const vOf = (u) => BAR_HALF * (1 - 2 * u);
+    const bot = (u) => polar(OUT_R, ang(vOf(u)));
     const bClub = opts.club || this._activeClub();
     // THE BAND SHRINKS AS THE NEEDLE CLIMBS PAST 100 % (2026-09-10), which is why the power is read
-    // BEFORE the bands are computed rather than after. During the backswing `read.power` is the live
-    // marker, so the target visibly narrows while a player holds for more distance and stops
-    // narrowing the instant they plant it; through the downswing it is the locked value, which is
-    // the same number `mishit` scores the strike with. Null (before tap 2, and on the tutorial's
-    // fabricated still dial) means no over-swing yet and the band is drawn at full width.
+    // BEFORE the bands are computed rather than after: during the backswing `read.power` is the live
+    // marker; through the downswing it is the locked value `mishit` scores the strike with.
     const preRead = opts.read || this.swing.read(now);
     const b = bandsFor(lieOf(opts.lie || this._lie()).zone, swingZone(bClub),
       GREEN_FLOOR[clubTier(bClub)] || 0, overZone(preRead && preRead.power ? preRead.power : 0));
-    outline(7, '#0b0f07');
-    outline(3.5, '#fffdfc');
-    quad(0, (1 - b.orange) / 2, '#fd0001');
-    quad((1 - b.orange) / 2, (1 - b.green) / 2, '#fb8f20');
-    quad((1 - b.green) / 2, (1 + b.green) / 2, '#01da04');
-    quad((1 + b.green) / 2, (1 + b.orange) / 2, '#fb8f20');
-    quad((1 + b.orange) / 2, 1, '#fd0001');
-    outline(2, '#fffdfc');
+    arc(-BAR_HALF, BAR_HALF, '#0b0f07', IN_R - 4, OUT_R + 4);
+    arc(-BAR_HALF, BAR_HALF, '#ffffff', IN_R - 2, OUT_R + 2);
+    arc(-BAR_HALF, BAR_HALF, '#e8140c');
+    seg(IN_R, OUT_R, -BAR_HALF, BAR_HALF); stripes('rgba(255,255,255,0.18)');
+    arc(-b.orange * BAR_HALF, b.orange * BAR_HALF, '#f07c03');
+    arc(-b.green * BAR_HALF, b.green * BAR_HALF, '#3fd14a');
+    arc(-b.green * BAR_HALF * 0.45, b.green * BAR_HALF * 0.45, '#7ff07f');
+    {
+      const [x0, y0] = polar(IN_R, A0); const [x1, y1] = polar(OUT_R, A0);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    }
 
     // --- the planted power marker, and the needle ----------------------------------------------
-    // A radial line at `ang(v)`, black-edged so it reads on the band, the block or the bar alike.
-    // The needle lands inside the bar when |pos| <= BAR_HALF and on the band otherwise, from the
-    // same expression - the whole point of putting both on one scale.
+    // Both radial lines at `ang(v)` on the one scale, so the needle lands inside the bar when
+    // |pos| <= BAR_HALF and on the band otherwise from the same expression.
     const read = preRead;
     const needleAt = (v, wOuter, wInner, colour) => {
-      const inBar = Math.abs(v) <= BAR_HALF;
-      const [x0, y0] = inBar ? top(barPosOf(v)) : polar(IN_R - 1, ang(v));
-      const [x1, y1] = inBar ? bot(barPosOf(v)) : polar(OUT_R + 1, ang(v));
+      const [x0, y0] = polar(IN_R - 12, ang(v)); const [x1, y1] = polar(OUT_R + 12, ang(v));
+      c.lineCap = 'round';
       c.lineWidth = wOuter; c.strokeStyle = '#0b0f07';
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
       c.lineWidth = wInner; c.strokeStyle = colour;
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      c.lineCap = 'butt';
     };
     // THE PLANTED MARKER IS THE WHOLE POINT OF TAP 2: it stays on the arc, showing the power you
-    // committed to, for the entire downswing. Measured in the reference at 297 deg for 70+ frames,
-    // and measured WHITE - the same as the needle. They are never confusable in practice because
-    // the marker is above and the needle is below it, coming down.
-    // 5/2 RATHER THAN 6/3. At dpr 3 the old needle was 18 device px of black key across the middle
-    // of the accuracy bar, and the bar's whole inner width is about 140 - so it ate 18 px out of
-    // every green band, from the centre, which is exactly where the band is. On the hardest tier
-    // (woods, floored at 16 % = 22 px) that left 4 px showing. Trimmed, the same band shows 9.
-    // It is still the widest single mark on the meter and still black-keyed against grass.
-    if (read.power != null) needleAt(read.power, 5, 2, '#ffffff');
-    // THE CHARGE. `PUTTER_DEAD_MS` holds the putter's needle at zero for 250 ms after tap 1 (see
-    // clubs.js for why that exists and what was tried instead), and for that quarter second the
-    // meter gave no sign at all that it had heard the tap - the button's own label changed, which
-    // nobody watching the needle ever sees. Matt: *"the putting double tap bug is back. I have to
-    // click swing twice to get it to start moving."* He is not tapping twice by choice; the first
-    // tap looks like nothing, so the second is instinctive, and MIN_TAP_POS then eats it.
-    //
-    // So the needle CHARGES: gold, and fatter, easing back to its normal white as the hold runs
-    // out, so it is unmistakably alive before it starts to climb. It touches nothing else - not
-    // the dial, not the tempo, not the dead zone, not a single power number - which is the same
-    // constraint the two reverted fixes (a steeper curve, a slower putter) both broke.
+    // committed to, for the entire downswing. A GOLD NOTCH across the band, so it is never taken for
+    // the needle coming down past it.
+    if (read.power != null) {
+      const a = ang(read.power);
+      const [x0, y0] = polar(IN_R - 3, a); const [x1, y1] = polar(OUT_R + 3, a);
+      c.strokeStyle = '#0b0f07'; c.lineWidth = 8; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      c.strokeStyle = '#ffce3a'; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    }
+    // THE CHARGE. `PUTTER_DEAD_MS` holds the putter's needle at zero for 250 ms after tap 1, and for
+    // that quarter second the meter gave no sign it had heard the tap (Matt: "the putting double tap
+    // bug is back"). So the needle CHARGES: gold and fatter, easing back to white as the hold runs out.
+    // It touches nothing else - not the dial, the tempo, the dead zone or a power number.
     // Never on the tutorial's STILL dial: that one is handed a fabricated `read` and has no clock.
     const charge = opts.read ? 0 : this._chargeK(now, read);
     if (charge > 0) {
-      needleAt(read.pos, 5 + 5 * charge, 2 + 4 * charge, '#ffce3a');
+      needleAt(read.pos, 9 + 4 * charge, 5 + 3 * charge, '#ffce3a');
     } else {
-      needleAt(read.pos, 5, 2, '#ffffff');
+      needleAt(read.pos, 9, 5, '#ffffff');
     }
 
     // ============================================================================================
