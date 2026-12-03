@@ -5,7 +5,7 @@
 // (starter.js), with its own storage key, its own export and a course name/theme the designer sets.
 // No DOM here; model.js reads the active profile through setCourse().
 
-import { SPECS as RM_SPECS, RM_DEFAULTS } from '../../golf/courses/redmesa.js';
+import { SPECS as RM_SPECS, RM_DEFAULTS } from '../../archive/golf-courses/redmesa.js';
 import { STARTER_SPECS, THEME_DEFAULTS } from './starter.js';
 
 export const PROFILES = {

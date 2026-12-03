@@ -5,12 +5,53 @@
 // course are not the same measurement and must never be merged or compared (THE LAW rule 4).
 
 import PINE_VALLEY from '../courses/pinevalley.js';
-import RED_MESA from '../courses/redmesa.js';
-import OASIS_SANDS from '../courses/oasissands.js';
-import CORAL_KEYS from '../courses/coralkeys.js';
-import BAY_CLUB from '../courses/bayclub.js';
+// RED MESA, OASIS SANDS AND CORAL KEYS ARE ARCHIVED (2026-12-03, Matt: "if a course never went live for
+// everybody, or if it did and it's never been played, remove it and archive it so phones don't download
+// it ... moving forward i'm only going to recreate real courses we play"). Only Matt had played two of
+// them (Red Mesa 4 rounds, Coral Keys 1; Oasis Sands none; no challenge on any): their files are in
+// archive/golf-courses/ (the hole editor and the engine tests still read them), and every stored
+// round, best and name stays where it is and stays on My Stats (js/game-stats-ui.js GOLF_COURSES).
+import { BAY_CLUB_CARD } from '../courses/bayclub-card.js';
+import { FRESH_POND_CARD } from '../courses/freshpond-card.js';
 
-export const COURSES = [PINE_VALLEY, RED_MESA, OASIS_SANDS, CORAL_KEYS, BAY_CLUB];
+/** A COURSE LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"). Bay Club
+ *  is a real course on one big map (about 630 KB in three files), admin only, and every golf player's phone downloaded
+ *  it. Until it is loaded its holes are the scorecard's (`n`, `par`, `cardYards`, `view`: all the
+ *  setup screen, the rounds and the score lists read); `ensureCourse` swaps the real holes in, on
+ *  the SAME object, so everything holding the course sees them. Anything that plays a hole or
+ *  draws one awaits `ensureCourse` first (ui.js `_enterHole`, `_resumeSaved`, `_paintHoleStrip`,
+ *  `_mpSend`). The file is LAZY in sw.js: fetched the first time it is asked for, never warmed. */
+function lazyCourse(card, load) {
+  return {
+    ...card,
+    holes: card.holes.map((h) => ({ ...h, card: true })),
+    get par() { return this.holes.reduce((a, h) => a + h.par, 0); },
+    load,
+    loaded: false,
+  };
+}
+export function courseReady(c) { return !c || !c.load || c.loaded; }
+export function ensureCourse(c) {
+  if (courseReady(c)) return Promise.resolve(c);
+  if (!c._loading) {
+    c._loading = c.load().then((m) => {
+      // The scorecard names the course files it belongs with (`v`): a phone handed an older copy
+      // (an update still arriving) is refused rather than played on a mismatched list of holes.
+      if (c.v && m.V !== c.v) throw new Error(`[golf] ${c.id}: course ${m.V} does not match its scorecard ${c.v}`);
+      const full = m.default || m;
+      c.holes = full.holes;
+      c.loaded = true;
+      return c;
+    }).catch((e) => { c._loading = null; throw e; });   // offline: the next pick tries again
+  }
+  return c._loading;
+}
+const BAY_CLUB = lazyCourse(BAY_CLUB_CARD, () => import('../courses/bayclub.js'));
+// Fresh Pond, Cambridge MA (2026-12-03, Matt: "Build Fresh Pond Golf Course ... the same way Bay Club was
+// built"): the second real course, 9 holes, loaded only when picked like Bay Club.
+const FRESH_POND = lazyCourse(FRESH_POND_CARD, () => import('../courses/freshpond.js'));
+
+export const COURSES = [PINE_VALLEY, BAY_CLUB, FRESH_POND];
 // A Course Creator preview (golf/index.html, `?editor=custom`) is a course that exists nowhere
 // else: index.html pushes its override onto this list for that page load only, AFTER the static
 // import graph (this file included) has evaluated - so nothing here can see it at module time.

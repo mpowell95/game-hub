@@ -56,7 +56,8 @@ export const TUTORIAL_HOLE_KEY = `${TUTORIAL_COURSE_ID}:1`;
  *  page rather than a deploy - the same rule the game's own `devOnly` follows, and the same reason:
  *  two switches for one decision is how a game ends up shipped hidden by accident. */
 // EVERY COURSE OPEN (Matt, 2026-11-15: "open all courses for solo play too").
-export const COURSE_OPEN_BY_DEFAULT = { pinevalley: true, redmesa: true, oasissands: true, coralkeys: true };
+// Fresh Pond RELEASED 2026-12-03 (Matt: "release it for testing"): open to every player.
+export const COURSE_OPEN_BY_DEFAULT = { pinevalley: true, redmesa: true, oasissands: true, coralkeys: true, freshpond: true };
 
 export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[courseId] === true; }
 

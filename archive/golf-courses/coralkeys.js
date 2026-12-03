@@ -14,8 +14,8 @@
 //
 // Yards throughout. x across the hole (right positive), y up it away from the tee.
 
-import { makeHole } from '../js/holegen.js';
-import { OBSTACLE_CATALOG as TREE_TYPES, OBSTACLE_INDEX as T } from '../js/obstacles.js';
+import { makeHole } from '../../golf/js/holegen.js';
+import { OBSTACLE_CATALOG as TREE_TYPES, OBSTACLE_INDEX as T } from '../../golf/js/obstacles.js';
 
 /** Every hole: open ocean, a 5 yd beach, a thin collar of rough, no tree belts, no auto-bunkers.
  *

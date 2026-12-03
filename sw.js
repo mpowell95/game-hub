@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1695';
+const CACHE = 'game-hub-v1715';
 
 const ASSETS = [
   './',
@@ -101,6 +101,7 @@ const ASSETS = [
   './js/name-history.js',
   './js/play-voids.js',
   './js/open-log.js',
+  './js/page-watch.js',
   './js/contexto-history.js',
   './js/server-time.js',
   './js/challenge-clock.js',
@@ -595,6 +596,7 @@ const ASSETS = [
   './golf/js/ui.js',
   './golf/js/strings.js',
   './golf/js/holes.js',
+  './golf/js/world.js',
   './golf/js/obstacles.js',
   './golf/js/club-art.js',
   './golf/js/clubs.js',
@@ -611,10 +613,14 @@ const ASSETS = [
   './golf/js/mp-ui.js',
   './golf/js/alert.js',
   './golf/courses/pinevalley.js',
-  './golf/courses/redmesa.js',
-  './golf/courses/oasissands.js',
-  './golf/courses/coralkeys.js',
   './golf/courses/bayclub.js',
+  './golf/courses/bayclub-map.js',
+  './golf/courses/bayclub-ground.js',
+  './golf/courses/bayclub-card.js',
+  './golf/courses/freshpond.js',
+  './golf/courses/freshpond-map.js',
+  './golf/courses/freshpond-ground.js',
+  './golf/courses/freshpond-card.js',
   './golf/courses/tutorial.js',
 
   // Baseball, phase 0 (BB-0-phase-0-handoff.md): a devOnly placeholder tile, no game yet.
@@ -722,7 +728,7 @@ const SHELL = ASSETS.filter(isShellAsset);
 const REST = ASSETS.filter((p) => !isShellAsset(p));
 
 // --- the LAZY tier: in ASSETS, but never downloaded until somebody opens the game (2026-09-... [docs/SW-NOTES.md #10]
-const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg)$/;
+const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/(bayclub|freshpond)(-map|-ground)?\.js)$/;
 const isLazyAsset = (p) => LAZY_REST.test(p);
 
 const LAZY = REST.filter(isLazyAsset);
@@ -862,7 +868,7 @@ const REST_MANIFEST = {
   './css/hub.css': '042be6c9bc',
   './css/name-gate.css': 'ed0001bef0',
   './css/ui.css': '967c4f25e3',
-  './js/hub.js': '1a21280c06',
+  './js/hub.js': 'e572f69358',
   './js/new-dock-log.js': '4d32e770a7',
   './js/name-gate.js': '155a842e7d',
   './js/signin-ask.js': '85f21e8a5d',
@@ -897,7 +903,7 @@ const REST_MANIFEST = {
   './js/game-stats.js': '7ae7c6fdfe',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': 'e18bb9122c',
+  './js/game-stats-ui.js': 'de80feb1ea',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -925,13 +931,14 @@ const REST_MANIFEST = {
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'a09855fed8',
   './js/admin-ui.js': 'ceede3d35e',
-  './js/play-log-queue.js': 'd39ab453b3',
+  './js/play-log-queue.js': '0598563eb1',
   './js/play-log.js': 'f304f3e524',
   './js/seams.js': '4c27ccaeae',
   './js/integrity-view.js': '8881edbe98',
   './js/name-history.js': '5a5f607cdc',
   './js/play-voids.js': '665020c979',
   './js/open-log.js': 'e3fe2ad39c',
+  './js/page-watch.js': '0f5dfe5980',
   './js/contexto-history.js': '343da78a44',
   './js/server-time.js': '3c47cee4a4',
   './js/challenge-clock.js': 'dea6da61f2',
@@ -948,7 +955,7 @@ const REST_MANIFEST = {
   './js/leaderboard2-ui.js': 'f76951b049',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
-  './js/leaderboard-rank.js': 'b8f78023f9',
+  './js/leaderboard-rank.js': '2ca604b6e7',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
   './js/word-weaver-points.js': 'e5f235fb00',
@@ -1218,10 +1225,10 @@ const REST_MANIFEST = {
   './dots-boxes/js/strings.js': '3dbd1717e2',
   './ball-run/index.html': '5907192c6a',
   './ball-run/css/ball-run.css': '99e29fa753',
-  './ball-run/js/ui.js': 'a5c07b25fb',
+  './ball-run/js/ui.js': '7d1b245c72',
   './ball-run/js/config.js': '95ac0ebcda',
   './ball-run/js/track.js': '7e7c04a63d',
-  './ball-run/js/sim.js': 'c52bc9c3b1',
+  './ball-run/js/sim.js': 'd0a7a30c9c',
   './ball-run/js/input.js': 'a6b2d0d7b0',
   './ball-run/js/render.js': '19d43a934b',
   './ball-run/js/strings.js': 'd722abd6d2',
@@ -1253,8 +1260,8 @@ const REST_MANIFEST = {
   './snake/': 'cdc67fe34f',
   './snake/index.html': 'cdc67fe34f',
   './snake/css/snake.css': '2d15a57146',
-  './snake/js/ui.js': '7b26a68c43',
-  './snake/js/game.js': '2f8c7b1de5',
+  './snake/js/ui.js': 'efb91a5460',
+  './snake/js/game.js': 'e3608a9cb8',
   './snake/js/strings.js': '7d8a6ccce9',
   './brick-blitz/': 'e317493d38',
   './brick-blitz/index.html': 'e317493d38',
@@ -1354,32 +1361,37 @@ const REST_MANIFEST = {
   './skeeball/js/vendor/three.module.min.js': '86bcee248b',
   './skeeball/js/vendor/three.core.min.js': '05b2609338',
   './skeeball/js/strings.js': 'd1dfd2526f',
-  './golf/': 'cc7a73041c',
-  './golf/index.html': 'cc7a73041c',
-  './golf/css/golf.css': '692510ceb9',
-  './golf/js/ui.js': 'ebba4842aa',
-  './golf/js/strings.js': 'b60bc33099',
-  './golf/js/holes.js': 'c734e17318',
+  './golf/': '0e376208dc',
+  './golf/index.html': '0e376208dc',
+  './golf/css/golf.css': '1629091e45',
+  './golf/js/ui.js': '887bc8f76c',
+  './golf/js/strings.js': '171252d4dd',
+  './golf/js/holes.js': 'cf6e4f491c',
+  './golf/js/world.js': '435c232ce1',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b501cf9342',
-  './golf/js/clubs.js': '5de8b3cac0',
-  './golf/js/swing.js': '50dfc9ca97',
-  './golf/js/shot.js': '697d48a46a',
-  './golf/js/render.js': '5fb7fcc4f5',
+  './golf/js/clubs.js': 'ed39f34b92',
+  './golf/js/swing.js': '16bc74c2e2',
+  './golf/js/shot.js': '6ecc6256d6',
+  './golf/js/render.js': '9f3333a316',
   './golf/js/holegen.js': 'f5ad10ce1d',
-  './golf/js/rounds.js': '8c4df83829',
+  './golf/js/rounds.js': 'd963ba045c',
   './golf/js/board.js': '4bdebaa52e',
-  './golf/js/save.js': 'ff5f0f70ab',
-  './golf/js/progress.js': 'ff5cfe9387',
-  './golf/js/tutorial.js': '750f5299f7',
+  './golf/js/save.js': '0518326d7b',
+  './golf/js/progress.js': '163e775348',
+  './golf/js/tutorial.js': 'ea03cae6bc',
   './golf/js/mp.js': 'fb043d2c2b',
   './golf/js/mp-ui.js': '934185247c',
   './golf/js/alert.js': '266a8282ad',
   './golf/courses/pinevalley.js': 'aabb5248b9',
-  './golf/courses/redmesa.js': '633a4b2521',
-  './golf/courses/oasissands.js': 'b26e3a67c2',
-  './golf/courses/coralkeys.js': 'ef13657708',
-  './golf/courses/bayclub.js': 'dbef401232',
+  './golf/courses/bayclub.js': '3185163d1d',
+  './golf/courses/bayclub-map.js': 'cef8329ddd',
+  './golf/courses/bayclub-ground.js': '15e1d05cfe',
+  './golf/courses/bayclub-card.js': '0a60c659bd',
+  './golf/courses/freshpond.js': '047bf996ad',
+  './golf/courses/freshpond-map.js': '053af43656',
+  './golf/courses/freshpond-ground.js': '39eaac6c2f',
+  './golf/courses/freshpond-card.js': '9810a9c062',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',
@@ -1884,6 +1896,28 @@ const STATIC_RE = /\.(webp|png|jpe?g|gif|svg|woff2?|ttf)$/i;
 // Held-back file pathname -> its hub id (the LIVE_HELD check in the fetch handler).
 const HELD_PATH_OWNER = new Map([...HELD_BACK_OWNER].map(([p, id]) => [new URL(p, self.location.href).pathname, id]));
 const DEV_FRESH_PATHS = new Set([...HELD_BACK_OWNER.keys()].map((p) => new URL(p, self.location.href).pathname));
+// A LAZY file from an OLDER cache is used only if that cache recorded the SAME content hash for it
+// (2026-12-03, Bay Club's course: in the minutes after a deploy, before the warm has carried
+// unchanged files across, an older generation may hold the previous version of a file that just
+// changed; handing that out paired an old course with a new scorecard). Pathname -> manifest key.
+const LAZY_PATHS = new Map(LAZY.map((p) => [new URL(p, self.location.href).pathname, p]));
+async function olderSameLazy(req, pathname) {
+  const key = LAZY_PATHS.get(pathname);
+  const want = key && REST_MANIFEST[key];
+  if (!want) return null;
+  for (const k of await caches.keys()) {
+    if (k === CACHE || !k.startsWith('game-hub-')) continue;
+    try {
+      const c = await caches.open(k);
+      const res = await c.match(req, { ignoreSearch: true });
+      if (!res) continue;
+      const m = await c.match(MANIFEST_KEY);
+      const man = m ? await m.json() : null;
+      if (man && man[key] === want) return res;
+    } catch { /* unreadable: not trusted */ }
+  }
+  return null;
+}
 const CACHE_FIRST_PATHS = new Set(
   [...REST, ...SHELL_CACHE_FIRST]
     .filter((p) => !HELD_BACK_OWNER.has(p))
@@ -1923,7 +1957,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cur = await caches.open(CACHE);
       const cached = (await cur.match(req, { ignoreSearch: true }))
-        || (await caches.match(req, { ignoreSearch: true }));
+        || (LAZY_PATHS.has(url.pathname) ? await olderSameLazy(req, url.pathname) : await caches.match(req, { ignoreSearch: true }));
       if (cached) return cached;
       try {
         // `cache: 'reload'` is LOAD-BEARING, for the same reason it is on the network-first path [docs/SW-NOTES.md #32]

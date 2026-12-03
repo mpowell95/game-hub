@@ -231,7 +231,7 @@ export function appendPlayLog(code, entry) {
     q.push(x);
     writeQueue(q);
     if (inp.n) { const iq = readInputQueue(); iq.push({ c: code, id: x.id, t, n: inp.n }); writeInputQueue(iq); }
-    for (const fn of listeners) { try { fn(); } catch { /* a listener never blocks a log */ } }
+    for (const fn of listeners) { try { fn(x); } catch { /* a listener never blocks a log */ } }
     return x.id;   // its key in playLog/<CODE> (Contexto keeps its finishing entry's, 2026-10-29)
   } catch (err) { console.error('[play-log] not logged', err); }
   return null;

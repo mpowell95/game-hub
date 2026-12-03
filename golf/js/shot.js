@@ -10,7 +10,7 @@
 
 import { CLUBS, lieOf, rollFactor, isPutter } from './clubs.js';
 import { payingPower } from './swing.js';
-import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight, terrainGrade } from './holes.js';
+import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight, terrainGrade, GRADE_TO_SLOPE } from './holes.js';
 
 const DEG = Math.PI / 180;
 
@@ -89,7 +89,7 @@ const HOP_LENS = [1, HOP_DECAY, HOP_DECAY * HOP_DECAY];
  *  it. Those surfaces roll from a standing start instead. */
 export function groundPoint(p, rollYd, apex, landedOn) {
   const noHop = landedOn === 'greensideBunker' || landedOn === 'fairwayBunker'
-    || landedOn === 'heavyRough' || landedOn === 'water' || landedOn === 'swamp' || landedOn === 'tallGrass';
+    || landedOn === 'heavyRough' || landedOn === 'longRough' || landedOn === 'fescue' || landedOn === 'water' || landedOn === 'swamp' || landedOn === 'tallGrass';
   // 2026-09-06: `apex * 0.14 + 0.8` capped at a THIRD of the run-out, which is about 10 px for a
   // driver and 3 px for an iron pitching on a green - Matt: "it bounces very low". Raised to
   // `apex * 0.22 + 1.2`, and the cap given a floor of 1.2 yd, because the cap is what was killing
@@ -311,10 +311,25 @@ export function amongTrees(hole, at) {
 }
 
 export function treeHit(hole, from, dirRad, distanceYd, sideYd, apex) {
-  const trees = treesOf(hole);
+  let trees = treesOf(hole);
   if (!trees.length) return null;
   const cos = Math.cos(dirRad);
   const sin = Math.sin(dirRad);
+  // A WHOLE COURSE'S WOODS (Bay Club's real map, 2026-12-03: thousands of trees): only the ones
+  // near this flight can stop it, so the rest are dropped before the walk. A box round the start,
+  // the straight line's end and the curved landing, padded past the widest crown (and the escape
+  // reach `inWoodAt` uses, which reads the full list itself below). Same answer, far less work.
+  if (trees.length > 1500) {
+    const ex = from[0] + sin * distanceYd; const ey = from[1] + cos * distanceYd;
+    const lx = ex + cos * sideYd; const ly = ey - sin * sideYd;
+    const pad = 30;
+    const x0 = Math.min(from[0], ex, lx) - pad; const x1 = Math.max(from[0], ex, lx) + pad;
+    const y0 = Math.min(from[1], ey, ly) - pad; const y1 = Math.max(from[1], ey, ly) + pad;
+    const all = trees;
+    trees = all.filter((t) => t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1);
+    if (!trees.length) return null;
+    trees.inWood = inWoodAt(hole, from, all);
+  }
   const STEP = 0.4;                                  // yards; the narrowest trunk is 0.6 across
   const steps = Math.max(2, Math.ceil(distanceYd / STEP));
 
@@ -355,7 +370,7 @@ export function treeHit(hole, from, dirRad, distanceYd, sideYd, apex) {
   //    three or more canopies within reach means the ball is inside a stand, whatever the lie says.
   //    ONE tree ahead of you is not a stand and still blocks - which is deliberate, because that is
   //    Pine Valley 3's lone fairway oak, and being ten yards short of it is the whole hole.
-  const inWood = inWoodAt(hole, from, trees);
+  const inWood = trees.inWood != null ? trees.inWood : inWoodAt(hole, from, trees);
 
   // AND A BALL AT THE DRIPLINE IS AN UNDER-THE-BRANCHES QUESTION, NOT A FLY-OVER ONE. `treeHit`
   // models a canopy as a solid cylinder from the ground up to `height`, which is not what a tree
@@ -538,11 +553,11 @@ function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
  *  `isBad(kind)` is what the caller cannot accept: water for the automatic hazard drop, water AND
  *  trees for a player who has chosen to drop out of a wood. Returns null when nothing within
  *  fourteen yards works, and the caller keeps the lie it had. */
-export function dropNear(hole, from, isBad) {
+export function dropNear(hole, from, isBad, maxRad = 14) {
   const b = hole.bounds;
   const wasTo = distYd(from, hole.pin);
   let best = null;
-  for (let rad = MIN_DROP_YD; rad <= 14 && !best; rad += 1.5) {
+  for (let rad = MIN_DROP_YD; rad <= maxRad && !best; rad += 1.5) {
     for (let a2 = 0; a2 < 16; a2++) {
       const th = (a2 / 16) * Math.PI * 2;
       const cand = [from[0] + Math.sin(th) * rad, from[1] + Math.cos(th) * rad];
@@ -558,7 +573,48 @@ export function dropNear(hole, from, isBad) {
   return best;
 }
 
-export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distanceMul = 1 }) {
+/** WHERE THE AIM STARTS (2026-12-03, Fresh Pond's playtest: on a dog-leg the straight line to the pin
+ *  landed the ball in the pond on hole 5 and the creek on hole 9). Real-ground courses only (`terrain`:
+ *  Bay Club, Fresh Pond); every designed hole keeps the line to the pin. When a full shot along the pin
+ *  line would LAND (the last 25 yd of its reach) in water or out of bounds, the aim starts at the
+ *  route point nearest the pin that this club reaches with a dry landing; else at the pin. A carry
+ *  OVER water (Fresh Pond 8) lands dry, so it still aims at the pin. The player can always re-aim. */
+export function startAim(hole, from, club) {
+  const pinA = Math.atan2(hole.pin[0] - from[0], hole.pin[1] - from[1]);
+  if (!hole.terrain || !Array.isArray(hole.route) || !club || isPutter(club)) return pinA;
+  const d = distYd(from, hole.pin);
+  const lands = (a, len) => {
+    for (let s2 = Math.max(20, len - 25); s2 <= len; s2 += 5) {
+      const k = surfaceAt(hole, from[0] + Math.sin(a) * s2, from[1] + Math.cos(a) * s2);
+      if (k === 'water' || k === 'oob') return false;
+    }
+    return true;
+  };
+  if (lands(pinA, Math.min(d, club.carry))) return pinA;
+  let best = null;
+  for (const q of hole.route) {
+    const dq = distYd(from, q); const left = distYd(q, hole.pin);
+    if (dq < 40 || dq > club.carry || left >= d) continue;
+    const a = Math.atan2(q[0] - from[0], q[1] - from[1]);
+    if (lands(a, dq) && (!best || left < best.left)) best = { a, left };
+  }
+  return best ? best.a : pinA;
+}
+
+/** A CLEAR SHOT AT THE PIN from `at` (2026-12-03, Fresh Pond's playtest: "Take a drop" put the ball 2.5 yd
+ *  from the oak it was under, and every wedge at the pin hit the same oak again, four drops in a row).
+ *  A straight full shot at the pin with the club the game would hand over, true when no TREE stops it
+ *  short of the pin. Putters, and spots the club cannot reach from, count as clear. */
+export function clearLineToPin(hole, at, pickClub) {
+  const d = distYd(at, hole.pin);
+  const club = pickClub(d, surfaceAt(hole, at[0], at[1]));
+  if (!club || isPutter(club)) return true;
+  const aimRad = Math.atan2(hole.pin[0] - at[0], hole.pin[1] - at[1]);
+  const r = resolveShot({ hole, from: at, aimRad, club, power: 1, mishitDeg: 0 });
+  return !(r.blocked && r.blocked.tree && r.blocked.p * r.carry < d - 2);
+}
+
+export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distanceMul = 1, trace = null }) {
   const lieKind = surfaceAt(hole, from[0], from[1]);
   const lie = lieOf(lieKind);
   // THE GROUND UNDER THE BALL (2026-12-02, real-ground holes only): an uphill lie comes up short,
@@ -663,7 +719,7 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   }
   const rolled = holedOnTheFly
     ? { rest: [...landing], holed: true }
-    : rollWatchingCup(hole, landing, rollRad, rollYd);
+    : rollWatchingCup(hole, landing, rollRad, rollYd, trace);
   let rest = rolled.rest;
   let restOn = surfaceAt(hole, rest[0], rest[1]);
 
@@ -1048,6 +1104,10 @@ export const PUTT_DRAG = {
   fairway: 1.90,
   lightRough: 3.40,
   heavyRough: 5.00,
+  longRough: 5.80,   // the grass types (2026-12-03): long grass grabs a rolling ball...
+  fescue: 6.50,
+  pineStraw: 2.60,   // ...firm needles let it run
+  wasteArea: 4.20,
   fairwayBunker: 6.00,
   greensideBunker: 6.00,
   trees: 3.40,
@@ -1159,9 +1219,21 @@ export function cupCheck(hole, x, y, speed, maxSpeed = CUP_MAX_SPEED) {
  *  Rolling friction as a fraction of gravity. A green at about 9 on the Stimpmeter is 0.06 (the
  *  meter releases the ball at about 6 ft/s: mu = v^2 / (2 g d) = 0.06 for a 9 ft roll); every other
  *  surface is that times its `PUTT_DRAG`, so fairway 0.11, light rough 0.20, heavy rough 0.30, sand
- *  0.36. A slope pushes a rolling ball by its grade against that: a 4 % downhill fairway takes away
- *  0.04 / 0.11 = a third of the friction, so the ball runs about half as far again. */
+ *  0.36. A slope pushes a ROLLING ball by 5/7 of its grade (`ROLL_SLOPE_SHARE`: a rolling sphere
+ *  spends the rest spinning up; the Stimpmeter's friction already includes it) against that: a 4 %
+ *  downhill fairway takes away 0.04 x 5/7 / 0.11 = a quarter of the friction, so the ball runs
+ *  about a third as far again (2026-12-03: v1695 had the full grade, 1.54x). */
 export const ROLL_MU_GREEN = 0.06;
+export const ROLL_SLOPE_SHARE = 5 / 7;
+
+/** REAL GREENS (2026-12-03, Matt: "Yes, make the greens realistic too"). On a hole with its real
+ *  ground (`hole.terrain`, Bay Club) a green breaks by its true grade against the same rolling
+ *  friction the run-out uses (`ROLL_MU_GREEN`, Stimp ~9): the pull per unit of slope cell is
+ *  ROLL_SLOPE_SHARE x PUTT_DECEL / (GRADE_TO_SLOPE x ROLL_MU_GREEN), so a 2 % green pulls with a
+ *  quarter of the putt's own friction (real) instead of an eighth (the designed courses' BREAK_K).
+ *  Every other hole keeps BREAK_K. */
+export const BREAK_K_REAL = ROLL_SLOPE_SHARE * PUTT_DECEL / (GRADE_TO_SLOPE * ROLL_MU_GREEN);
+export function breakK(hole) { return hole && hole.terrain ? BREAK_K_REAL : BREAK_K; }
 /** A ball at rest stays put unless the bank is steeper than this many times its rolling friction
  *  (a ball sits down in grass): fairway 17 %, fringe 14 %, light rough 31 %, sand never. */
 export const ROLL_REST_MU_MUL = 1.5;
@@ -1193,7 +1265,9 @@ export function landingBounce(hole, at, dirRad, apex, carry, landedOn) {
  *  Returns { rest, holed }. Deceleration is the same constant a putt uses, so a ball trickling
  *  the last few feet of its roll behaves exactly like a putt of that length - which is what makes
  *  "a 3 wood can go in" true without a second physics model. */
-export function rollWatchingCup(hole, start, dirRad, rollYd) {
+/** `trace` (tests only): an array the run-out's points are pushed into, for checking the real,
+ *  curving path rather than a straight line between landing and rest. */
+export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
   if (!(rollYd > 0)) {
     return { rest: [...start], holed: cupCheck(hole, start[0], start[1], 0) };
   }
@@ -1235,11 +1309,15 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
   // 3.6 -> 5.7 ms per shot, well inside a frame.
   // ============================================================================================
   const near = [];
+  // ON REAL GROUND A RUN-OUT GOES PAST ITS NOMINAL LENGTH (2026-12-03): downhill it runs up to about
+  // 1.3x and a ball on a steep bank trickles on, so the trees it may meet are looked for well past
+  // `rollYd` there; with only `rollYd` a Bay Club drive rolled through an oak it never checked.
+  const reach = hole.terrain ? rollYd * 3 + 25 : rollYd;
   for (const t of treesOf(hole)) {
     const ty = hole.treeTypes[t.type];
     if (!ty) continue;
     const r = ty.trunk * (t.s || 1);
-    if (Math.hypot(t.x - start[0], t.y - start[1]) <= rollYd + r + 1) near.push({ t, r });
+    if (Math.hypot(t.x - start[0], t.y - start[1]) <= reach + r + 1) near.push({ t, r });
   }
   const gb = greenBox(hole);
   let x = start[0];
@@ -1256,7 +1334,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
   // the last feet of a run-out still break exactly like a putt.
   const real = !!hole.terrain;
   const dragLand = real ? (PUTT_DRAG[surfaceAt(hole, start[0], start[1])] || PUTT_DRAG.fairway) : 1;
-  const G = real ? PUTT_DECEL / (ROLL_MU_GREEN * dragLand) : 0;   // gravity, in this walk's units
+  const G = real ? ROLL_SLOPE_SHARE * PUTT_DECEL / (ROLL_MU_GREEN * dragLand) : 0;   // gravity, in this walk's units
   let here = real ? surfaceAt(hole, start[0], start[1]) : null;
   // On a green the putt's model runs, at the green's own friction: a ball that LANDED on a slower
   // surface and ran onto the green speeds up there, and its slope scales with that friction.
@@ -1291,12 +1369,12 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
       const g = slopeAt(hole, x, y);
       if (g[0] || g[1]) {
         const along = g[0] * dx + g[1] * dy;
-        v2 += 2 * BREAK_K * kG * along * STEP;
+        v2 += 2 * breakK(hole) * kG * along * STEP;
         if (v2 <= 0) break;
         const perpX = dy;                              // right of the direction of travel
         const perpY = -dx;
         const across = g[0] * perpX + g[1] * perpY;
-        const dTheta = (BREAK_K * kG * across * STEP) / Math.max(0.25, v2);
+        const dTheta = (breakK(hole) * kG * across * STEP) / Math.max(0.25, v2);
         const nx = dx + perpX * dTheta;
         const ny = dy + perpY * dTheta;
         const n = Math.hypot(nx, ny) || 1;
@@ -1309,6 +1387,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
     x += dx * STEP;
     y += dy * STEP;
     travelled += STEP;
+    if (trace) trace.push([x, y]);
     // A trunk stops it dead, short of the wood so the next shot does not start inside it. Checked
     // every fourth step: the narrowest trunk in either course is 0.6 yds across and STEP is 0.05.
     if ((i & 3) === 0) {
@@ -1400,7 +1479,14 @@ export function elevatedCarry(hole, from, aimRad, carry, club) {
 export function slopeRead(hole, from, aimRad, club, shotYd) {
   if (!hole.terrain) return null;
   const h0 = terrainHeight(hole, from[0], from[1]);
-  const hp = terrainHeight(hole, hole.pin[0], hole.pin[1]);
+  // WHERE THE AIM LANDS, NOT THE PIN (2026-12-03, Matt: "those figures should change depending on where
+  // I'm aiming. If ... the right side of the fairway is way higher than the left side, as I move my aim
+  // from the left to the right, the elevation figure should increase accordingly"). The height of the
+  // spot `shotYd` out along the aim (the caller passes the shot's length: the pin's distance or the
+  // club's carry, whichever is shorter), against the ball's. It is that spot's height that changes
+  // the carry (`elevatedCarry`), so the number and the shot now agree.
+  const L = [from[0] + Math.sin(aimRad) * shotYd, from[1] + Math.cos(aimRad) * shotYd];
+  const hp = terrainHeight(hole, L[0], L[1]);
   const feet = h0 == null || hp == null ? 0 : (hp - h0) * 3;
   const tilt = lieTilt(hole, from, aimRad, club);
   return { feet, sideYd: Math.tan(tilt.deg * DEG) * shotYd, lenYd: (tilt.mul - 1) * shotYd, tilt };
@@ -1429,6 +1515,7 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
   let vy = Math.cos(aimRad) * v;
 
   const DT = 1 / 120;
+  const kB = breakK(hole);
   const path = [[x, y]];
   let holed = false;
   let t = 0;
@@ -1454,8 +1541,8 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
     // The gradient points DOWNHILL, so the ball is pulled along it. Both components apply: a putt
     // up a back-to-front green is slowed as well as bent, which is what makes an uphill putt need
     // more power without any separate rule for it.
-    vx += g[0] * BREAK_K * DT;
-    vy += g[1] * BREAK_K * DT;
+    vx += g[0] * kB * DT;
+    vy += g[1] * kB * DT;
     // Rolling friction, opposing the direction of travel - sampled at the ball's CURRENT position,
     // so a putt from the fairway drags until it reaches the green and then runs out on it.
     const dec = PUTT_DECEL * puttDrag(surfaceAt(hole, x, y)) * DT;

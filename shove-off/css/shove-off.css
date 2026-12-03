@@ -167,10 +167,26 @@
   position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%; border: 0;
   background: var(--so-chip); display: grid; place-items: center;
 }
-.so-root .so-card.so-help { gap: 10px; padding-top: 60px; }
-.so-root .so-goal { margin: 0; font-size: 19px; font-weight: 800; white-space: nowrap; }
-.so-root .so-hl { margin: 0; font-size: 17px; white-space: nowrap; color: var(--so-ink); }
-.so-root .so-diagram { width: 100%; display: block; border-radius: 14px; }
+/* How to play (2026-12-02, Matt's howto-ring mockup): title, five one-word steps on a circle with curved arrows, the
+   51% line, Got it! Tile size and the circle are set by ui.js _layoutHelp (--so-ts, each tile's left/top). */
+.so-root .so-card.so-help { gap: 14px; padding: 18px 16px 18px; --so-loop: #c98a00; }
+:root.gh-dark .so-root .so-card.so-help { --so-loop: #ffce3a; }
+.so-root .so-goal { margin: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 52px; font-size: 26px; font-weight: 700; line-height: 1.2; text-align: center; }
+.so-root .so-ring { position: relative; flex: none; margin: 0 -8px; --so-ts: 82px; }
+.so-root .so-ringarrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none;
+  fill: none; stroke: var(--so-loop); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.so-root .so-rst { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px;
+  font-size: 18px; font-weight: 800; line-height: 22px; white-space: nowrap; }
+.so-root .so-rst .so-stepart { width: var(--so-ts); height: var(--so-ts); border-radius: 14px; display: block; }
+.so-root .so-rst .so-rlaunch { display: grid; place-items: center; background: #0f1520; }
+.so-root .so-rlaunch span { background: #F2B705; color: #141a24; box-shadow: 0 3px 0 #8c6a00; border-radius: 12px; padding: 3px 5px; font-size: clamp(13px, calc(var(--so-ts) * 0.2), 16px); font-weight: 800; }
+.so-root .so-ringrep { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px;
+  fill: none; stroke: var(--so-loop); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.so-root .so-offrow { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 16px; }
+.so-root .so-offrow .so-stepart { width: var(--so-offts, 64px); height: var(--so-offts, 64px); border-radius: 12px; display: block; flex: none; }
+.so-root .so-offrow b { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; white-space: nowrap; }
+.so-root .so-skull { font-size: 32px; line-height: 1; font-weight: 400; }
+.so-root .so-helpok { width: 100%; margin-top: 4px; flex: none; }
 .so-root .so-card.so-menu { padding-top: 60px; gap: 10px; }
 .so-root .so-mbtn { height: 52px; border-radius: 14px; border: 2px solid var(--so-line); background: var(--so-chip); font-size: 18px; font-weight: 700; }
 .so-root .so-danger { color: #b8341a; border-color: #e0532f; }

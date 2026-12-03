@@ -24,6 +24,11 @@ export const SURFACE_KINDS = new Set([
   // OUT OF BOUNDS (2026-09-24): an area, marked by white stakes, where a ball may not come to rest
   // (shot.js: stroke and distance). Laid at the water layer as `kind: 'oob'` on a water entry.
   'oob',
+  // THE GRASS TYPES (2026-12-03, Matt: "build the grass types mockup", docs/mockups/golf/grass-types.html):
+  // long rough and fescue farther from the short grass, pine straw on the floor at the edge of the
+  // woods, a sandy waste area. On a real course they come from the map's `grass` field (world.js),
+  // and any hole may also name them as surfaces.
+  'longRough', 'fescue', 'pineStraw', 'wasteArea',
 ]);
 
 /** Ray-cast point-in-polygon. Winding order is irrelevant, which is why hole data never states
@@ -107,11 +112,93 @@ export function polyOf(surface, hole) {
  *  ordering drives the paint and the lie - what the player sees is what they are standing on.
  *  Anything no polygon covers is `hole.base`. */
 export function surfaceAt(hole, x, y) {
+  const k = surfaceAt0(hole, x, y);
+  return hole.grassAt ? hole.grassAt(x, y, k) || k : k;
+}
+function surfaceAt0(hole, x, y) {
+  // A real course (Bay Club, 2026-12-03) carries every shape on the map, several hundred of them, and
+  // almost none are anywhere near the ball: a grid of 40 yd cells lists, per cell, the shapes whose box
+  // touches it (highest paint order first), so a lookup tests a handful. Only on such a map
+  // (`bigMap`): its shapes are fixed at load, while the hole editor moves a designed hole's points in
+  // place, which a cached index would not see.
+  if (hole.bigMap) {
+    const G = surfaceGrid(hole);
+    const cell = G.cells.get(`${Math.floor(x / 40)},${Math.floor(y / 40)}`);
+    if (cell) {
+      for (const i of cell) {
+        const s = hole.surfaces[i]; const bb = G.boxes[i];
+        if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) continue;
+        if (pointInPoly([x, y], polyOf(s, hole))) return s.kind;
+      }
+    }
+    if (hole.deepAt && hole.deepAt(x, y)) return 'oob';
+    return hole.base;
+  }
   for (let i = hole.surfaces.length - 1; i >= 0; i--) {
     const s = hole.surfaces[i];
-    if (pointInPoly([x, y], polyOf(s, hole))) return s.kind;
+    const poly = polyOf(s, hole);
+    if (pointInPoly([x, y], poly)) return s.kind;
   }
+  // THE DEEP WOODS (2026-12-03, a real course's map; world.js `deepReader`): out of bounds.
+  if (hole.deepAt && hole.deepAt(x, y)) return 'oob';
   return hole.base;
+}
+const GRIDS = new WeakMap();
+function surfaceGrid(hole) {
+  let G = GRIDS.get(hole.surfaces);
+  if (G) return G;
+  G = { cells: new Map(), boxes: [] };
+  for (let i = hole.surfaces.length - 1; i >= 0; i--) {
+    const bb = bboxOf(polyOf(hole.surfaces[i], hole));
+    G.boxes[i] = bb;
+    for (let cx = Math.floor(bb.minX / 40); cx <= Math.floor(bb.maxX / 40); cx++) {
+      for (let cy = Math.floor(bb.minY / 40); cy <= Math.floor(bb.maxY / 40); cy++) {
+        const k = `${cx},${cy}`; let a = G.cells.get(k); if (!a) G.cells.set(k, a = []); a.push(i);
+      }
+    }
+  }
+  GRIDS.set(hole.surfaces, G);
+  return G;
+}
+
+/** THE GRASS FIELD (2026-12-03, Matt: "build the grass types mockup"): `grass` = [{kind, within,
+ *  loops}], lowest first. Each entry turns the ground `within` (lightRough, or the woods floor
+ *  `trees`) into `kind` inside its loops, read even-odd (a loop inside a loop is a hole), which is
+ *  exactly how render.js fills them: what is painted is what the ball lies on.
+ *  Returns `grassAt(x, y, under)` -> a kind, or null. */
+export function grassReader(grass) {
+  if (!grass || !grass.length) return null;
+  const G = grass.map((g) => ({ kind: g.kind, within: g.within, loops: g.loops.map((l) => ({ l, bb: bboxOf(l) })) }));
+  return (x, y, under) => {
+    for (let i = G.length - 1; i >= 0; i--) {
+      const g = G[i];
+      if (g.within !== under) continue;
+      let inside = false;
+      for (const { l, bb } of g.loops) {
+        if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) continue;
+        if (pointInPoly([x, y], l)) inside = !inside;
+      }
+      if (inside) return g.kind;
+    }
+    return null;
+  };
+}
+
+// --- A HOLE ON A REAL MAP (2026-12-03, Bay Club) -------------------------------------------------
+//
+// Matt: "can we make it like the real course? so you could even scroll over to different holes ...
+// some holes you start on the left or right or top of the screen". A hole may carry `frame`
+// = { e0, n0, phi }: where it sits on its course's map (yards east and north). The hole's own
+// point [0, 5] (the tee) is map point (e0, n0), and its +y runs at compass bearing `phi` (radians,
+// clockwise from north). Play stays in the hole's own frame; only the map, the camera and the
+// shared ground are the course's.
+export function holeToWorld(f, x, y) {
+  const s = Math.sin(f.phi); const c = Math.cos(f.phi); const yy = y - 5;
+  return [f.e0 + x * c + yy * s, f.n0 - x * s + yy * c];
+}
+export function worldToHole(f, e, n) {
+  const s = Math.sin(f.phi); const c = Math.cos(f.phi); const de = e - f.e0; const dn = n - f.n0;
+  return [de * c - dn * s, de * s + dn * c + 5];
 }
 
 // --- tree belts ---------------------------------------------------------------------------------
@@ -335,19 +422,23 @@ export function expandBelt(belt, type) {
  *  from. HAND-PLACED `trees` ENTRIES ARE NEVER FILTERED: hole 3's signature oak stands ON THE
  *  FAIRWAY on purpose, and an author who writes a coordinate means it. */
 const NO_BELT_TREE = new Set(['fairway', 'lightRough', 'green', 'fringe', 'tee', 'water',
-  'fairwayBunker', 'greensideBunker', 'swamp', 'tallGrass', 'oob']);
+  'fairwayBunker', 'greensideBunker', 'swamp', 'tallGrass', 'oob', 'longRough', 'fescue', 'wasteArea']);
 
 export function treesOf(hole) {
   if (hole._trees) return hole._trees;
   const all = [...(hole.trees || [])];
   for (const belt of hole.treeBelts || []) {
     for (const t of expandBelt(belt, (hole.treeTypes || [])[belt.type])) {
+      // No single trees in the deep woods (2026-12-03): that ground is one solid forest.
+      if (hole.deepAt && hole.deepAt(t.x, t.y)) continue;
       // The belt's own `inner` edge keeps strays off the fairway side on a GENERATED hole, but
       // holes 1 and 3 are hand-authored and their belts carry no `inner` - so the bleed put a pine
       // out in hole 3's light rough, 47 yards up the shot line, and section 10's lob-wedge probe
       // went from clearing the oak to being stopped by it. The surface test covers both authoring
       // paths and says the rule directly rather than by proxy.
-      if (NO_BELT_TREE.has(surfaceAt(hole, t.x, t.y))) continue;
+      // The MAPPED ground decides (surfaceAt0, before the grass field): the grass types change what
+      // a ball lies on, never where the woods stand (2026-12-03).
+      if (NO_BELT_TREE.has(surfaceAt0(hole, t.x, t.y))) continue;
       all.push(t);
     }
   }
@@ -401,6 +492,7 @@ export function decodeTerrain({ x0, y0, step, cols, rows, base, h }) {
 export function terrainHeight(hole, x, y) {
   const t = hole.terrain;
   if (!t) return null;
+  if (t.f) [x, y] = holeToWorld(t.f, x, y);      // the course's own map (2026-12-03)
   const fx = (x - t.x0) / t.step; const fy = (y - t.y0) / t.step;
   if (fx < 0 || fy < 0 || fx > t.cols - 1 || fy > t.rows - 1) return null;
   const c = Math.min(t.cols - 2, Math.floor(fx)); const r = Math.min(t.rows - 2, Math.floor(fy));
@@ -420,6 +512,16 @@ export function terrainSlope(hole, x, y) {
 export function terrainGrade(hole, x, y) {
   const t = hole.terrain;
   if (!t) return [0, 0];
+  if (t.f) {
+    // The map's grade (east, north), turned into the hole's own (across, up the hole).
+    const [e, n] = holeToWorld(t.f, x, y);
+    const [ge, gn] = gridGrade(t, e, n);
+    const s = Math.sin(t.f.phi); const c = Math.cos(t.f.phi);
+    return [ge * c - gn * s, ge * s + gn * c];
+  }
+  return gridGrade(t, x, y);
+}
+function gridGrade(t, x, y) {
   const fx = (x - t.x0) / t.step; const fy = (y - t.y0) / t.step;
   if (fx < 0 || fy < 0 || fx > t.cols - 1 || fy > t.rows - 1) return [0, 0];
   const c = Math.min(t.cols - 2, Math.floor(fx)); const r = Math.min(t.rows - 2, Math.floor(fy));
@@ -487,7 +589,11 @@ export function validateHole(hole) {
   if (hole.terrain) {
     const t = hole.terrain;
     if (!(t.step > 0) || !(t.cols >= 2) || !(t.rows >= 2) || !t.z || t.z.length !== t.cols * t.rows || ![...t.z].every(Number.isFinite)) at('terrain is not a whole height grid');
-    else if (t.x0 > hole.bounds.minX + 0.01 || t.y0 > hole.bounds.minY + 0.01 || t.x0 + (t.cols - 1) * t.step < hole.bounds.maxX - 0.01 || t.y0 + (t.rows - 1) * t.step < hole.bounds.maxY - 0.01) at('terrain does not cover bounds');
+    else {
+      // A hole on a course map (world.js) reads the MAP's grid, so it must cover the map.
+      const cb = t.f ? (hole.map && hole.map.bounds) || {} : hole.bounds;
+      if (t.x0 > cb.minX + 0.01 || t.y0 > cb.minY + 0.01 || t.x0 + (t.cols - 1) * t.step < cb.maxX - 0.01 || t.y0 + (t.rows - 1) * t.step < cb.maxY - 0.01) at('terrain does not cover bounds');
+    }
   }
   const sl = hole.green && hole.green.slope;
   if (!sl || !Array.isArray(sl.cells)) at('green.slope.cells is missing');

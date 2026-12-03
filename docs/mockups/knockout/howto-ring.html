@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Knockout: How to Play</title>
+<style>
+  :root { --card: #1d2635; --ink: #f5f8fc; --chip: #2a3548; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0f16; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  .row { display: flex; gap: 28px; padding: 28px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
+  .phone { width: 393px; flex: none; }
+  .tag { font-size: 28px; font-weight: 800; margin: 0 0 12px 4px; }
+  .scr { height: 852px; border-radius: 38px; overflow: hidden; position: relative; background: #120806; display: flex; align-items: center; padding: 0 14px; }
+  .scr canvas.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .scr::after { content: ''; position: absolute; inset: 0; background: rgba(6, 10, 18, 0.55); }
+  .card { position: relative; z-index: 1; width: 100%; background: var(--card); border-radius: 22px; padding: 18px 16px 18px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+  .x { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; }
+  .x svg { width: 20px; height: 20px; }
+  .goal { margin: 0; min-height: 44px; display: flex; align-items: center; padding-right: 52px; font-size: 22px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+  ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  li { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 14px; }
+  li canvas { width: 92px; height: 92px; border-radius: 14px; display: block; }
+  .t { display: flex; flex-direction: column; gap: 3px; font-size: 18px; line-height: 1.25; text-wrap: balance; }
+  .t b { font-weight: 800; }
+  .t span { font-size: 17px; }
+  .launch { display: inline-block; background: #F2B705; color: #141a24; box-shadow: 0 3px 0 #8c6a00; border-radius: 12px; padding: 3px 12px; font-weight: 800; font-size: 17px; }
+  .goal { justify-content: center; padding: 0 52px; font-weight: 600; font-size: 26px; }
+  .ring { position: relative; margin: 0 -8px; }
+  .ring svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .st { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; white-space: nowrap; }
+  .st canvas, .st .launchbig { width: 82px; height: 82px; border-radius: 14px; display: block; }
+  .st .launchbig { display: grid; place-items: center; background: #0f1520; }
+  .st .launchbig .launch { padding: 3px 6px; font-size: 16px; }
+  .rep { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px; }
+  .off { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 30px; }
+  .off canvas { width: 64px; height: 64px; border-radius: 12px; }
+  .off b { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .ok { margin-top: 18px; width: 100%; height: 54px; border: 0; border-radius: 14px; background: #1F5FA8; color: #f5f8fc; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; }
+  .card.closed { display: none; }
+  .skull { font-size: 32px; line-height: 1; font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="phone"><div class="scr"><canvas class="bg"></canvas>
+    <div class="card"><div class="x">X</div>
+      <p class="goal">How to Play</p>
+      <div class="ring">
+        <svg class="arrows"></svg>
+        <div class="st" data-i="0"><canvas data-p="aim1"></canvas>Aim</div>
+        <div class="st" data-i="1"><div class="launchbig"><span class="launch">Launch</span></div>Launch</div>
+        <div class="st" data-i="2"><canvas data-p="hidden"></canvas>Wait</div>
+        <div class="st" data-i="3"><canvas data-p="clash"></canvas>Watch</div>
+        <div class="st" data-i="4"><canvas data-p="shrink"></canvas>Shrink</div>
+        <svg class="rep" viewBox="0 0 24 24" fill="none" stroke="#ffce3a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+      </div>
+      <div class="off"><canvas data-p="off"></canvas><b>51% off = <span class="skull">☠️</span></b></div>
+      <button class="ok" type="button">Got it!</button>
+    </div></div></div>
+</div>
+<script type="module">
+import { drawSurround, drawPlatform, drawPiece, drawArrow, drawGhostEdge, sideLooks, kindOf, drawHelpStep } from '../../../shove-off/js/art.js';
+const LOOK = 'sumo0', kind = kindOf(LOOK), { a: la, b: lb } = sideLooks(LOOK, LOOK);
+const X = '<svg viewBox="0 0 24 24" fill="none" stroke="#f5f8fc" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+document.querySelectorAll('.x').forEach((n) => { n.innerHTML = X; });
+const dpr = 2;
+function prep(cv) {
+  const r = cv.getBoundingClientRect(), w = r.width, h = r.height;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+function arcTop(ctx, w, h) { const R = h * 1.7; drawPlatform(ctx, kind, w * 0.5, h * 0.12 + R, R, 'circle'); }
+function finger(ctx, x, y, r) {
+  ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.arc(x, y, r * 0.95, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r * 0.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function hiddenBadge(ctx, x, y, r) {
+  ctx.save(); ctx.fillStyle = '#f5f8fc'; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#141a24'; ctx.font = `800 ${Math.round(r * 0.95)}px -apple-system, Segoe UI, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('?', x, y + r * 0.04); ctx.restore();
+}
+const PICS = {
+  aim1(cv) { const { width: w, height: h } = cv.getBoundingClientRect(); drawHelpStep(cv, LOOK, 0, w, h, dpr); },
+  clash(cv) { const { width: w, height: h } = cv.getBoundingClientRect(); drawHelpStep(cv, LOOK, 1, w, h, dpr); },
+  off(cv) { const { width: w, height: h } = cv.getBoundingClientRect(); drawHelpStep(cv, LOOK, 2, w, h, dpr); },
+  aim4(cv) {
+    const { ctx, w, h } = prep(cv); drawSurround(ctx, kind, w, h, 0); arcTop(ctx, w, h);
+    const r = Math.min(w, h) * 0.12;
+    const P = [[0.25, 0.42, 0.55, 0.3], [0.7, 0.45, 0.9, 0.62], [0.3, 0.8, 0.1, 0.66], [0.72, 0.82, 0.55, 0.62]];
+    for (const [x, y, tx, ty] of P) { drawPiece(ctx, x * w, y * h, r, la, 'a', Math.atan2(ty - y, tx - x)); drawArrow(ctx, x * w, y * h, (tx - x) * w * 1.25, (ty - y) * h * 1.25, r * 0.8); }
+    finger(ctx, (0.25 + (0.55 - 0.25) * 1.25) * w, (0.42 + (0.3 - 0.42) * 1.25) * h, r);
+  },
+  aimmine(cv) { PICS.aim4(cv); },
+  hidden(cv) {
+    const { ctx, w, h } = prep(cv); drawSurround(ctx, kind, w, h, 0); arcTop(ctx, w, h);
+    const r = Math.min(w, h) * 0.14;
+    drawPiece(ctx, w * 0.24, h * 0.72, r, la, 'a', -0.6); drawArrow(ctx, w * 0.24, h * 0.72, w * 0.22, -h * 0.2, r * 0.8);
+    drawPiece(ctx, w * 0.74, h * 0.45, r, lb, 'b', 2.6); hiddenBadge(ctx, w * 0.74 + r * 0.75, h * 0.45 - r * 0.85, r);
+    drawPiece(ctx, w * 0.7, h * 0.82, r, lb, 'b', 2.4); hiddenBadge(ctx, w * 0.7 + r * 0.75, h * 0.82 - r * 0.85, r);
+  },
+  shrink(cv) {
+    const { ctx, w, h } = prep(cv); drawSurround(ctx, kind, w, h, 0);
+    const cx = w * 0.5, cy = h * 0.5, R0 = Math.min(w, h) * 0.44, R1 = R0 * 0.56, r = Math.min(w, h) * 0.085;
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.arc(cx, cy, R0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    drawPlatform(ctx, kind, cx, cy, R1, 'circle');
+    ctx.save(); ctx.strokeStyle = '#ffce3a'; ctx.lineWidth = 3.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const a of [-Math.PI / 4, Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) {
+      const c = Math.cos(a), sn = Math.sin(a), o = R0 * 0.92, i = R1 * 1.12;
+      ctx.beginPath(); ctx.moveTo(cx + c * o, cy + sn * o); ctx.lineTo(cx + c * i, cy + sn * i); ctx.stroke();
+      const hx = cx + c * i, hy = cy + sn * i, k = 6;
+      ctx.beginPath(); ctx.moveTo(hx + (c * k - sn * k), hy + (sn * k + c * k)); ctx.lineTo(hx, hy); ctx.lineTo(hx + (c * k + sn * k), hy + (sn * k - c * k)); ctx.stroke();
+    }
+    ctx.restore();
+    drawPiece(ctx, cx - R1 * 0.38, cy + R1 * 0.12, r, la, 'a', 0.3);
+    drawPiece(ctx, cx + R1 * 0.4, cy - R1 * 0.2, r, lb, 'b', 2.8);
+  },
+};
+for (const bg of document.querySelectorAll('canvas.bg')) { const { ctx, w, h } = prep(bg); drawSurround(ctx, kind, w, h, 0); const R = 180; drawPlatform(ctx, kind, w / 2, h / 2, R, 'circle'); }
+for (const cv of document.querySelectorAll('canvas[data-p]')) PICS[cv.dataset.p](cv);
+
+// the five steps on one circle; every arrow is a piece of that same circle (clockwise)
+{
+  const ring = document.querySelector('.ring'), W = ring.clientWidth;
+  const els = [...document.querySelectorAll('.st')].sort((p, q) => p.dataset.i - q.dataset.i);
+  const bw = Math.max(...els.map((e) => e.offsetWidth > 120 ? 82 : e.offsetWidth)), bh = Math.max(...els.map((e) => e.offsetHeight));
+  const R = Math.min(140, (W / 2 - bw / 2 - 2) / Math.cos(Math.PI / 10));
+  const cx = W / 2, cy = R + bh / 2 + 4, H = Math.round(cy + R * Math.cos(Math.PI / 5) + bh / 2 + 4);
+  ring.style.height = H + 'px';
+  const ang = [0, 1, 2, 3, 4].map((i) => -Math.PI / 2 + i * 2 * Math.PI / 5);
+  els.forEach((el, i) => { el.style.left = cx + R * Math.cos(ang[i]) + 'px'; el.style.top = cy + R * Math.sin(ang[i]) + 'px'; });
+  const rep = document.querySelector('.rep'); rep.style.left = cx + 'px'; rep.style.top = cy + 'px';
+  const rb = ring.getBoundingClientRect(), M = 7;
+  const B = els.map((el) => { const r = el.getBoundingClientRect(); return { l: r.left - rb.left - M, t: r.top - rb.top - M, r: r.right - rb.left + M, b: r.bottom - rb.top + M }; });
+  const at = (a) => [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+  const inside = (b, [x, y]) => x > b.l && x < b.r && y > b.t && y < b.b;
+  const step = Math.PI / 720;
+  let svg = '';
+  for (let i = 0; i < 5; i++) {
+    let a0 = ang[i], a1 = ang[i] + 2 * Math.PI / 5;
+    while (inside(B[i], at(a0))) a0 += step;
+    while (inside(B[(i + 1) % 5], at(a1))) a1 -= step;
+    const [sx, sy] = at(a0), [ex, ey] = at(a1);
+    svg += `<path d="M${sx},${sy} A${R},${R} 0 0 1 ${ex},${ey}" />`;
+    const tx = -Math.sin(a1), ty = Math.cos(a1), L = 11, sp = 0.5, ta = Math.atan2(ty, tx);
+    svg += `<path d="M${ex - L * Math.cos(ta - sp)},${ey - L * Math.sin(ta - sp)} L${ex},${ey} L${ex - L * Math.cos(ta + sp)},${ey - L * Math.sin(ta + sp)}" />`;
+  }
+  const A = document.querySelector('svg.arrows');
+  A.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  A.innerHTML = `<g fill="none" stroke="#ffce3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${svg}</g>`;
+}
+document.querySelectorAll('.ok, .x').forEach((b) => b.addEventListener('click', () => b.closest('.card').classList.add('closed')));
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

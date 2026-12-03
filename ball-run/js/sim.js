@@ -10,6 +10,18 @@ import {
   CRASH_BEAT_MS, difficultyConfig,
 } from './config.js';
 import { Track } from './track.js';
+import { watchNote, protoSnap, protoDiff, ownMethods } from '../../js/page-watch.js';
+
+// ONLY THE GAME MOVES THE BALL (2026-12-02, Matt: "get more insight into how exactly he's cheating"). The ball's sideways
+// place may change only inside the game's own step (ui.js frame, through asGame) or its blended draw. Any other change, a
+// step or steer run from outside, or a method of Sim/Track swapped out, is noted with WHERE it came from (the call stack,
+// js/page-watch.js) and goes in the run's private log (`fw`, `pm`); checks/trip-wires/ballrun.js reads it. A report only.
+let own = 0;
+/** Run fn as the game itself (ui.js's step and draw). */
+export function asGame(fn) { own++; try { return fn(); } finally { own--; } }
+let SIM_SNAP = null;   // set right after the class below
+const TRACK_SNAP = protoSnap(Track);
+const OWN_CHECK = ['step', 'steer', 'stepPlaying', 'stepAirborne', 'beginCrash', 'spendLifeIfAny', 'launchJump', 'isOver'];
 
 export const RunState = Object.freeze({
   PLAYING: 'playing',
@@ -21,7 +33,19 @@ export const RunState = Object.freeze({
 });
 
 export class Sim {
+  #lat = 0;  // the ball's sideways place (lateralOffset); private so only the accessor below can change it
+  get lateralOffset() { return this.#lat; }
+  set lateralOffset(v) { if (!own) this._watch('lat'); this.#lat = v; }
+  _watch(what) { watchNote('ballrun', what, this.watch); }
+  /** What the run's private log carries about changes made from outside the game (empty = none). */
+  watchReport() {
+    const pm = [...(SIM_SNAP ? protoDiff(SIM_SNAP) : []).map((k) => `Sim${k}`), ...protoDiff(TRACK_SNAP).map((k) => `Track${k}`),
+      ...ownMethods(this, OWN_CHECK).map((k) => `sim.${k}`), ...ownMethods(this.track, ['frameAt', 'segmentAt']).map((k) => `track.${k}`)];
+    return { ...(this.watch.length ? { fw: this.watch } : {}), ...(pm.length ? { pm } : {}) };
+  }
+
   constructor(mapKey, difficultyKey, seed) {
+    this.watch = [];   // changes made from outside the game (_watch)
     this.mapKey = mapKey;
     this.difficultyKey = difficultyKey;
     this.cfg = difficultyConfig(difficultyKey);
@@ -45,7 +69,7 @@ export class Sim {
     this.score = 0;
     this._lastScoredSegmentIndex = -1;
 
-    this.lateralOffset = 0;  // relative to the track centerline
+    // lateralOffset (#lat above) starts at 0, relative to the track centerline
     this.lateralVelocity = 0;
     this._keySteer = false;  // the sideways speed left over came from an arrow key (it coasts out, as it always did)
 
@@ -96,6 +120,7 @@ export class Sim {
 
   /** One fixed-step tick. dragAxis is the normalized drag delta accumulated this tick; keyAxis is -1/0/1. */
   step(dragAxis, keyAxis) {
+    if (!own) this._watch('step');
     const dt = SIM_DT;
     if (this.state === RunState.PLAYING) this.stepPlaying(dt, dragAxis, keyAxis);
     else if (this.state === RunState.AIRBORNE) this.stepAirborne(dt, dragAxis, keyAxis);
@@ -107,6 +132,7 @@ export class Sim {
    *  a finger drag moves the ball AT ONCE, DRAG_UNITS_PER_SCREEN_HEIGHT world units per screen height dragged, with no
    *  smoothing and no top speed. Arrow keys are unchanged (a steady speed while held, coasting out after release). */
   steer(dt, dragAxis, keyAxis) {
+    if (!own) this._watch('steer');
     const damp = Math.min(1, LATERAL_DAMPING * dt);
     if (dragAxis !== 0) {
       // World +X renders as screen-LEFT (see stepPlaying), hence the minus.
@@ -398,6 +424,7 @@ export class Sim {
     return this.state === RunState.GAME_OVER;
   }
 }
+SIM_SNAP = protoSnap(Sim);
 
 // --- RunLog (kept in this file so the game's file list is unchanged): EVERY STEER AND EVERY POINT OF A RUN, for the admin-only play log (2026-11-25, Matt: "Yes, build
 // specific trip wires for EVERY SINGLE game ... And everything should logged"). King of Games' Ball Run 200 could not
@@ -447,6 +474,7 @@ export class RunLog {
   }
   /** After sim.step: every point the step scored, by kind. */
   after(sim) {
+    this._sim = sim;
     try {
       const p = this._prev;
       if (!p || (sim.score | 0) === p.score) return;
@@ -464,6 +492,15 @@ export class RunLog {
       wallMs: this._t0 == null ? 0 : Math.round(this._t1 - this._t0),
       steer: this.steer.join(' '), pass: this.pass.join(' '),
       ...(this.cut.steer || this.cut.pass ? { cut: { ...this.cut } } : {}),
+      ...this._watchOut(),
     };
+  }
+  /** Changes made from outside the game (Sim.watchReport) plus any the screen code found (`pmExtra`, ui.js). */
+  _watchOut() {
+    try {
+      const w = this._sim && typeof this._sim.watchReport === 'function' ? this._sim.watchReport() : {};
+      const pm = [...(w.pm || []), ...(this.pmExtra || [])];
+      return { ...(w.fw ? { fw: w.fw } : {}), ...(pm.length ? { pm } : {}) };
+    } catch { return {}; }
   }
 }

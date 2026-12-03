@@ -23,10 +23,14 @@ import { onViewportResize } from '../../js/viewport.js';
 import { onThemeChange } from '../../js/theme.js';
 import { backStack } from '../../js/back-stack.js';
 import { onlineGateText } from '../../js/online-gate.js';
+import { noteTipShown, noteTipDone } from '../../js/tips-log.js';
 
 const t = makeT(STRINGS);
 const KEY = 'gamehub.shoveoff.v1';
 const DRAFT_KEY = 'gamehub.shoveoff.draft.v1';
+// How to play opens by itself the first time a board opens on this phone (2026-12-02, Matt: "The How To Play should
+// auto popup the first time she opens the game or challenge"). A seen-stamp only; who saw it: tips-log 'howto'.
+const HELP_KEY = 'gamehub.shoveoff.help.v1';
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const first = (n) => String(n || '').trim().split(/\s+/)[0] || String(n || '');
 const X_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
@@ -164,7 +168,7 @@ class ShoveOff {
     else if (this.screen === 'people') this._renderPeople();
     else if (this.screen === 'challenge' && this._chThem) this._showChallenge(this._chThem, this._chDepth);
     else if (this.screen === 'play') { this._renderHud(); this._renderFoot(); this._draw(); }
-    if (!this.el('[data-ov="help"]').hidden) this._openHelp();
+    if (!this.el('[data-ov="help"]').hidden) this._openHelp('redraw');
   }
   _toast(msg, ms = 2600) {
     const el = this.el('.so-toast');
@@ -413,14 +417,14 @@ class ShoveOff {
     this.mp.shown = Number.isInteger(sv.shown) ? Math.min(sv.shown, g.resolved) : g.resolved;
     this._takeCpu(g);
     this._layout();
-    if (this._canAim()) this._roundBanner();
+    if (!(!g.over && this._autoHelp()) && this._canAim()) this._roundBanner();
     this._loop();
   }
   _takeCpu(g) {
     const mp = this.mp;
     mp.game = g;
     mp.them = g.b;
-    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g));
+    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g), MP.skOf(g));
     if (!mp.draft || mp.draft.r !== g.round) {
       const d = readDraft('cpu', g.round);
       mp.draft = { r: g.round, a: d && d.length <= E.slotCount(mp.m) ? d : [] };
@@ -472,7 +476,7 @@ class ShoveOff {
     if (this.destroyed || this.mp !== mp) return;
     if (!game) { this._toast(t('mp_gone')); this._showSetup(); return; }
     this._takeGame(game, true);
-    if (this._canAim()) this._roundBanner();
+    if (!(this.mp === mp && !game.over && this._autoHelp()) && this._canAim()) this._roundBanner();
     this._loop();
     mp.stop = await MP.watchGame(id, (g) => { if (this.mp === mp && !this.destroyed) this._takeGame(g, false); });
     if (this.destroyed || this.mp !== mp) { try { mp.stop && mp.stop(); } catch { /* detached */ } return; }
@@ -490,9 +494,9 @@ class ShoveOff {
     const r = g.round;
     if (!mp.draft || mp.draft.r !== r) {
       const d = readDraft(g.id, r);
-      mp.draft = { r, a: d && d.length <= E.slotCount(MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g))) ? d : [] };
+      mp.draft = { r, a: d && d.length <= E.slotCount(MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g), MP.skOf(g))) ? d : [] };
     }
-    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g));
+    mp.m = MP.replayGame(g) || E.newMatch(MP.rvOf(g), MP.psOf(g), MP.pvOf(g), MP.skOf(g));
     const shown = MP.readShown(g.id);
     if (g.resolved > shown && g.resolved > 0 && !this.anim) {
       this._animateRound(g.resolved);
@@ -709,6 +713,7 @@ class ShoveOff {
 
   // --- the board ----------------------------------------------------------------------------------
   _layout() {
+    this._layoutHelp();
     // The stylesheet can land after the first paint (in the hub): the thumbnails are re-drawn at their real size.
     if (this.screen === 'setup' || this.screen === 'challenge') this._paintThumbs(this.el(`[data-scr="${this.screen}"]`));
     if (this.screen === 'setup') { const l = this.el('[data-scr="setup"] .so-rows'); if (l && l._all) this._fitRows(l, (r) => this._rowHTML(r)); }
@@ -986,6 +991,12 @@ class ShoveOff {
       let wx = p.x, wy = p.y, alpha = 1, scale = 1, tilt = 0;
       if (frame) { wx = frame[i * 2]; wy = frame[i * 2 + 1]; }
       const fi = rec.falls.indexOf(i);
+      // the shrinking edge pushing a piece in (`sk` matches): from where the slide left it to where the round did
+      const af = rec.after && rec.after[i];
+      if ((phase === 'shrink' || phase === 'party') && fi < 0 && af && af.alive) {
+        const e = phase === 'party' ? 1 : easeOut(q);
+        wx += (af.x - wx) * e; wy += (af.y - wy) * e;
+      }
       if (fi >= 0 && phase !== 'reveal') {
         const fs = rec.fallAt ? rec.fallAt[fi] : 0;
         const since = (phase === 'slide' ? k : a.frames.length + FALL_STEPS) - fs;
@@ -1121,38 +1132,107 @@ class ShoveOff {
   }
 
   // --- overlays -----------------------------------------------------------------------------------
-  _closeOverlays() { for (const o of this.root.querySelectorAll('.so-ov')) { o.hidden = true; o.innerHTML = ''; } }
-  _openHelp() {
+  _closeOverlays() {
+    const help = this.el('[data-ov="help"]');
+    if (help && !help.hidden) { try { noteTipDone('shoveoff', this._helpTip || 'howto'); } catch { /* a report only */ } }
+    for (const o of this.root.querySelectorAll('.so-ov')) { o.hidden = true; o.innerHTML = ''; }
+  }
+  /** The first board this phone ever opens (a challenge or vs the computer) gets How to play on top, once. */
+  _autoHelp() {
+    try { if (localStorage.getItem(HELP_KEY)) return false; } catch { return false; }
+    if (this.screen !== 'play' || this.anim) return false;
+    try { localStorage.setItem(HELP_KEY, String(Date.now())); } catch { /* shown again next time, never lost */ }
+    this._openHelp('auto');
+    return true;
+  }
+  _openHelp(how = 'tap') {
+    // 2026-12-02, Matt: "build it" on docs/mockups/knockout/howto-ring.html: the turn as a loop of five one-word steps
+    // on a circle (Aim, Launch, Wait, Watch, Shrink), curved arrows between them, then "51% off = skull" and Got it!
     const ov = this.el('[data-ov="help"]');
+    const tile = (i, art, word) => `<div class="so-rst" data-i="${i}">${art}<span>${esc(word)}</span></div>`;
+    const pic = (n) => `<canvas class="so-stepart" data-step="${n}" aria-hidden="true"></canvas>`;
     ov.innerHTML = `<div class="so-card so-help" role="dialog" aria-modal="true" aria-label="${esc(t('help'))}">
       <button type="button" class="so-x" data-act="close" aria-label="${esc(t('close'))}">${X_SVG}</button>
-      <p class="so-goal">${esc(t('help_goal'))}</p>
-      <canvas class="so-diagram" data-help role="img" aria-label="${esc(t('help_aria'))}"></canvas>
-      <p class="so-hl">${esc(t('help_aim'))}</p>
-      <p class="so-hl">${esc(t('help_off'))}</p>
+      <p class="so-goal">${esc(t('help_title'))}</p>
+      <div class="so-ring">
+        <svg class="so-ringarrows" aria-hidden="true"></svg>
+        ${tile(0, pic(0), t('help_aim'))}
+        ${tile(1, `<div class="so-stepart so-rlaunch" aria-hidden="true"><span>${esc(t('launch'))}</span></div>`, t('launch'))}
+        ${tile(2, pic(3), t('help_wait'))}
+        ${tile(3, pic(1), t('help_watch'))}
+        ${tile(4, pic(4), t('help_shrink'))}
+        <svg class="so-ringrep" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+      </div>
+      <div class="so-offrow">${pic(2)}<b>${esc(t('help_off'))} <span class="so-skull" role="img" aria-label="${esc(t('help_out'))}">☠️</span></b></div>
+      <button type="button" class="so-go so-helpok" data-act="close">${esc(t('help_ok'))}</button>
     </div>`;
     ov.hidden = false;
-    const cv = ov.querySelector('canvas[data-help]');
-    if (cv) {
-      const w = Math.max(200, cv.getBoundingClientRect().width || 300);
-      const hh = Math.round(Math.min(w * 0.66, window.innerHeight * 0.34));
-      cv.style.height = hh + 'px';
-      A.drawHelp(cv, (this.mp && this.mp.game && this._myLook()) || this.s.look, w, hh, Math.min(2, window.devicePixelRatio || 1));
+    this._layoutHelp();
+    if (how !== 'redraw') {
+      this._helpTip = how === 'auto' ? 'howto-auto' : 'howto';
+      try { noteTipShown('shoveoff', this._helpTip); } catch { /* a report only */ }
     }
-    this._fitLines(ov);
   }
-  /** Every line of How to play on ONE row: the goal and the lines each shrink to fit (goal floor 17px, lines
-   *  15px), the lines all to the SAME size (the smallest any of them needs); never wrapped unless 15px fails. */
-  _fitLines(scope) {
-    const fit = (els, min) => {
-      if (!els.length) return;
-      let fs = parseFloat(getComputedStyle(els[0]).fontSize) || 17;
-      const over = () => els.some((p) => p.scrollWidth > p.clientWidth + 1);
-      while (over() && fs > min) { fs -= 0.5; for (const p of els) p.style.fontSize = fs + 'px'; }
-      for (const p of els) if (p.scrollWidth > p.clientWidth + 1) p.style.whiteSpace = 'normal';
-    };
-    fit([...scope.querySelectorAll('.so-goal')], 17);
-    fit([...scope.querySelectorAll('.so-hl')], 15);
+  /** How to play's circle: tiles sized to the room the card has (width and height), every arrow a piece of ONE circle. */
+  _layoutHelp() {
+    const ov = this.el('[data-ov="help"]');
+    const card = ov && !ov.hidden && ov.querySelector('.so-help');
+    const ring = card && card.querySelector('.so-ring');
+    if (!ring) return;
+    const W = ring.clientWidth;
+    if (W < 10) return;
+    // the height the ring may take: the overlay's room less everything else on the card
+    const ovs = getComputedStyle(ov), room = ov.clientHeight - parseFloat(ovs.paddingTop) - parseFloat(ovs.paddingBottom);
+    ring.style.height = '0px';
+    card.style.setProperty('--so-offts', '64px');
+    const rest = card.scrollHeight;
+    const els = [...ring.querySelectorAll('.so-rst')];
+    const lab = 28;                                        // the word under a tile and its gap
+    let ts = Math.min(82, Math.floor(W * 0.25)), R = 0, bh = 0;
+    for (;; ts -= 2) {
+      bh = ts + lab;
+      const Rw = Math.min(140, (W / 2 - ts / 2 - 2) / Math.cos(Math.PI / 10));
+      const Rh = (room - rest - bh - 8) / (1 + Math.cos(Math.PI / 5));
+      R = Math.min(Rw, Rh);
+      if (R >= (ts + 62) / (2 * Math.sin(Math.PI / 5)) || ts <= 56) break;   // neighbours keep room for a real arrow
+    }
+    R = Math.max(R, (ts + 20) / (2 * Math.sin(Math.PI / 5)));
+    ring.style.setProperty('--so-ts', ts + 'px');
+    card.style.setProperty('--so-offts', Math.min(64, Math.round(ts * 0.78)) + 'px');
+    const cx = W / 2, cy = R + bh / 2 + 4, H = Math.round(cy + R * Math.cos(Math.PI / 5) + bh / 2 + 4);
+    ring.style.height = H + 'px';
+    const ang = [0, 1, 2, 3, 4].map((i) => -Math.PI / 2 + i * 2 * Math.PI / 5);
+    els.forEach((el) => { const i = +el.dataset.i; el.style.left = cx + R * Math.cos(ang[i]) + 'px'; el.style.top = cy + R * Math.sin(ang[i]) + 'px'; });
+    const rep = ring.querySelector('.so-ringrep'); rep.style.left = cx + 'px'; rep.style.top = cy + 'px';
+    const look = (this.mp && this.mp.game && this._myLook()) || this.s.look;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // layout sizes, not getBoundingClientRect: the card is mid scale-in animation when this runs
+    for (const cv of card.querySelectorAll('canvas[data-step]')) {
+      A.drawHelpStep(cv, look, +cv.dataset.step, Math.max(40, cv.offsetWidth || ts), Math.max(40, cv.offsetHeight || ts), dpr);
+    }
+    // the arrows: arcs of the circle the tiles sit on, from where it leaves one tile (and its word) to where it meets the next
+    const M = 7;
+    const B = els.map((el) => {
+      const x = el.offsetLeft, y = el.offsetTop, w2 = el.offsetWidth / 2 + M, h2 = el.offsetHeight / 2 + M;   // left/top = the tile's centre
+      return { i: +el.dataset.i, l: x - w2, t: y - h2, r: x + w2, b: y + h2 };
+    }).sort((p, q) => p.i - q.i);
+    const at = (a) => [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+    const inside = (b, [x, y]) => x > b.l && x < b.r && y > b.t && y < b.b;
+    const step = Math.PI / 720, f = (n) => n.toFixed(1);
+    let d = '';
+    for (let i = 0; i < 5; i++) {
+      let a0 = ang[i], a1 = ang[i] + 2 * Math.PI / 5;
+      while (a0 < a1 && inside(B[i], at(a0))) a0 += step;
+      while (a1 > a0 && inside(B[(i + 1) % 5], at(a1))) a1 -= step;
+      if (a1 - a0 < 0.05) continue;
+      const [sx, sy] = at(a0), [ex, ey] = at(a1);
+      const ta = Math.atan2(Math.cos(a1), -Math.sin(a1)), L = 11, sp = 0.5;
+      d += `M${f(sx)},${f(sy)} A${f(R)},${f(R)} 0 0 1 ${f(ex)},${f(ey)} `;
+      d += `M${f(ex - L * Math.cos(ta - sp))},${f(ey - L * Math.sin(ta - sp))} L${f(ex)},${f(ey)} L${f(ex - L * Math.cos(ta + sp))},${f(ey - L * Math.sin(ta + sp))} `;
+    }
+    const svg = ring.querySelector('.so-ringarrows');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = `<path d="${d.trim()}"/>`;
   }
   async _openMenu() {
     const mp = this.mp, g = mp && mp.game;

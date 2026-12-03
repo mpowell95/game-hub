@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Golf: grass, fescue, and bushes</title>
+<style>
+  body { margin: 0; background: #11161c; color: #fff; font: 17px/1.35 system-ui, -apple-system, sans-serif; }
+  .wrap { display: flex; gap: 28px; padding: 28px; align-items: flex-start; width: max-content; }
+  .scene { position: relative; width: 600px; height: 960px; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+  .scene canvas { display: block; }
+  .tag { position: absolute; transform: translate(-50%, -50%); background: rgba(22,28,36,.9); border: 1px solid rgba(255,255,255,.18);
+         border-radius: 9px; padding: 3px 10px; font-size: 17px; font-weight: 800; white-space: nowrap; }
+  .tag.new { box-shadow: 0 0 0 2px #ffce3a; }
+  .grid { display: grid; grid-template-columns: repeat(4, 220px); gap: 18px; }
+  .card { background: #1c2430; border: 1px solid rgba(255,255,255,.12); border-radius: 16px; overflow: hidden; position: relative; }
+  .card.new { box-shadow: 0 0 0 3px #ffce3a; }
+  .card canvas { display: block; }
+  .card .t { padding: 10px 12px 12px; }
+  .card .n { font-size: 20px; font-weight: 800; }
+  .card .p { font-size: 17px; color: #e6ecf2; font-weight: 600; margin-top: 2px; }
+  .pill { position: absolute; top: 10px; right: 10px; background: #ffce3a; color: #1b1b1b; font-weight: 800; font-size: 15px; border-radius: 8px; padding: 2px 8px; }
+  h2 { margin: 0 0 14px; font-size: 26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="scene" id="scene"><canvas id="cv" width="600" height="960"></canvas></div>
+  <div>
+    <h2>Lies</h2>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+<script>
+// Game palette (render.js) for what exists today; new surfaces drawn in the same flat style.
+const P = { fwA: '#9bb15c', fwB: '#94ab53', cut: '#8aa348', rough: '#6e812c', long: '#5a6b22', green: '#a8d95e', fringe: '#96c04a', tee: '#bcd76a',
+  canopy: '#2c4718', rim: '#1d3110', shadow: 'rgba(30,40,15,.45)' };
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function blob(cx, cy, rx, ry, seed, k = 0.18) {
+  const r = rng(seed); const ph = [r() * 6, r() * 6, r() * 6, r() * 6]; const am = [k, k * .6, k * .4, k * .25].map(a => a * (0.6 + r() * .8));
+  const pts = []; for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2; let f = 1; for (let h = 0; h < 4; h++) f += am[h] * Math.sin((h + 2) * a + ph[h]);
+    pts.push([cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f]); } return pts;
+}
+function path(c, pts) { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); }
+function clipped(c, pts, fn) { c.save(); path(c, pts); c.clip(); fn(); c.restore(); }
+
+// ---- textures -------------------------------------------------------------------------------
+function tufts(c, w, h, col, step, size, seed, lw = 1.6) {
+  const r = rng(seed); c.strokeStyle = col; c.lineWidth = lw;
+  for (let y = 0; y < h + step; y += step) for (let x = 0; x < w + step; x += step) {
+    if (r() < .35) continue; const px = x + (r() - .5) * step, py = y + (r() - .5) * step, l = (r() - .5) * .5;
+    c.beginPath(); c.moveTo(px - size * .5 + l * size, py - size); c.lineTo(px, py); c.lineTo(px + size * .5 + l * size, py - size); c.stroke(); }
+}
+const TEX = {
+  fairway(c, w, h) { c.fillStyle = P.fwA; c.fillRect(0, 0, w, h); c.fillStyle = P.fwB; for (let x = -h; x < w + h; x += 48) { c.save(); c.translate(x, 0); c.fillRect(0, 0, 16, h); c.restore(); } },
+  cut(c, w, h, s = 3) { c.fillStyle = P.cut; c.fillRect(0, 0, w, h); tufts(c, w, h, '#9bb556', 9, 5, s); },
+  rough(c, w, h, s = 4) { c.fillStyle = P.rough; c.fillRect(0, 0, w, h); tufts(c, w, h, '#809538', 8, 6, s); },
+  long(c, w, h, s = 5) {
+    c.fillStyle = P.long; c.fillRect(0, 0, w, h); const r = rng(s);
+    for (let i = 0; i < w * h / 900; i++) { c.fillStyle = r() < .5 ? 'rgba(40,52,14,.35)' : 'rgba(120,140,50,.18)'; path(c, blob(r() * w, r() * h, 10 + r() * 16, 8 + r() * 12, i + s, .25)); c.fill(); }
+    tufts(c, w, h, '#76893a', 6, 9, s + 1, 1.8); tufts(c, w, h, '#3f4c16', 7, 8, s + 2, 1.6);
+  },
+  fescue(c, w, h, s = 6) {
+    c.fillStyle = '#9d9a52'; c.fillRect(0, 0, w, h); const r = rng(s);
+    for (let i = 0; i < w * h / 700; i++) { c.fillStyle = r() < .5 ? 'rgba(200,190,120,.25)' : 'rgba(90,95,40,.25)'; path(c, blob(r() * w, r() * h, 8 + r() * 14, 6 + r() * 10, i + s * 7, .3)); c.fill(); }
+    c.lineCap = 'round';
+    for (let i = 0; i < w * h / 55; i++) {           // wispy blades in clumps, leaning with the wind
+      const x = r() * w, y = r() * h, len = 9 + r() * 12, lean = -0.6 + r() * .5;
+      c.strokeStyle = ['#e0d592', '#cfc27a', '#7d7a3a', '#b9b067'][(r() * 4) | 0]; c.lineWidth = 1.3;
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + lean * len * .4, y - len * .6, x + lean * len, y - len); c.stroke();
+      if (r() < .12) { c.fillStyle = '#efe6b0'; c.beginPath(); c.arc(x + lean * len, y - len, 1.6, 0, 7); c.fill(); }
+    }
+  },
+  straw(c, w, h, s = 7) {
+    c.fillStyle = '#9a6a3a'; c.fillRect(0, 0, w, h); const r = rng(s);
+    for (let i = 0; i < w * h / 500; i++) { c.fillStyle = 'rgba(70,45,20,.25)'; path(c, blob(r() * w, r() * h, 6 + r() * 12, 5 + r() * 9, i + 99, .3)); c.fill(); }
+    c.lineWidth = 1.2; for (let i = 0; i < w * h / 18; i++) { const x = r() * w, y = r() * h, a = r() * Math.PI, l = 4 + r() * 6;
+      c.strokeStyle = ['#c48c52', '#6e4a26', '#d9a467', '#8a5a2e'][(r() * 4) | 0]; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+  },
+  waste(c, w, h, s = 8) {
+    c.fillStyle = '#d6c79c'; c.fillRect(0, 0, w, h); const r = rng(s);
+    for (let i = 0; i < w * h / 40; i++) { c.fillStyle = r() < .6 ? '#c2b183' : '#e6dab6'; c.fillRect(r() * w, r() * h, 2, 2); }
+    for (let i = 0; i < w * h / 2600; i++) { const x = r() * w, y = r() * h;          // scrub clumps
+      for (let k = 0; k < 9; k++) { c.strokeStyle = k % 2 ? '#6e812c' : '#8a9a40'; c.lineWidth = 1.5; const a = -Math.PI / 2 + (r() - .5) * 1.8, l = 5 + r() * 6;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); } }
+    for (let i = 0; i < w * h / 5000; i++) { c.fillStyle = '#9b9a8e'; path(c, blob(r() * w, r() * h, 3, 2.4, i + 5, .2)); c.fill(); }
+  },
+};
+function bush(c, x, y, rad, seed) {
+  const r = rng(seed); const lobes = []; for (let i = 0; i < 5; i++) { const a = r() * 7; lobes.push([x + Math.cos(a) * rad * .45, y + Math.sin(a) * rad * .45, rad * (.5 + r() * .25)]); }
+  c.fillStyle = P.shadow; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx + rad * .35, ly + rad * .45, lr, 0, 7); c.fill(); });
+  c.fillStyle = '#1f3313'; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx, ly, lr + 1.6, 0, 7); c.fill(); });
+  c.fillStyle = '#3f6024'; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx, ly, lr, 0, 7); c.fill(); });
+  c.fillStyle = '#58803a'; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx - lr * .3, ly - lr * .3, lr * .45, 0, 7); c.fill(); });
+  if (seed % 3 === 0) { c.fillStyle = '#e9d14a'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(x + (r() - .5) * rad * 1.2, y + (r() - .5) * rad * 1.2, 1.4, 0, 7); c.fill(); } }
+}
+function tree(c, x, y, rad, seed) {
+  const r = rng(seed); const lobes = []; for (let i = 0; i < 7; i++) { const a = r() * 7; lobes.push([x + Math.cos(a) * rad * .45, y + Math.sin(a) * rad * .45, rad * (.45 + r() * .2)]); }
+  c.fillStyle = P.shadow; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx + rad * .6, ly + rad * .7, lr, 0, 7); c.fill(); });
+  c.fillStyle = P.rim; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx, ly, lr + 2, 0, 7); c.fill(); });
+  c.fillStyle = P.canopy; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx, ly, lr, 0, 7); c.fill(); });
+  c.fillStyle = '#3e6024'; lobes.forEach(([lx, ly, lr]) => { c.beginPath(); c.arc(lx - lr * .25, ly - lr * .3, lr * .5, 0, 7); c.fill(); });
+}
+function fill(c, pts, tex, w, h) { clipped(c, pts, () => TEX[tex](c, w, h)); }
+
+// ---- the scene ------------------------------------------------------------------------------
+const cv = document.getElementById('cv'), c = cv.getContext('2d'), W = 600, H = 960;
+function band(off, seed) {          // a corridor around a bending centreline
+  const L = [], R = [], r = rng(seed);
+  for (let y = 980; y >= 140; y -= 20) { const t = (980 - y) / 840; const cx = 300 + 70 * Math.sin(t * 2.6) - 30 * t;
+    const hw = 78 + 14 * Math.sin(t * 9) + off + (r() - .5) * 3; L.push([cx - hw, y]); R.unshift([cx + hw, y]); }
+  return L.concat(R);
+}
+TEX.long(c, W, H);
+fill(c, blob(110, 300, 95, 130, 11, .22), 'fescue', W, H);
+fill(c, blob(500, 640, 90, 120, 12, .22), 'fescue', W, H);
+fill(c, blob(70, 790, 80, 95, 13, .2), 'fescue', W, H);
+fill(c, band(46, 2), 'rough', W, H);
+fill(c, band(16, 3), 'cut', W, H);
+fill(c, band(0, 4), 'fairway', W, H);
+// pine straw under the right-hand trees
+const strawPts = [[600, 150], [520, 170], [470, 260], [500, 380], [560, 450], [600, 470]];
+fill(c, blob(560, 300, 80, 160, 21, .15), 'straw', W, H);
+// waste area left of the green
+fill(c, blob(150, 150, 100, 70, 31, .2), 'waste', W, H);
+// green + fringe
+path(c, blob(330, 150, 74, 56, 41, .12)); c.fillStyle = P.fringe; c.fill();
+path(c, blob(330, 150, 64, 47, 41, .12)); c.fillStyle = P.green; c.fill();
+c.strokeStyle = '#7a5a3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(338, 152); c.lineTo(338, 112); c.stroke();
+c.fillStyle = '#e01b1b'; c.beginPath(); c.moveTo(338, 112); c.lineTo(358, 119); c.lineTo(338, 126); c.fill();
+c.fillStyle = '#1a1a1a'; c.beginPath(); c.arc(338, 152, 3, 0, 7); c.fill();
+// tee
+c.fillStyle = P.tee; c.fillRect(268, 880, 66, 46);
+// trees on the straw, bushes along the left rough line and by the green
+[[560, 200, 30], [540, 290, 34], [575, 370, 28], [530, 420, 24], [590, 260, 26]].forEach(([x, y, rr], i) => tree(c, x, y, rr, i + 3));
+[[190, 468, 17], [172, 502, 14], [205, 525, 15], [432, 232, 15], [452, 205, 12], [228, 718, 15], [206, 748, 13], [420, 830, 15]].forEach(([x, y, rr], i) => bush(c, x, y, rr, i * 3));
+
+const tags = [
+  ['Fairway', 330, 610], ['First cut', 228, 330, 0, 0], ['Rough', 420, 470], ['Long rough', 100, 660, 1],
+  ['Fescue', 110, 300, 1], ['Fescue', 500, 640, 1], ['Pine straw', 520, 470, 1], ['Waste area', 150, 200, 1], ['Bushes', 190, 560, 1],
+];
+const scene = document.getElementById('scene');
+tags.forEach(([n, x, y, isNew]) => { const d = document.createElement('div'); d.className = 'tag' + (isNew ? ' new' : ''); d.textContent = n; d.style.left = x + 'px'; d.style.top = y + 'px'; scene.appendChild(d); });
+
+// ---- close-up cards --------------------------------------------------------------------------
+const cards = [
+  ['Fairway', '100%', 'fairway'], ['First cut', '92%', 'cut'], ['Rough', '82%', 'rough'], ['Long rough', '70%', 'long', 1],
+  ['Fescue', '55%', 'fescue', 1], ['Pine straw', '88% · rolls', 'straw', 1], ['Waste area', '85%', 'waste', 1], ['Bushes', 'Blocks · Drop +1', 'bush', 1],
+];
+const grid = document.getElementById('grid');
+cards.forEach(([n, p, tex, isNew], i) => {
+  const d = document.createElement('div'); d.className = 'card' + (isNew ? ' new' : '');
+  const k = document.createElement('canvas'); k.width = 220; k.height = 200; const x = k.getContext('2d');
+  // close-ups are the same textures at 2x
+  x.save(); x.scale(2, 2);
+  if (tex === 'bush') { TEX.rough(x, 110, 100, 9); bush(x, 40, 45, 18, 0); bush(x, 72, 62, 14, 4); bush(x, 78, 30, 11, 6); }
+  else TEX[tex](x, 110, 100, i + 20);
+  x.restore();
+  if (tex !== 'bush') { x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(113, 106, 9, 5, 0, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(110, 100, 7, 0, 7); x.fill(); }
+  d.appendChild(k);
+  d.insertAdjacentHTML('beforeend', `${isNew ? '<span class="pill">New</span>' : ''}<div class="t"><div class="n">${n}</div><div class="p">${p}</div></div>`);
+  grid.appendChild(d);
+});
+</script>
+</body>
+</html>
