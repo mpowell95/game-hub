@@ -120,65 +120,50 @@
 .gf-root .gf-hud { position: absolute; inset: 0; pointer-events: none; }
 .gf-root .gf-hud > * { pointer-events: auto; }
 
+/* THE TOP OF THE SCREEN, TWO MATCHING BOXES (2026-12-03, Matt's mockups docs/mockups/golf/hud-v4.html).
+   Left: Pause over the hole's box. Right: the pin and the rows, narrow (134 px) so the green shows
+   between them; a tap opens the green. Nothing in the middle any more, so nothing has to fade. */
 .gf-root .gf-tl {
   position: absolute;
   left: max(10px, env(safe-area-inset-left));
   top: calc(8px + var(--gf-top-pad, 0px));
-  display: flex; gap: 8px; align-items: flex-start;
+  width: 112px;
+  display: flex; flex-direction: column; gap: 6px;
 }
-.gf-root .gf-tl-col { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.gf-root .gf-tl-row { display: flex; gap: 8px; align-items: center; }
-.gf-root .gf-info { font-size: 13px; min-width: 92px; }
-.gf-root .gf-info b { display: block; font-size: 14px; font-weight: 700; }
-.gf-root .gf-info .gf-mode { color: #f2f7ea; font-size: 15px; text-transform: lowercase; }
-.gf-root .gf-flag { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 800; text-shadow: var(--gf-shadow); }
-
-.gf-root .gf-tc {
-  position: absolute;
-  left: 50%; transform: translateX(-50%);
-  top: calc(8px + var(--gf-top-pad, 0px));
-  text-align: center;
-  transition: opacity .18s ease;
-}
-/* Previewing the green fades the readouts to ~40% and snaps them back on release (§9.4). A
-   genuinely good idea in the reference and nearly free here. */
-.gf-root .gf-tc[data-faded="1"] { opacity: .4; }
-/* THE LIE IS A PICTURE OF THE SURFACE, not the word (ui.js's lieArt has the measurement). It is a
-   free-standing block, not a panel: the reference draws it sitting on the course with nothing
-   behind it, and the drop shadow is what lifts it off the grass. */
-.gf-root .gf-lieart { display: block; line-height: 0; filter: drop-shadow(2px 3px 0 rgba(0, 0, 0, 0.45)); }
-.gf-root .gf-lieart svg { display: block; }
-/* The power cap is OURS, not the reference's, and it keeps its own line so it can never collide
-   with the flag and the quit button the way "Heavy rough Power: 82%" once did. */
-/* The lie, in words. The tile above it is a picture; this is the caption that makes the power cap
-   under it mean something. Its own line, because "Heavy rough Power: 82%" on one line once ran into
-   the flag and the quit button. */
-.gf-root .gf-lie { margin-top: 3px; font-size: 11px; font-weight: 700; padding: 2px 7px; }
-.gf-root .gf-power { margin-top: 2px; color: var(--gf-dim); font-size: 11px; padding: 2px 7px; }
-.gf-root .gf-power[hidden] { display: none; }
-.gf-root .gf-dist { margin-top: 4px; font-size: 22px; font-weight: 800; text-shadow: var(--gf-shadow); }
-/* THE GROUND, READ OUT (2026-12-02, docs/mockups/golf/slopes.html): feet up or down to the pin,
-   then an arrow per way the lie pushes the shot. ONE short line, no boxes (Matt: "These take up
-   too much of the screen"; three stacked chips covered the green and the flag). */
-.gf-root .gf-slope { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 1px; white-space: nowrap; }
-.gf-root .gf-slope[hidden] { display: none; }
-.gf-root .gf-slopechip { display: inline-flex; align-items: center; gap: 4px; filter: drop-shadow(1px 2px 0 rgba(0, 0, 0, 0.55)); }
-.gf-root .gf-slopechip svg { flex: none; display: block; width: auto; height: 14px; }
-.gf-root .gf-slopechip b { font-size: 17px; font-weight: 800; line-height: 1; color: #fff; }
-/* THE BALL UNDER THE BOX (same day, "they blocked the ball when I hit it onto the green"): the box
-   goes see-through while the ball is under it (ui.js `_fadeTcOverBall`). */
-.gf-root .gf-tc[data-over="1"] { opacity: .25; }
+.gf-root .gf-pausebtn { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 40px; min-height: 40px; padding: 0; }
+.gf-root .gf-pz { display: block; width: 11px; height: 14px; flex: none;
+  background: linear-gradient(90deg, #fff 0 4px, transparent 4px 7px, #fff 7px 11px); border-radius: 1px; }
+.gf-root .gf-box { box-sizing: border-box; padding: 5px 9px 8px; color: #fff; text-align: center; border-radius: 14px; }
+.gf-root .gf-box__big { font-size: 26px; font-weight: 800; line-height: 1.1; margin-bottom: 2px; white-space: nowrap; }
+.gf-root .gf-holebox .gf-box__big { font-size: 22px; }
+.gf-root .gf-box__big small, .gf-root .gf-box__mid small { font-size: 15px; font-weight: 700; }
+.gf-root .gf-box__mid { font-size: 21px; font-weight: 800; line-height: 1.1; }
+.gf-root .gf-r { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 4px;
+  white-space: nowrap; text-align: left; font-size: 15px; font-weight: 700; line-height: 1.2; }
+.gf-root .gf-r[hidden], .gf-root .gf-box [hidden] { display: none; }
+.gf-root .gf-r > b { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
+.gf-root .gf-r svg { display: block; width: auto; height: 12px; flex: none; }
+.gf-root .gf-tot { color: #ffce3a; }
+.gf-root .gf-holebox .gf-mode { margin-top: 4px; font-size: 15px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .gf-root .gf-tr {
   position: absolute;
   right: max(10px, env(safe-area-inset-right));
   top: calc(8px + var(--gf-top-pad, 0px));
-  text-align: center; font-size: 12px; min-width: 62px;
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  box-sizing: border-box; min-width: 134px; max-width: 176px; cursor: pointer; touch-action: manipulation;
 }
-.gf-root .gf-tr b { display: block; font-size: 15px; font-weight: 800; }
+.gf-root .gf-ibox[data-putt="1"] { cursor: default; }
+.gf-root .gf-chev { position: absolute; right: 8px; top: 10px; display: block; transition: transform .15s ease; }
+.gf-root .gf-ibox__green svg { display: block; margin: 0 auto; }
+.gf-root .gf-ibox__green hr { margin: 6px -9px 2px; border: 0; border-top: 1px solid rgba(255, 255, 255, .14); }
+.gf-root .gf-minigreen__pin { fill: #14240a; font-size: 21px; font-weight: 800; font-family: system-ui, -apple-system, sans-serif; }
+.gf-root .gf-minigreen__u { font-size: 15px; font-weight: 700; }
+.gf-root .gf-minigreen__pin.is-off { fill: #fff; paint-order: stroke; stroke: #0b0f07; stroke-width: 3px; }
 .gf-root .gf-windarrow { display: block; line-height: 0; }
-.gf-root .gf-windarrow svg { display: block; }
+.gf-root .gf-r .gf-windarrow svg { height: 20px; }
+.gf-root .gf-slopechip { display: inline-flex; align-items: center; gap: 1px; margin-right: 3px; }
+.gf-root .gf-pushdir { display: inline-block; line-height: 0; transform-origin: 50% 50%; }
+.gf-root .gf-r .gf-pushdir svg { height: 14px; }
 
 /* Bottom cluster: everything interactive lives in the thumb zone (§3.2). */
 .gf-root .gf-bl {
@@ -216,10 +201,15 @@
   position: absolute;
   right: max(10px, env(safe-area-inset-right));
   bottom: calc(10px + var(--gf-safe-b));
-  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  /* THE METER AND ITS BUTTON IN ONE TRAY (2026-12-03, docs/mockups/golf/meter-v3.html): the button
+     fills the tray under the ring, so the two line up. Only the BUTTON takes the swing (Matt: "Do not
+     make the meter and button one big tap area. Keep it just in that button"). */
+  width: 164px; padding: 0 0 10px; border-radius: 18px;
+  background: rgba(18, 24, 31, .62); border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
 }
-.gf-root .gf-meter { display: block; }
-.gf-root .gf-swing { min-width: 104px; font-size: 17px; }
+.gf-root .gf-meter { display: block; pointer-events: none; }
+.gf-root .gf-swing { width: 144px; min-width: 0; height: 52px; font-size: 19px; }
 
 /* --- setup / hole select ------------------------------------------------------------------- */
 /* THE SETUP SCREEN MUST NOT SCROLL. Matt, 2026-09-08, with a screen recording: *"Look at the
@@ -414,7 +404,7 @@
    Thins garnish, never freezes gameplay: the ball still flies, the meters still sweep. Those ARE
    the game (docs/BUILDING-A-GAME.md, Part 0). Only the readout's fade is dropped. */
 @media (prefers-reduced-motion: reduce) {
-  .gf-root .gf-tc { transition: none; }
+  .gf-root .gf-chev { transition: none; }
 }
 
 /* --- the hole result ------------------------------------------------------------------------
@@ -972,21 +962,6 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
 /* BIG AND BRIGHT (2026-12-03, Matt: "fix everything here in a way that it all looks good and works
    together"; the review measured 11-14 px labels and dim grey). One scale for the whole HUD: values
    17 px and up, labels 15 px, near-white; the yardage stays the headline at 24 px. */
-.gf-root .gf-info { font-size: 15px; min-width: 96px; }
-.gf-root .gf-info b { font-size: 17px; font-weight: 800; }
-.gf-root .gf-info .gf-mode { font-size: 15px; color: #f2f7ea; }
-.gf-root .gf-flag { font-size: 17px; }
-.gf-root .gf-lie { font-size: 15px; padding: 2px 9px; }
-.gf-root .gf-power { font-size: 15px; color: #e9f1dd; padding: 2px 9px; }
-.gf-root .gf-dist { font-size: 24px; }
-.gf-root .gf-fb { margin-top: 1px; font-size: 17px; font-weight: 800; color: #fff; text-shadow: var(--gf-shadow); white-space: nowrap; }
-.gf-root .gf-fb[hidden] { display: none; }
-.gf-root .gf-fb i { font-style: normal; font-size: 15px; color: #ffce3a; }
-.gf-root .gf-fb__sep { display: inline-block; width: 14px; }
-.gf-root .gf-slopechip svg { height: 16px; }
-.gf-root .gf-pushdir { display: inline-block; line-height: 0; transform-origin: 50% 50%; }
-.gf-root .gf-tr { font-size: 15px; min-width: 70px; }
-.gf-root .gf-tr b { font-size: 17px; }
 .gf-root .gf-aimlabel { font-size: 17px; font-weight: 800; }
 .gf-root .gf-clubname { font-size: 17px; }
 .gf-root .gf-clubyds { font-size: 15px; color: #e9f1dd; }
@@ -1057,9 +1032,6 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
 .gf-root .gf-playbtn:active { background: #e6b62a; }
 .gf-root .gf-btn[data-armed="1"] { background: #fff1c4; color: var(--gf-gold-ink); box-shadow: 0 0 0 3px var(--gf-gold), var(--gf-shadow); }
 .gf-root .gf-btn:disabled { opacity: .45; }
-.gf-root .gf-info .gf-mode { text-transform: none; }
-.gf-root .gf-flag, .gf-root .gf-dist { text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
-.gf-root .gf-lie { border-radius: 8px; }
 .gf-root .gf-skip { border-radius: 10px; border-color: var(--gf-ui-line); }
 
 /* The club tile: the name on ONE line, centred (Matt: "'pitch wedge' is left aligned in that box.

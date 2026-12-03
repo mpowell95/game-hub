@@ -164,8 +164,8 @@ export const EVENTS = ['aim', 'club', 'tap-begin', 'tap-power', 'fire', 'settled
 export const SKIPPABLE = new Set(['fire', 'settled', 'on-green', 'holed', 'result-closed']);
 
 /** The popup's dial canvases are painted by `ui.js`'s own `_drawMeter`, which draws at this size. */
-const DIAL_W = 176;
-const DIAL_H = 150;
+const DIAL_W = 164;
+const DIAL_H = 160;
 
 /** THE BAD SWING'S SECOND HALF: what the miss does to the ball. Gold is the over-swing, cyan the
  *  same miss at 100 %, matching the two marks on the dial above it.
@@ -534,7 +534,7 @@ export class Coach {
     // THE RAIL IS WELDED TO THE BOTTOM EDGE and the CONTROLS move, which is the shape Matt picked
     // ("i like the bottom rail with pips, but it covers the buttons"). It is positioned in CSS, not
     // here: an earlier version measured the tallest control cluster and sat above it, which put the
-    // rail halfway up the screen because `.gf-br` carries the 150px meter - measured in a browser
+    // rail halfway up the screen because `.gf-br` carries the 160px meter - measured in a browser
     // at y=390 of 664, straight across the popup's own button.
 
     // A RING NEVER CROSSES THE RAIL. The controls sit exactly on the rail's top edge (one number
