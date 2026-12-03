@@ -1,0 +1,77 @@
+// golf/js/world.js - A COURSE ON ONE REAL MAP (2026-12-03, Bay Club).
+//
+// Matt: "can we make it like the real course? so you could even scroll over to different holes if
+// you wanted? and some holes you start on the left or right or top of the screen?" ... "yes that
+// looks awesome. We'll eventually build out the full course btw".
+//
+// A course file written this way holds every shape ONCE, in yards east (x) and north (y) of a fixed
+// point, plus each hole's FRAME on that map: `{ e0, n0, phi }` = where its tee sits and the compass
+// bearing it plays at (holes.js `holeToWorld` / `worldToHole`). `courseMap` turns the map into each
+// hole's own frame at load (tee at [0, 5], +y toward the green), so EVERY rule in the engine runs
+// exactly as on a designed hole: the lie, the trees, the slope, the run-out, the putt. Only three
+// things are the course's: the picture (one map, painted once, north up), the camera (it scrolls
+// over the whole map) and the ground (one height grid, read through the frame).
+//
+// A ball that lands on another hole is played from there: that hole's grass, sand and trees are in
+// this hole's surfaces too. Another hole's green plays as fringe (it is not this hole's green).
+
+import { treesOf, worldToHole, decodeTerrain } from './holes.js';
+
+/** Build a course's map and a hole factory.
+ *  `M` = { bounds, greens: [{n, poly}], surfaces: [{kind, poly} | {kind, of}], decor, terrain }
+ *  (`of` = an index into `greens`: a `fringe` is that green's collar, a `green` the green itself).
+ *  Returns `{ map, hole(spec) }`; `map` is a hole-shaped object of the whole map (what render.js
+ *  paints), `hole` makes one playable hole. */
+export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
+  const greens = M.greens.map((g) => g.poly);
+  const collars = M.greens.map((g) => (g.n ? collar(g.poly) : null));
+  const surfaces = M.surfaces.map((s) => (s.of == null ? s
+    : { kind: s.kind, poly: s.kind === 'fringe' ? collars[s.of] : greens[s.of], of: s.of }));
+  const terrain = decodeTerrain(M.terrain);
+  const map = {
+    n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces,
+    treeTypes, trees: [], treeBelts: belts, decor: M.decor, terrain,
+  };
+  let mapTrees = null;
+  const allTrees = () => mapTrees || (mapTrees = treesOf(map));
+
+  function hole({ n, par, cardYards, frame, route, pins, view, slope }) {
+    const T = (p) => worldToHole(frame, p[0], p[1]);
+    const TP = (poly) => poly.map(T);
+    const gi = M.greens.findIndex((g) => g.n === n);
+    if (gi < 0) throw new Error(`[golf] map has no green for hole ${n}`);
+    const hs = surfaces.map((s) => {
+      if (s.of === gi && s.kind === 'green') return { kind: 'green', poly: 'green' };
+      if (s.kind === 'green') return { kind: 'fringe', poly: TP(s.poly) };   // another hole's green
+      return { kind: s.kind, poly: TP(s.poly) };
+    });
+    // The hole's box: the whole map, turned into this frame (the camera keeps to the map itself).
+    const b = M.bounds;
+    const corners = [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].map(T);
+    const bounds = {
+      minX: Math.floor(Math.min(...corners.map((p) => p[0]))), maxX: Math.ceil(Math.max(...corners.map((p) => p[0]))),
+      minY: Math.floor(Math.min(...corners.map((p) => p[1]))), maxY: Math.ceil(Math.max(...corners.map((p) => p[1]))),
+    };
+    const h = {
+      n, par, cardYards, route, tee: [0, 5], pin: [...pins[0]], pins, bounds, view, frame, map, bigMap: true,
+      base: 'trees',
+      surfaces: hs,
+      green: { poly: TP(greens[gi]), slope: slopeFrom(slope) },
+      treeTypes,
+      treeBelts: [],
+      decor: M.decor.map((d) => ({ kind: d.kind, poly: TP(d.poly) })),
+      terrain: { ...terrain, f: frame },
+    };
+    // The map's trees, in this frame, made the first time anything asks (a few thousand of them).
+    let mine = null;
+    Object.defineProperty(h, 'trees', {
+      enumerable: true,
+      get() {
+        if (!mine) mine = allTrees().map((t) => { const [x, y] = T([t.x, t.y]); return { ...t, x, y }; });
+        return mine;
+      },
+    });
+    return h;
+  }
+  return { map, hole };
+}

@@ -10,10 +10,13 @@
 // and blitted with smoothing off, so every course pixel is several screen pixels and nothing
 // tweens smoothly (golf-reference-spec.md §15.2, "everything animates in whole pixels").
 
-import { polyOf, treesOf, greenBox, bboxOf, mulberry32 } from './holes.js';
+import { polyOf, treesOf, greenBox, bboxOf, mulberry32, holeToWorld } from './holes.js';
 // The cup's DRAWN size comes from the physics constant, never a copy of it: the whole point of the
 // fix below is that the hole you see and the hole that captures are the same hole.
 import { CUP_CAPTURE_YD , PUTT_GAMMA } from './shot.js';
+
+/** The cup as DRAWN, yards across its radius (it catches at CUP_CAPTURE_YD; 2026-12-03). */
+export const CUP_DRAW_YD = 0.6;
 
 /** Course pixels per yard in the offscreen map. Low on purpose: this IS the pixel size. */
 export const MAP_PPY = 2.4;
@@ -1096,6 +1099,7 @@ export function terrainShadeAt(t, c, r) {
 
 function paintTerrainShade(ctx, hole, toPx) {
   const t = hole.terrain;
+  if (t.f) return;   // a hole on a course map: the MAP carries the shading (world.js)
   const make = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
   const cv = make(t.cols, t.rows);
   const c2 = cv.getContext('2d');
@@ -1410,8 +1414,11 @@ export function buildMap(hole, theme) {
   // the ball is on the green. Matt, on Red Mesa 7, whose stands crowd the putting surface: *"the
   // trees are blocking the view of the ball while putting."* A crown drawn over the cup is right
   // from above and useless when the shot is a putt underneath it. The ground alone is kept too.
-  const groundCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-  groundCv.getContext('2d').drawImage(cv, 0, 0);
+  // A WHOLE COURSE'S MAP (world.js, 2026-12-03) is big - Bay Club's six holes are 3,700 x 2,200 px
+  // a layer - so it keeps two layers, not three: the ground IS the first canvas, and the frame draws
+  // the trees over it (`canvas` is null).
+  const groundCv = hole.isMap ? cv : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  if (!hole.isMap) groundCv.getContext('2d').drawImage(cv, 0, 0);
   const treesCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
   const tctx = treesCv.getContext('2d');
   tctx.imageSmoothingEnabled = false;
@@ -1498,14 +1505,14 @@ export function buildMap(hole, theme) {
     treeAccent(ctx, shape, px, py, r, fill, rim, rnd, (TREE_FILL[type.name] || [])[2]);
   }
 
-  ctx.drawImage(treesCv, 0, 0);
+  if (!hole.isMap) ctx.drawImage(treesCv, 0, 0);
 
   // THE WIRE, after the trees (section 4): the poles themselves are ordinary tree entries and are
   // already part of `treesCv` above; only the cable spanning them is drawn here.
   drawWire(ctx, hole, toPx);
   drawHedges(ctx, hole, toPx);
 
-  return { canvas: cv, ground: groundCv, trees: treesCv, ppy: MAP_PPY, minX: b.minX, minY: b.minY, maxY: b.maxY, w, h, pal };
+  return { canvas: hole.isMap ? null : cv, ground: groundCv, trees: treesCv, ppy: MAP_PPY, minX: b.minX, minY: b.minY, maxY: b.maxY, w, h, pal, isMap: !!hole.isMap };
 }
 
 /** The camera: what world point sits at the centre of the view, and how many px a yard is.
@@ -1515,12 +1522,18 @@ export function buildMap(hole, theme) {
  *  arithmetic or re-measure the canvas. */
 export function makeCamera(hole, viewW, viewH, widthYds = VIEW_W_YDS) {
   const b = hole.bounds;
+  // A HOLE ON A COURSE MAP (world.js, 2026-12-03) is shown NORTH UP: the screen is the map, turned
+  // from the hole's own frame by its bearing `phi`, and the camera keeps to the MAP's edges. Every
+  // other hole has phi 0 and its own bounds, exactly as before.
+  const phi = hole.frame ? hole.frame.phi : 0;
+  const cs = Math.cos(phi); const sn = Math.sin(phi);
+  const mapB = hole.frame && hole.map ? hole.map.bounds : null;
   const ppy = viewW / widthYds;
   const halfW = viewW / 2 / ppy;
   const halfH = viewH / 2 / ppy;
   return {
     viewW, viewH, widthYds,
-    ppy, halfW, halfH,
+    ppy, halfW, halfH, phi,
     x: hole.tee[0], y: hole.tee[1],
     setWidth(yds) {
       this.widthYds = yds;
@@ -1528,18 +1541,42 @@ export function makeCamera(hole, viewW, viewH, widthYds = VIEW_W_YDS) {
       this.halfW = this.viewW / 2 / this.ppy;
       this.halfH = this.viewH / 2 / this.ppy;
     },
+    /** A hole point on screen (css px). */
+    scr(x, y) {
+      const dx = x - this.x; const dy = y - this.y;
+      return [this.viewW / 2 + (dx * cs + dy * sn) * this.ppy, this.viewH / 2 - (-dx * sn + dy * cs) * this.ppy];
+    },
+    /** Screen right and screen up, as hole vectors (unit). */
+    right() { return [cs, sn]; },
+    up() { return [-sn, cs]; },
+    /** From the centre to the edge of the view along a hole direction (unit), in yards. */
+    reach(ux, uy) {
+      const e = Math.abs(ux * cs + uy * sn); const n = Math.abs(-ux * sn + uy * cs);
+      return Math.min(e > 1e-6 ? this.halfW / e : Infinity, n > 1e-6 ? this.halfH / n : Infinity);
+    },
     // READS `this.halfW` / `this.halfH`, NOT THE CAPTURED LOCALS. It used to close over the
-      // constructor's values, which was invisible while the camera's scale could never change -
-      // and wrong the instant `setWidth` existed: tightening to 30 yds on the green left the clamp
-      // still enforcing a 95-yd frame, so it dragged the view 30 yds off the ball and pinned the
-      // pin off the top of the screen. Measured: cam.y clamped to 332 against a ball at 363.5.
+    // constructor's values, which was invisible while the camera's scale could never change -
+    // and wrong the instant `setWidth` existed: tightening to 30 yds on the green left the clamp
+    // still enforcing a 95-yd frame, so it dragged the view 30 yds off the ball and pinned the
+    // pin off the top of the screen. Measured: cam.y clamped to 332 against a ball at 363.5.
     clamp() {
+      if (mapB) { const c = clampOnMap(hole.frame, mapB, this.x, this.y, this.halfW, this.halfH); this.x = c[0]; this.y = c[1]; return; }
       const spanX = b.maxX - b.minX;
       this.x = spanX <= this.halfW * 2 ? (b.minX + b.maxX) / 2
         : Math.min(b.maxX - this.halfW, Math.max(b.minX + this.halfW, this.x));
       this.y = Math.min(b.maxY - this.halfH, Math.max(b.minY + this.halfH, this.y));
     },
   };
+}
+
+/** Keep a view centred at hole point (x, y), `halfW` x `halfH` yards on screen, inside the course
+ *  map's box (the screen's axes ARE the map's: north up). Returns the clamped hole point. */
+export function clampOnMap(f, mb, x, y, halfW, halfH) {
+  let [e, n] = holeToWorld(f, x, y);
+  e = mb.maxX - mb.minX <= halfW * 2 ? (mb.minX + mb.maxX) / 2 : Math.min(mb.maxX - halfW, Math.max(mb.minX + halfW, e));
+  n = mb.maxY - mb.minY <= halfH * 2 ? (mb.minY + mb.maxY) / 2 : Math.min(mb.maxY - halfH, Math.max(mb.minY + halfH, n));
+  const s = Math.sin(f.phi); const c = Math.cos(f.phi); const de = e - f.e0; const dn = n - f.n0;
+  return [de * c - dn * s, de * s + dn * c + 5];
 }
 
 /** Draw one frame. `st` is the whole view state; this function reads it and never writes it. */
@@ -1553,12 +1590,21 @@ export function drawFrame(ctx, map, hole, cam, st) {
   ctx.scale(dpr, dpr);
   ctx.imageSmoothingEnabled = false;
 
-  // World -> screen. One place, used by everything below.
+  // World -> screen. One place, used by everything below. On a course map (world.js) the screen
+  // is the map north up, so a hole point turns by the hole's bearing `phi` (0 everywhere else).
+  const phi = cam.phi || 0;
+  const cs = Math.cos(phi); const sn = Math.sin(phi);
+  const P = (x, y) => {
+    const dx = x - cam.x; const dy = y - cam.y;
+    return [(dx * cs + dy * sn) * cam.ppy + viewW / 2, viewH / 2 - (-dx * sn + dy * cs) * cam.ppy];
+  };
   const sx = (x) => (x - cam.x) * cam.ppy + viewW / 2;
   const sy = (y) => (cam.y - y) * cam.ppy + viewH / 2;
 
-  const srcX = (cam.x - cam.halfW - map.minX) * map.ppy;
-  const srcY = (map.maxY - (cam.y + cam.halfH)) * map.ppy;
+  // The map's own point under the centre of the view: the hole's, or the course map's.
+  const [mcx, mcy] = map.isMap && hole.frame ? holeToWorld(hole.frame, cam.x, cam.y) : [cam.x, cam.y];
+  const srcX = (mcx - cam.halfW - map.minX) * map.ppy;
+  const srcY = (map.maxY - (mcy + cam.halfH)) * map.ppy;
   const srcW = cam.halfW * 2 * map.ppy;
   const srcH = cam.halfH * 2 * map.ppy;
   ctx.fillStyle = pal.heavyRough;
@@ -1571,8 +1617,11 @@ export function drawFrame(ctx, map, hole, cam, st) {
     ctx.save(); ctx.globalAlpha = TREE_SEE_THROUGH_ALPHA;
     ctx.drawImage(map.trees, srcX, srcY, srcW, srcH, 0, 0, viewW, viewH);
     ctx.restore();
-  } else {
+  } else if (map.canvas) {
     ctx.drawImage(map.canvas, srcX, srcY, srcW, srcH, 0, 0, viewW, viewH);
+  } else {
+    ctx.drawImage(map.ground, srcX, srcY, srcW, srcH, 0, 0, viewW, viewH);
+    ctx.drawImage(map.trees, srcX, srcY, srcW, srcH, 0, 0, viewW, viewH);
   }
 
 
@@ -1583,7 +1632,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
   if (!st.hideAim && ((st.aimDots && st.aimDots.length) || st.puttLine)) {
     const cos = Math.cos(st.aimRad);
     const sin = Math.sin(st.aimRad);
-    const at = (d) => [sx(st.ball[0] + sin * d), sy(st.ball[1] + cos * d)];
+    const at = (d) => P(st.ball[0] + sin * d, st.ball[1] + cos * d);
     // On the green the ladder is the PUTTER's range, and like the reference's it runs straight
     // past the cup - the dots are what you gauge power against, so stopping them at the hole left
     // nothing to read.
@@ -1632,11 +1681,10 @@ export function drawFrame(ctx, map, hole, cam, st) {
   }
 
   // --- the green's slope read -----------------------------------------------
-  drawSlope(ctx, hole, cam, sx, sy, pal);
+  drawSlope(ctx, hole, cam, sx, sy, pal, P, phi);
 
   // --- the pin ---------------------------------------------------------------
-  const px = sx(hole.pin[0]);
-  const py = sy(hole.pin[1]);
+  const [px, py] = P(hole.pin[0], hole.pin[1]);
   if (!st.holed) {
     ctx.fillStyle = pal.pinPole;
     ctx.fillRect(Math.round(px) - 1, Math.round(py) - 22, 2, 22);
@@ -1674,7 +1722,13 @@ export function drawFrame(ctx, map, hole, cam, st) {
   // far cup is not lost), one solid dark hole with a light lip, drawn on TOP of the aim line and the
   // chevrons (the pin and the cup are painted after them below), so it reads as a hole, not a dot
   // on a line.
-  const cupR = Math.max(1.2, CUP_CAPTURE_YD * cam.ppy);
+  //
+  // AND BIGGER THAN IT CATCHES (2026-12-03, Matt: "the hole still looks small. when zoomed out too";
+  // asked to choose, "draw it bigger so it's easy to see at any zoom"): 0.6 yd across the radius,
+  // never under 4 px. At the green view (11.8 px a yard) that is 7 px against the ball's 3, so a
+  // ball sitting wholly inside the drawn hole is within ~4 px of its centre - about where it drops
+  // (3.5 px). From the fairway it is a hole you can see; the catch is unchanged everywhere.
+  const cupR = Math.max(4, CUP_DRAW_YD * cam.ppy);
   ctx.fillStyle = '#0b1006';
   ctx.beginPath(); ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -1689,8 +1743,10 @@ export function drawFrame(ctx, map, hole, cam, st) {
     // `golferAt` is where the ball was AT ADDRESS, not where it is now. Drawing him at `st.ball`
     // made him slide down the fairway behind his own shot - see ui.js's _frame for the report.
     const anchor = st.golferAt || st.ball;
-    const gx = Math.round(sx(anchor[0]));
-    const gy = Math.round(sy(anchor[1]));
+    const [ax, ay] = P(anchor[0], anchor[1]);
+    const gx = Math.round(ax);
+    const gy = Math.round(ay);
+    // He stands UPRIGHT on a course map too: turned with the hole he read as lying on the ground.
     drawGolfer(ctx, gx, gy, Math.max(18, Math.min(34, viewW * 0.07)), st.swingPose || 0);
   }
 
@@ -1709,8 +1765,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
   // pass in `buildMap`), so concentric rings are the one shape that reads as "something went in
   // there" without inventing a third visual language for this one event.
   if (st.splash) {
-    const px = sx(st.splash.at[0]);
-    const py = sy(st.splash.at[1]);
+    const [px, py] = P(st.splash.at[0], st.splash.at[1]);
     const sp = Math.max(0, Math.min(1, st.splash.p));
     ctx.save();
     // THE RINGS ARE SIZED IN YARDS, NOT PIXELS, so they are the same splash at every zoom - and
@@ -1736,8 +1791,9 @@ export function drawFrame(ctx, map, hole, cam, st) {
   // moves to the drop zone."* It is a separate flag from `holed` because the two mean different
   // things to everything else that reads `holed` (the golfer, the aim line, the result card).
   if (!st.holed && !st.hideBall) {
-    const bx = Math.round(sx(st.ball[0]));
-    const by = Math.round(sy(st.ball[1]));
+    const [bx0, by0] = P(st.ball[0], st.ball[1]);
+    const bx = Math.round(bx0);
+    const by = Math.round(by0);
     const lift = Math.round((st.height || 0) * cam.ppy * 0.55);
     if (lift > 1) {
       ctx.fillStyle = pal.shadow;
@@ -1796,7 +1852,10 @@ const SLOPE_FLAT = 0.06;                  // gradients under this have no direct
  *  function with a test rather than an expression inside a draw loop. */
 export function slopeGlyphAngle(g) { return Math.atan2(-g[1], g[0]); }
 
-export function drawSlope(ctx, hole, cam, sx, sy, pal) {
+export function drawSlope(ctx, hole, cam, sx, sy, pal, P = null, phi = 0) {
+  // `P` (a hole point to screen) and `phi` are a course map's (world.js): the green is turned with it.
+  const pt = P || ((x, y) => [sx(x), sy(y)]);
+  const cs = Math.cos(phi); const sn = Math.sin(phi);
   const sl = hole.green && hole.green.slope;
   if (!sl || !sl.cells) return;
   const gb = greenBox(hole);
@@ -1808,8 +1867,8 @@ export function drawSlope(ctx, hole, cam, sx, sy, pal) {
   ctx.save();
   ctx.beginPath();
   const poly = hole.green.poly;
-  ctx.moveTo(sx(poly[0][0]), sy(poly[0][1]));
-  for (let i = 1; i < poly.length; i++) ctx.lineTo(sx(poly[i][0]), sy(poly[i][1]));
+  ctx.moveTo(...pt(poly[0][0], poly[0][1]));
+  for (let i = 1; i < poly.length; i++) ctx.lineTo(...pt(poly[i][0], poly[i][1]));
   ctx.closePath();
   ctx.clip();
 
@@ -1826,7 +1885,7 @@ export function drawSlope(ctx, hole, cam, sx, sy, pal) {
       if (mag < SLOPE_FLAT) continue;
       // The chevron points DOWNHILL. `a` is the screen angle of the gradient; the two arms come
       // back from the point at +/- 135 deg, which is the V in the reference.
-      const a = slopeGlyphAngle(g);
+      const a = phi ? slopeGlyphAngle([g[0] * cs + g[1] * sn, -g[0] * sn + g[1] * cs]) : slopeGlyphAngle(g);
       // STEEPER IS DENSER (Matt, 2026-09-16: "the arrows should be more densely drawn the steeper
       // the hill"). A cell draws a 1x1, 2x2 or 3x3 grid of chevrons by its gradient's magnitude,
       // so the read is the same everywhere: more arrows, more break. `slopeChevronGrid` is the
@@ -1837,7 +1896,7 @@ export function drawSlope(ctx, hole, cam, sx, sy, pal) {
         for (let i = 0; i < n; i++) {
           const cxw = gb.minX + (c + (i + 0.5) / n) * cw;
           const cyw = gb.minY + (r + (j + 0.5) / n) * ch;
-          const px = sx(cxw); const py = sy(cyw);
+          const [px, py] = pt(cxw, cyw);
           const tipX = px + Math.cos(a) * arm * 0.55;
           const tipY = py + Math.sin(a) * arm * 0.55;
           ctx.beginPath();
