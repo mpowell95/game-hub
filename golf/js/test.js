@@ -3819,6 +3819,17 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     ok('a designed course always starts aimed at the pin', COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => aimMoves(c).length === 0));
     ok(`Fresh Pond 5 starts aimed along the fairway, not at the pond (${aimMoves(FP).map((hh) => hh.n).join(', ')})`, aimMoves(FP).some((hh) => hh.n === 5));
   }
+  {
+    // BAY CLUB'S PLAYTEST (2026-12-03): "Drop +1" deep in a wood did nothing (no spot within 20 yd), and
+    // "Before the water" on hole 10 put the ball on pond-edge marsh, a second penalty.
+    const deep = [[1, [46.4, 184]], [12, [57.1, 39.6]]];
+    const spots = deep.map(([n, at]) => { const hh = BAY.holes[n - 1]; return [hh, SH.treeDropSpot(hh, at, hh.tee, CL.autoSelectClub)]; });
+    ok('Bay Club: Drop +1 deep in the woods (holes 1 and 12) always moves the ball, out of the trees and in bounds',
+      spots.every(([hh, m]) => m && !m.back && !['trees', 'water', 'oob'].includes(H.surfaceAt(hh, m.rest[0], m.rest[1])) && !SH.amongTrees(hh, m.rest)));
+    const h10 = BAY.holes[9];
+    const r10 = SH.resolveShot({ hole: h10, from: [70.5, 216.5], aimRad: 290 * Math.PI / 180, club: CL.CLUBS.find((c) => c.id === '7iron'), power: 1, mishitDeg: 0 });
+    ok(`Bay Club 10: "Before the water" drops on playable grass, not the marsh (${r10.water && r10.water.beforeOn})`, !!r10.water && r10.water.beforeOn !== 'swamp' && r10.water.beforeOn !== 'water');
+  }
   ok('...and the scorecard agrees with the course (number, par, yards)', BAY_CARD_HOLES.every((h, i) => h.n === BAY.holes[i].n && h.par === BAY.holes[i].par && h.cardYards === BAY.holes[i].cardYards));
   const roundsSrc = fs.readFileSync(new URL('./rounds.js', import.meta.url), 'utf8');
   const swSrc = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
