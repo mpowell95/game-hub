@@ -142,7 +142,9 @@ export const DOWN_MS = 1080;
  *  and the ball where it was, which no amount of playing better can avoid. */
 export const MIN_TAP_POS = 0.027;
 
-export const LOCK_MS = 1400;
+// 1400 until 2026-12-03 (the review: about 10 s from striking a drive to the next shot; Matt: "yes" to
+// cutting it to about 600). The pause after a ball settles before the next tap counts.
+export const LOCK_MS = 600;
 
 export const PHASE = {
   IDLE: 'idle',        // needle parked at zero, waiting for tap 1
