@@ -16,7 +16,10 @@ import { polyOf, treesOf, greenBox, bboxOf, mulberry32, holeToWorld } from './ho
 import { CUP_CAPTURE_YD , PUTT_GAMMA } from './shot.js';
 
 /** The cup as DRAWN, yards across its radius (it catches at CUP_CAPTURE_YD; 2026-12-03). */
-export const CUP_DRAW_YD = 0.6;
+// 0.6 (v1698) read as "massive" on the green (Matt, 2026-12-03: "now when i'm putting, it looks massive":
+// 7 px against the 3 px ball); 0.36 is 4.2 px there, a little over the 3.5 px it catches, and the
+// 4 px floor keeps it findable from the fairway.
+export const CUP_DRAW_YD = 0.36;
 
 /** Course pixels per yard in the offscreen map. Low on purpose: this IS the pixel size. */
 export const MAP_PPY = 2.4;
@@ -1133,6 +1136,7 @@ function shadeOf(t) {
 }
 
 /** Rasterise a whole hole. Returns { canvas, ppy, minX, minY, w, h }. */
+const DECOR_BOX = new WeakMap();
 export function buildMap(hole, theme, win = null) {
   const pal = paletteFor(theme);
   const FILL = fillsFor(pal);
@@ -1149,8 +1153,16 @@ export function buildMap(hole, theme, win = null) {
     : treesOf(hole).filter((t) => t.x > b.minX - PAD && t.x < b.maxX + PAD && t.y > b.minY - PAD && t.y < b.maxY + PAD);
   const w = Math.ceil((b.maxX - b.minX) * MAP_PPY);
   const h = Math.ceil((b.maxY - b.minY) * MAP_PPY);
-  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  // `picScale` (a setup-screen picture, 2026-12-03): drawn at the size it is shown, not at the map's
+  // full detail; every layer is scaled the same, so the picture is the same one, smaller.
+  const K = hole.picScale > 0 && hole.picScale < 1 ? hole.picScale : 1;
+  // A COARSE picture (the course map view's overview, OVERVIEW_K): bigger crowns further apart, no tree
+  // shadows, no clumps or accents on single trees. At a quarter of the detail they would not show.
+  const coarse = K < 0.5;
+  const cw = Math.max(1, Math.ceil(w * K)); const ch = Math.max(1, Math.ceil(h * K));
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(cw, ch) : Object.assign(document.createElement('canvas'), { width: cw, height: ch });
   const ctx = cv.getContext('2d');
+  if (K !== 1) ctx.scale(K, K);
   // World y runs UP the hole; canvas y runs down. The flip lives here and nowhere else.
   const toPx = (x, y) => [(x - b.minX) * MAP_PPY, (b.maxY - y) * MAP_PPY];
 
@@ -1160,7 +1172,7 @@ export function buildMap(hole, theme, win = null) {
   // The base's own texture, laid down before any surface is painted over it - which is what makes
   // this cheap: a tuft that lands where the fairway will be is simply covered up.
   if (hole.base === 'lightRough' || hole.base === 'heavyRough' || hole.base === 'trees') {
-    scatterTufts(ctx, b, toPx, tintOf(FILL[hole.base] || pal.heavyRough, 1.18), (hole.n | 0) * 733 + 11 + winSeed);
+    if (K > 0.6) scatterTufts(ctx, b, toPx, tintOf(FILL[hole.base] || pal.heavyRough, 1.18), (hole.n | 0) * 733 + 11 + winSeed);
   }
   // AN OCEAN BASE (2026-09-29, Coral Keys): swell lines across the open water, and a band of pale
   // SHALLOWS round every island, drawn as a wide stroke of each land outline before the land is
@@ -1203,7 +1215,7 @@ export function buildMap(hole, theme, win = null) {
       for (let x = x0; x < x1; x += period) ctx.fillRect(x, 0, dark, h);
     } else if (s.kind === 'lightRough' || s.kind === 'heavyRough' || s.kind === 'trees') {
       ctx.clip();
-      scatterTufts(ctx, inWin(bboxOf(poly)), toPx, tintOf(FILL[s.kind] || pal.heavyRough, 1.18),
+      if (K > 0.6) scatterTufts(ctx, inWin(bboxOf(poly)), toPx, tintOf(FILL[s.kind] || pal.heavyRough, 1.18),
         (hole.n | 0) * 733 + s.kind.length * 97 + Math.round(bboxOf(poly).minX) + winSeed);
     } else if (s.kind === 'water') {
       // WATER IS BANDED, AND IT DOES NOT MEET THE GRASS DIRECTLY. See PALETTE's water block for the
@@ -1252,7 +1264,7 @@ export function buildMap(hole, theme, win = null) {
       const [hx0, hy0] = toPx(bb.minX, bb.maxY); const [hx1, hy1] = toPx(bb.maxX, bb.minY);
       for (let o = -(hy1 - hy0); o < hx1 - hx0; o += MAP_PPY * 4) { ctx.beginPath(); ctx.moveTo(hx0 + o, hy0); ctx.lineTo(hx0 + o + (hy1 - hy0), hy1); ctx.stroke(); }
       ctx.restore(); ctx.save();
-      for (const [sx, sy] of stakesAlong(poly, 7)) {
+      for (const [sx, sy] of coarse ? [] : stakesAlong(poly, 7)) {
         const [px, py] = toPx(sx, sy);
         ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.arc(px, py, Math.max(1.6, MAP_PPY * 0.55), 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(px, py, Math.max(1.1, MAP_PPY * 0.38), 0, Math.PI * 2); ctx.fill();
@@ -1265,7 +1277,7 @@ export function buildMap(hole, theme, win = null) {
       const base = FILL.tallGrass;
       ctx.lineWidth = Math.max(1, MAP_PPY * 0.35);
       ctx.lineCap = 'round';
-      for (let yy = bb.minY; yy < bb.maxY; yy += 0.9) {
+      for (let yy = bb.minY; yy < (coarse ? bb.minY : bb.maxY); yy += 0.9) {
         for (let xx = bb.minX; xx < bb.maxX; xx += 0.9) {
           const jx = xx + (rnd() - 0.5) * 0.9; const jy = yy + (rnd() - 0.5) * 0.9;
           const [px, py] = toPx(jx, jy);
@@ -1288,7 +1300,7 @@ export function buildMap(hole, theme, win = null) {
       ctx.strokeStyle = tintOf(FILL.swamp, 0.72);
       ctx.lineWidth = Math.max(1, MAP_PPY * 0.4);
       ctx.lineCap = 'butt';
-      for (let yy = bb.minY; yy < bb.maxY; yy += 1.1) {
+      for (let yy = bb.minY; yy < (coarse ? bb.minY : bb.maxY); yy += 1.1) {
         for (let xx = bb.minX; xx < bb.maxX; xx += 1.1) {
           if (rnd() < 0.6) continue;
           const jx = xx + (rnd() - 0.5) * 1.1;
@@ -1311,7 +1323,7 @@ export function buildMap(hole, theme, win = null) {
       ctx.clip();
       const bb = inWin(bboxOf(poly));
       ctx.fillStyle = pal.sandDot;
-      for (let yy = bb.minY; yy < bb.maxY; yy += 1.4) {
+      for (let yy = bb.minY; yy < (coarse ? bb.minY : bb.maxY); yy += 1.4) {
         for (let xx = bb.minX; xx < bb.maxX; xx += 1.4) {
           if (((Math.round(xx) + Math.round(yy)) & 3) !== 0) continue;
           const [px, py] = toPx(xx, yy);
@@ -1342,6 +1354,8 @@ export function buildMap(hole, theme, win = null) {
   // drawn here so it sits on top of the ground and (below) under the trees, exactly like the real
   // world: a bench under a tree's shade reads wrong if the tree is painted first.
   for (const d of hole.decor || []) {
+    // On a big map only the paths near this picture (Bay Club has 1,500 path pieces).
+    if (big && d.poly) { let bb = DECOR_BOX.get(d); if (!bb) DECOR_BOX.set(d, bb = bboxOf(d.poly)); if (!near(bb)) continue; }
     if (d.kind === 'flowerbed') { paintWildflowers(ctx, d, toPx, MAP_PPY); continue; }
     if (d.poly) {
       tracePoly(ctx, d.poly, toPx);
@@ -1385,10 +1399,11 @@ export function buildMap(hole, theme, win = null) {
   // 0.15 each would stack to 0.28 and a wood would come out blotched with its own darker seams;
   // the measurement says a flat 15 %, so the ellipses are drawn opaque onto their own layer and
   // that layer is laid down once.
-  {
+  if (!coarse) {
     const sh = document.createElement('canvas');
-    sh.width = w; sh.height = h;
+    sh.width = cw; sh.height = ch;
     const sc = sh.getContext('2d');
+    if (K !== 1) sc.scale(K, K);
     sc.fillStyle = '#000';
     for (const t of nearTrees) {
       const type = hole.treeTypes[t.type];
@@ -1404,7 +1419,7 @@ export function buildMap(hole, theme, win = null) {
     }
     ctx.save();
     ctx.globalAlpha = SHADOW_ALPHA;
-    ctx.drawImage(sh, 0, 0);
+    ctx.drawImage(sh, 0, 0, w, h);
     ctx.restore();
   }
 
@@ -1437,11 +1452,41 @@ export function buildMap(hole, theme, win = null) {
   // A WHOLE COURSE'S MAP (world.js, 2026-12-03) is big - Bay Club's six holes are 3,700 x 2,200 px
   // a layer - so it keeps two layers, not three: the ground IS the first canvas, and the frame draws
   // the trees over it (`canvas` is null).
-  const groundCv = hole.isMap ? cv : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-  if (!hole.isMap) groundCv.getContext('2d').drawImage(cv, 0, 0);
-  const treesCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  // `lite` (a setup-screen picture): no separate ground copy, nobody reads it.
+  const groundCv = hole.isMap || hole.lite ? cv : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  if (!hole.isMap && !hole.lite) groundCv.getContext('2d').drawImage(cv, 0, 0);
+  const treesCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(cw, ch) : Object.assign(document.createElement('canvas'), { width: cw, height: ch });
   const tctx = treesCv.getContext('2d');
+  if (K !== 1) tctx.scale(K, K);
   tctx.imageSmoothingEnabled = false;
+  // THE DEEP WOODS (2026-12-03; world.js `deepReader`): ground more than 25 yd from anything mapped is
+  // one solid forest with no single trees in it. Drawn as overlapping crowns on a 5 yd grid, in the
+  // same three passes as the trees (dark key, canopy, light clumps), seeded by the point itself so two
+  // tiles that share an edge draw the same crowns there. A few thousand circles a tile, against the
+  // tens of thousands of single trees it replaced.
+  if (hole.deepAt) {
+    const STEPD = coarse ? 12 : 5;
+    const crowns = [];
+    for (let y = Math.floor((b.minY - 10) / STEPD) * STEPD; y <= b.maxY + 10; y += STEPD) {
+      for (let x = Math.floor((b.minX - 10) / STEPD) * STEPD; x <= b.maxX + 10; x += STEPD) {
+        if (!hole.deepAt(x, y)) continue;
+        const r = mulberry32(((x * 73856093) ^ (y * 19349663)) >>> 0);
+        const [px, py] = toPx(x + (r() - 0.5) * 3.2, y + (r() - 0.5) * 3.2);
+        crowns.push([px, py, (4.4 + r() * 1.8) * (coarse ? 2.2 : 1) * MAP_PPY, r(), r()]);
+      }
+    }
+    const [fill, rim] = TREE_FILL.oak || [pal.treeCanopy, pal.treeRim];
+    const key = Math.max(1.2, MAP_PPY * 0.75);
+    tctx.fillStyle = tintOf(rim, 0.45);
+    for (const [px, py, rr] of crowns) { tctx.beginPath(); tctx.arc(px, py, rr + key, 0, Math.PI * 2); tctx.fill(); }
+    tctx.fillStyle = fill;
+    for (const [px, py, rr] of crowns) { tctx.beginPath(); tctx.arc(px, py, rr, 0, Math.PI * 2); tctx.fill(); }
+    const hi = tintOf(fill, 1.35); const lo = tintOf(fill, 0.82);
+    for (const [px, py, rr, a, d] of crowns) {
+      tctx.fillStyle = a < 0.55 ? hi : lo;
+      tctx.beginPath(); tctx.arc(px - rr * 0.25 + (a - 0.5) * rr * 0.6, py - rr * 0.25 + (d - 0.5) * rr * 0.6, rr * (0.3 + d * 0.15), 0, Math.PI * 2); tctx.fill();
+    }
+  }
   // SHAPE resolution, per section 3: the catalogue's own `shape` field decides the silhouette; a
   // course table written before the catalogue existed (no `shape` at all) falls back to the same
   // rule the renderer always used - a saguaro is a cactus, everything else is a canopy - so no
@@ -1475,7 +1520,7 @@ export function buildMap(hole, theme, win = null) {
       for (const [cx, cy, cr] of s.shapes) { ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill(); }
     }
   }
-  for (const st of stand) {
+  for (const st of coarse ? [] : stand) {
     const ctx = tctx;
     const t = st.t;
     const type = st.type;
@@ -1525,7 +1570,7 @@ export function buildMap(hole, theme, win = null) {
     treeAccent(ctx, shape, px, py, r, fill, rim, rnd, (TREE_FILL[type.name] || [])[2]);
   }
 
-  if (!hole.isMap) ctx.drawImage(treesCv, 0, 0);
+  if (!hole.isMap) ctx.drawImage(treesCv, 0, 0, w, h);
 
   // THE WIRE, after the trees (section 4): the poles themselves are ordinary tree entries and are
   // already part of `treesCv` above; only the cable spanning them is drawn here.
@@ -1627,7 +1672,7 @@ export function buildTiledMap(map, theme) {
 /** Lay a tiled map's view down: `srcX/srcY/srcW/srcH` in map px, onto the whole view. Each tile's
  *  edge is rounded to a whole screen pixel the SAME way on both sides, so tiles meet with no gap.
  *  A tile not painted yet is painted now (normally the background has done it already). */
-function drawTiles(ctx, map, srcX, srcY, srcW, srcH, viewW, viewH, treeAlpha = 1) {
+export function drawTiles(ctx, map, srcX, srcY, srcW, srcH, viewW, viewH, treeAlpha = 1) {
   const kx = viewW / srcW; const ky = viewH / srcH;
   const hit = [];
   for (const t of map.tiles) t.onScreen = false;
@@ -1863,7 +1908,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
   // on a line.
   //
   // AND BIGGER THAN IT CATCHES (2026-12-03, Matt: "the hole still looks small. when zoomed out too";
-  // asked to choose, "draw it bigger so it's easy to see at any zoom"): 0.6 yd across the radius,
+  // asked to choose, "draw it bigger so it's easy to see at any zoom"): CUP_DRAW_YD across the radius (0.6 then, 0.36 since 2026-12-03),
   // never under 4 px. At the green view (11.8 px a yard) that is 7 px against the ball's 3, so a
   // ball sitting wholly inside the drawn hole is within ~4 px of its centre - about where it drops
   // (3.5 px). From the fairway it is a hole you can see; the catch is unchanged everywhere.
@@ -1886,7 +1931,11 @@ export function drawFrame(ctx, map, hole, cam, st) {
     const gx = Math.round(ax);
     const gy = Math.round(ay);
     // He stands UPRIGHT on a course map too: turned with the hole he read as lying on the ground.
-    drawGolfer(ctx, gx, gy, Math.max(18, Math.min(34, viewW * 0.07)), st.swingPose || 0);
+    // REAL SIZE (2026-12-03, Matt: "look how massive my guy is when chipping near the green ... Make
+    // him a realistic size on the hole"): a fixed 18-34 px on screen was 11 yd tall in the fairway
+    // view and 4 yd by the green. Now GOLFER_YD tall at the camera's own scale (about 8 px from the
+    // fairway, 22 px on the green), never under GOLFER_MIN_PX so he can still be found.
+    drawGolfer(ctx, gx, gy, Math.max(GOLFER_MIN_PX, GOLFER_YD * cam.ppy), st.swingPose || 0);
   }
 
   // --- the ball, and its shadow ---------------------------------------------
@@ -2056,39 +2105,118 @@ export function drawSlope(ctx, hole, cam, sx, sy, pal, P = null, phi = 0) {
  *  rule and never draws a different green from the one the player gets. */
 export function slopeChevronGrid(mag) { return mag < 0.34 ? 1 : mag < 0.67 ? 2 : 3; }
 
-/** The golfer, in whole pixels. `w` is the sprite's width; it is drawn standing to the LEFT of the
- *  ball with its feet on the ball's own ground line, so the ball is never hidden by it.
- *
- *  `pose` 0 is address, 1 the top of the backswing, 2 through impact, 3 THE FINISH - which is the
- *  one that is on screen longest. Measured off the reference (ui.js's _frame carries the trace):
- *  the sprite is completely still for 265 ms after the third tap, the swing itself is four frames
- *  over about 100 ms, and the finish is then HELD for ~440 ms before the ball leaves. So the
- *  animation is a quick flourish and a long hold, not a smooth arc.
- *
- *  He does not move. Not one pixel of him, in any pose - the cap centroid was identical to two
- *  decimal places across all 45 frames of the address hold - so every pose keeps the head, torso
- *  and legs where they are and moves only the club and the arms. */
-export function drawGolfer(ctx, bx, by, w, pose) {
-  const u = Math.max(1, Math.round(w / 8));          // one "pixel" of the sprite
-  const x = bx - u * 6;                              // stand clear of the ball
-  const y = by;
-  const px = (cx, cy, cw, ch, fill) => { ctx.fillStyle = fill; ctx.fillRect(x + cx * u, y + cy * u, cw * u, ch * u); };
+/** The golfer: how tall he stands, in yards (about 5 ft 9 in), and the least he is drawn, in px. */
+export const GOLFER_YD = 1.9;
+export const GOLFER_MIN_PX = 16;
 
-  // The club, and the club ONLY. Four poses, one line each.
-  ctx.strokeStyle = '#1b1f14';
-  ctx.lineWidth = Math.max(1.5, u * 0.7);
-  ctx.beginPath();
-  ctx.moveTo(x + 4 * u, y - 5 * u);
-  if (pose === 1) ctx.lineTo(x - 1 * u, y - 11 * u);       // top of the backswing, up and behind
-  else if (pose === 2) ctx.lineTo(x + 9 * u, y - 2 * u);   // through impact, low and ahead
-  else if (pose === 3) ctx.lineTo(x + 8 * u, y - 12 * u);  // the finish, up over the front shoulder
-  else ctx.lineTo(x + 7 * u, y - 0.2 * u);                 // address, club head at the ball
-  ctx.stroke();
-
-  px(1, -3, 4, 3, '#8e969e');        // trousers
-  px(1, -7, 4, 4, '#e7ebef');        // polo
-  px(1.5, -9.5, 3, 2.5, '#d9a06a');  // face
-  px(0.5, -12, 5, 2.5, '#ffffff');   // cap
-  px(0.5, -12, 5, 0.6, '#1b1f14');   // cap outline
-  px(4.6, -11, 2, 0.9, '#ffffff');   // cap brim
+/** The golfer (REDRAWN 2026-12-03, Matt: "let's improve the player a lot. Make him a realistic size on
+ *  the hole"). `h` is his height in px; he stands to the LEFT of the ball, feet on its ground line,
+ *  facing it, so the ball is never hidden by him. Drawn as shapes (a shadow, shoes, trousers, polo,
+ *  arms, head and cap, a club), each with a dark outline so he still reads at 11 px.
+ *
+ *  `pose` 0 is address, 1 the top of the backswing, 2 through impact, 3 THE FINISH (the one on
+ *  screen longest). As before, only the arms and the club move between poses: the reference's
+ *  golfer keeps his head and body exactly still (ui.js's _frame carries the trace). */
+export function drawGolfer(ctx, bx, by, h, pose) {
+  const s = h / 100;                                  // one hundredth of his height
+  const x0 = bx - 24 * s;                             // where he stands: clear of the ball
+  const P = (dx, dy) => [x0 + dx * s, by + dy * s];
+  const line = Math.max(0.9, 1.3 * s);
+  const ink = '#17210f';
+  const shape = (pts, fill) => {
+    ctx.beginPath();
+    pts.forEach(([dx, dy], i) => { const [px, py] = P(dx, dy); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = line; ctx.strokeStyle = ink; ctx.stroke();
+  };
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // His shadow, thrown left and a little down like the trees' (render.js SHADOW_*).
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.ellipse(...P(-6, 1), 22 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  // Where his hands are and where the club head goes, per pose.
+  const hands = [[16, -44], [-4, -90], [18, -42], [20, -92]][pose] || [16, -44];
+  const head = [[24 + 0.1, 0], [-34, -112], [34, -2], [-12, -104]][pose] || [24, 0];
+  // The club behind the arms on the backswing and finish, in front of them at address and impact.
+  const club = () => {
+    ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = '#2b2f26';
+    ctx.beginPath(); ctx.moveTo(...P(hands[0], hands[1])); ctx.lineTo(...P(head[0], head[1])); ctx.stroke();
+    ctx.fillStyle = '#c9ced3'; ctx.strokeStyle = ink; ctx.lineWidth = line;
+    ctx.beginPath(); ctx.ellipse(...P(head[0], head[1]), 4 * s, 2.4 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  };
+  if (pose === 1 || pose === 3) club();
+  // Legs, a slight knee flex, and shoes.
+  shape([[-12, -50], [-3, -50], [-4, -26], [-6, -4], [-13, -4], [-11, -27]], '#5b6774');
+  shape([[1, -50], [10, -50], [11, -27], [12, -4], [5, -4], [3, -26]], '#66727f');
+  shape([[-16, -5], [-5, -5], [-4, 1], [-17, 1]], '#f4f4f2');
+  shape([[2, -5], [14, -5], [15, 1], [2, 1]], '#f4f4f2');
+  // The polo, leaning over the ball at address (the spine tilts toward the ball).
+  shape([[-12, -52], [11, -52], [15, -78], [-4, -82]], '#eef2f6');
+  shape([[-12, -54], [11, -54], [11, -50], [-12, -50]], '#2c3440');   // belt
+  // Arms: from the shoulder to the hands.
+  ctx.strokeStyle = ink; ctx.lineWidth = Math.max(1.6, 6.5 * s);
+  ctx.beginPath(); ctx.moveTo(...P(8, -76)); ctx.lineTo(...P(hands[0], hands[1])); ctx.stroke();
+  ctx.strokeStyle = '#d9a06a'; ctx.lineWidth = Math.max(0.8, 4.2 * s);
+  ctx.beginPath(); ctx.moveTo(...P(8, -76)); ctx.lineTo(...P(hands[0], hands[1])); ctx.stroke();
+  ctx.strokeStyle = '#eef2f6'; ctx.lineWidth = Math.max(0.8, 4.6 * s);   // short sleeve
+  ctx.beginPath(); ctx.moveTo(...P(8, -76)); ctx.lineTo(...P(8 + (hands[0] - 8) * 0.25, -76 + (hands[1] + 76) * 0.25)); ctx.stroke();
+  // Head, cap and brim (facing the ball).
+  ctx.fillStyle = '#d9a06a'; ctx.strokeStyle = ink; ctx.lineWidth = line;
+  ctx.beginPath(); ctx.arc(...P(9, -89), 8 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  shape([[1, -91], [17, -91], [15, -98], [9, -101], [3, -98]], '#ffffff');
+  shape([[15, -92], [24, -91], [24, -89], [15, -89]], '#ffffff');
+  // Gloved hands.
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(...P(hands[0], hands[1]), 3.4 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (pose !== 1 && pose !== 3) club();
+  ctx.restore();
 }
+
+/** THE WHOLE COURSE, SEEN FROM ABOVE (2026-12-03, Matt: "we should add an option to just view the full
+ *  course. not play, just move around the map ... you can't zoom in any farther than the normal game
+ *  play view, but you can zoom out to see multiple holes at once"). A course map painted ONCE at
+ *  OVERVIEW_K of the play detail (Bay Club: about 980 x 1430 px), for views wider than the tiles can
+ *  cover within TILE_KEEP; closer in, the play tiles themselves. */
+export const OVERVIEW_K = 0.25;
+export function buildOverview(map, theme) {
+  return buildMap({ ...map, isMap: false, lite: true, picScale: OVERVIEW_K, trees: treesOf(map), treeBelts: [] }, theme);
+}
+
+/** Draw the course map view: `cam` = { x, y (map yards at the centre), ppy (px a yard) }, `marks` =
+ *  [{ n, tee: [e, n], green: [e, n] }] (each hole's number at its tee, a flag on its green). */
+export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks) {
+  ctx.fillStyle = tiled.pal.heavyRough;
+  ctx.fillRect(0, 0, viewW, viewH);
+  const halfW = viewW / 2 / cam.ppy; const halfH = viewH / 2 / cam.ppy;
+  const srcX = (cam.x - halfW - tiled.minX) * MAP_PPY;
+  const srcY = (tiled.maxY - (cam.y + halfH)) * MAP_PPY;
+  const srcW = halfW * 2 * MAP_PPY; const srcH = halfH * 2 * MAP_PPY;
+  // Zoomed out with no overview yet: nothing but the ground colour ("Loading" is on screen). Never
+  // the tiles: a whole course's worth would be every tile painted at once.
+  if (!overview && cam.ppy < MAP_OVERVIEW_PPY) return;
+  if (overview && cam.ppy < MAP_OVERVIEW_PPY) {
+    const k = OVERVIEW_K;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(overview.canvas, srcX * k, srcY * k, srcW * k, srcH * k, 0, 0, viewW, viewH);
+    ctx.imageSmoothingEnabled = false;
+  } else {
+    drawTiles(ctx, tiled, srcX, srcY, srcW, srcH, viewW, viewH);
+  }
+  const P = (e, n) => [viewW / 2 + (e - cam.x) * cam.ppy, viewH / 2 - (n - cam.y) * cam.ppy];
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 14px system-ui, -apple-system, sans-serif';
+  for (const m of marks || []) {
+    const [gx, gy] = P(m.green[0], m.green[1]);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 16); ctx.stroke();
+    ctx.fillStyle = '#e0532f';
+    ctx.beginPath(); ctx.moveTo(gx, gy - 16); ctx.lineTo(gx + 10, gy - 12.5); ctx.lineTo(gx, gy - 9); ctx.closePath(); ctx.fill();
+    const [tx, ty] = P(m.tee[0], m.tee[1]);
+    ctx.fillStyle = 'rgba(16,22,12,.82)'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(tx, ty, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.fillText(String(m.n), tx, ty + 0.5);
+  }
+  ctx.restore();
+}
+/** Below this many px a yard the course map view draws the overview, not the tiles. */
+export const MAP_OVERVIEW_PPY = 1.3;

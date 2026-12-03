@@ -5,14 +5,17 @@
 // course are not the same measurement and must never be merged or compared (THE LAW rule 4).
 
 import PINE_VALLEY from '../courses/pinevalley.js';
-import RED_MESA from '../courses/redmesa.js';
-import OASIS_SANDS from '../courses/oasissands.js';
-import CORAL_KEYS from '../courses/coralkeys.js';
+// RED MESA, OASIS SANDS AND CORAL KEYS ARE ARCHIVED (2026-12-03, Matt: "if a course never went live for
+// everybody, or if it did and it's never been played, remove it and archive it so phones don't download
+// it ... moving forward i'm only going to recreate real courses we play"). Only Matt had played two of
+// them (Red Mesa 4 rounds, Coral Keys 1; Oasis Sands none; no challenge on any): their files are in
+// archive/golf-courses/ (the hole editor and the engine tests still read them), and every stored
+// round, best and name stays where it is and stays on My Stats (js/game-stats-ui.js GOLF_COURSES).
 import { BAY_CLUB_CARD } from '../courses/bayclub-card.js';
 import { FRESH_POND_CARD } from '../courses/freshpond-card.js';
 
 /** A COURSE LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"). Bay Club
- *  is a real course on one big map (456 KB), admin only, and every golf player's phone downloaded
+ *  is a real course on one big map (about 630 KB in three files), admin only, and every golf player's phone downloaded
  *  it. Until it is loaded its holes are the scorecard's (`n`, `par`, `cardYards`, `view`: all the
  *  setup screen, the rounds and the score lists read); `ensureCourse` swaps the real holes in, on
  *  the SAME object, so everything holding the course sees them. Anything that plays a hole or
@@ -48,7 +51,7 @@ const BAY_CLUB = lazyCourse(BAY_CLUB_CARD, () => import('../courses/bayclub.js')
 // built"): the second real course, 9 holes, loaded only when picked like Bay Club.
 const FRESH_POND = lazyCourse(FRESH_POND_CARD, () => import('../courses/freshpond.js'));
 
-export const COURSES = [PINE_VALLEY, RED_MESA, OASIS_SANDS, CORAL_KEYS, BAY_CLUB, FRESH_POND];
+export const COURSES = [PINE_VALLEY, BAY_CLUB, FRESH_POND];
 // A Course Creator preview (golf/index.html, `?editor=custom`) is a course that exists nowhere
 // else: index.html pushes its override onto this list for that page load only, AFTER the static
 // import graph (this file included) has evaluated - so nothing here can see it at module time.

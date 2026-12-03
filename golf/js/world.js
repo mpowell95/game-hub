@@ -28,9 +28,10 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
   const surfaces = M.surfaces.map((s) => (s.of == null ? s
     : { kind: s.kind, poly: s.kind === 'fringe' ? collars[s.of] : greens[s.of], of: s.of }));
   const terrain = decodeTerrain(M.terrain);
+  const deepAt = deepReader(M.deep);
   const map = {
     n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces,
-    treeTypes, trees: M.trees || [], treeBelts: belts, decor: M.decor, terrain,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
+    treeTypes, trees: M.trees || [], treeBelts: belts, decor: M.decor, terrain, deepAt,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
   };
   let mapTrees = null;
   const allTrees = () => mapTrees || (mapTrees = treesOf(map));
@@ -54,6 +55,8 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
     };
     const h = {
       n, par, cardYards, route, tee: [0, 5], pin: [...pins[0]], pins, bounds, view, frame, map, bigMap: true,
+      // The deep woods, read through this hole's frame (holes.js surfaceAt / treesOf, render.js).
+      deepAt: deepAt ? (x, y) => { const s = Math.sin(frame.phi); const c = Math.cos(frame.phi); const yy = y - 5; return deepAt(frame.e0 + x * c + yy * s, frame.n0 - x * s + yy * c); } : null,
       base: 'trees',
       surfaces: hs,
       green: { poly: TP(greens[gi]), slope: slopeFrom(slope) },
@@ -89,4 +92,20 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
     return h;
   }
   return { map, hole };
+}
+
+/** THE DEEP WOODS (2026-12-03): `{x0, y0, step, cols, rows, runs}` from the course file (rows of
+ *  run lengths, base 36, first run open) -> `deepAt(e, n)`, true where the map is solid forest (no
+ *  single trees, drawn as one wood, a ball at rest there is out of bounds). Null when absent. */
+export function deepReader(D) {
+  if (!D || !D.runs) return null;
+  const bits = new Uint8Array(D.cols * D.rows);
+  D.runs.split(',').forEach((row, r) => {
+    let c = 0; let on = false;
+    for (const t of row.split('.')) { const n = parseInt(t, 36); if (on) bits.fill(1, r * D.cols + c, r * D.cols + c + n); c += n; on = !on; }
+  });
+  return (e, n) => {
+    const c = Math.round((e - D.x0) / D.step); const r = Math.round((n - D.y0) / D.step);
+    return c >= 0 && r >= 0 && c < D.cols && r < D.rows && bits[r * D.cols + c] === 1;
+  };
 }
