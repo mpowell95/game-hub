@@ -427,6 +427,15 @@ const TEAM = [['emberkit', 'driplet'], ['zapup', 'sproutle']];
   const r6 = E.apply(s, { type: 'buy', item: 'heal', side: 0 });
   ok('rules v6: 2 berries buy Heal 5 and no move is spent', r6.ok && r6.state.sides[0].hp === 65 && r6.state.sides[0].berries === 0 && r6.state.movesLeft === s.movesLeft);
   ok('rules v6: no shop on an older match', !E.apply({ ...s, rv: 5 }, { type: 'buy', item: 'heal', side: 0 }).ok);
+  // A bar still full from last turn fires as soon as the owner's turn starts (Matt, 2026-12-03).
+  s = v6([['driplet', 'sproutle'], ['emberkit', 'hexowl']]);
+  s.turn = 1; s.movesLeft = 1; s.sides[1].turns = 1;
+  s.sides[0].mons[0].energy = costOf('driplet', 6) + 2; delete s.sides[0].mons[0].went;
+  const mv1 = E.legalMoves(s)[0];
+  const r7 = E.apply(s, { type: 'swap', a: mv1.a, b: mv1.b, side: 1 });
+  const ti = r7.events.findIndex((e) => e.t === 'turn' && e.side === 0);
+  const si = r7.events.findIndex((e) => e.t === 'special' && e.side === 0 && e.mon === 0);
+  ok('rules v6: a stored attack fires when its turn starts, before any move', r7.ok && ti >= 0 && si > ti && r7.state.turn === 0 && r7.state.movesLeft === 2);
   // A soak: never under 2 moves, never fed by its own attack, never a bomb timer, nothing after a blast lines up.
   let r0 = 5; const R = () => (r0 = (Math.imul(r0, 1103515245) + 12345) >>> 0) / 4294967296;
   let under = 0, selfFed = 0, ticks = 0, errs = 0;
