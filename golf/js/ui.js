@@ -3521,7 +3521,7 @@ class GolfGame {
     // |pos| <= BAR_HALF and on the band otherwise from the same expression.
     const read = preRead;
     const needleAt = (v, wOuter, wInner, colour) => {
-      const [x0, y0] = polar(IN_R - 12, ang(v)); const [x1, y1] = polar(OUT_R + 12, ang(v));
+      const [x0, y0] = polar(IN_R - 3, ang(v)); const [x1, y1] = polar(OUT_R + 3, ang(v));   // just past the band (Matt: "shorten the white needle")
       c.lineCap = 'round';
       c.lineWidth = wOuter; c.strokeStyle = '#0b0f07';
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
