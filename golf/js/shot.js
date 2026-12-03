@@ -10,7 +10,7 @@
 
 import { CLUBS, lieOf, rollFactor, isPutter } from './clubs.js';
 import { payingPower } from './swing.js';
-import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight, terrainGrade } from './holes.js';
+import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight, terrainGrade, GRADE_TO_SLOPE } from './holes.js';
 
 const DEG = Math.PI / 180;
 
@@ -1159,9 +1159,21 @@ export function cupCheck(hole, x, y, speed, maxSpeed = CUP_MAX_SPEED) {
  *  Rolling friction as a fraction of gravity. A green at about 9 on the Stimpmeter is 0.06 (the
  *  meter releases the ball at about 6 ft/s: mu = v^2 / (2 g d) = 0.06 for a 9 ft roll); every other
  *  surface is that times its `PUTT_DRAG`, so fairway 0.11, light rough 0.20, heavy rough 0.30, sand
- *  0.36. A slope pushes a rolling ball by its grade against that: a 4 % downhill fairway takes away
- *  0.04 / 0.11 = a third of the friction, so the ball runs about half as far again. */
+ *  0.36. A slope pushes a ROLLING ball by 5/7 of its grade (`ROLL_SLOPE_SHARE`: a rolling sphere
+ *  spends the rest spinning up; the Stimpmeter's friction already includes it) against that: a 4 %
+ *  downhill fairway takes away 0.04 x 5/7 / 0.11 = a quarter of the friction, so the ball runs
+ *  about a third as far again (2026-12-03: v1695 had the full grade, 1.54x). */
 export const ROLL_MU_GREEN = 0.06;
+export const ROLL_SLOPE_SHARE = 5 / 7;
+
+/** REAL GREENS (2026-12-03, Matt: "Yes, make the greens realistic too"). On a hole with its real
+ *  ground (`hole.terrain`, Bay Club) a green breaks by its true grade against the same rolling
+ *  friction the run-out uses (`ROLL_MU_GREEN`, Stimp ~9): the pull per unit of slope cell is
+ *  ROLL_SLOPE_SHARE x PUTT_DECEL / (GRADE_TO_SLOPE x ROLL_MU_GREEN), so a 2 % green pulls with a
+ *  quarter of the putt's own friction (real) instead of an eighth (the designed courses' BREAK_K).
+ *  Every other hole keeps BREAK_K. */
+export const BREAK_K_REAL = ROLL_SLOPE_SHARE * PUTT_DECEL / (GRADE_TO_SLOPE * ROLL_MU_GREEN);
+export function breakK(hole) { return hole && hole.terrain ? BREAK_K_REAL : BREAK_K; }
 /** A ball at rest stays put unless the bank is steeper than this many times its rolling friction
  *  (a ball sits down in grass): fairway 17 %, fringe 14 %, light rough 31 %, sand never. */
 export const ROLL_REST_MU_MUL = 1.5;
@@ -1256,7 +1268,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
   // the last feet of a run-out still break exactly like a putt.
   const real = !!hole.terrain;
   const dragLand = real ? (PUTT_DRAG[surfaceAt(hole, start[0], start[1])] || PUTT_DRAG.fairway) : 1;
-  const G = real ? PUTT_DECEL / (ROLL_MU_GREEN * dragLand) : 0;   // gravity, in this walk's units
+  const G = real ? ROLL_SLOPE_SHARE * PUTT_DECEL / (ROLL_MU_GREEN * dragLand) : 0;   // gravity, in this walk's units
   let here = real ? surfaceAt(hole, start[0], start[1]) : null;
   // On a green the putt's model runs, at the green's own friction: a ball that LANDED on a slower
   // surface and ran onto the green speeds up there, and its slope scales with that friction.
@@ -1291,12 +1303,12 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
       const g = slopeAt(hole, x, y);
       if (g[0] || g[1]) {
         const along = g[0] * dx + g[1] * dy;
-        v2 += 2 * BREAK_K * kG * along * STEP;
+        v2 += 2 * breakK(hole) * kG * along * STEP;
         if (v2 <= 0) break;
         const perpX = dy;                              // right of the direction of travel
         const perpY = -dx;
         const across = g[0] * perpX + g[1] * perpY;
-        const dTheta = (BREAK_K * kG * across * STEP) / Math.max(0.25, v2);
+        const dTheta = (breakK(hole) * kG * across * STEP) / Math.max(0.25, v2);
         const nx = dx + perpX * dTheta;
         const ny = dy + perpY * dTheta;
         const n = Math.hypot(nx, ny) || 1;
@@ -1429,6 +1441,7 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
   let vy = Math.cos(aimRad) * v;
 
   const DT = 1 / 120;
+  const kB = breakK(hole);
   const path = [[x, y]];
   let holed = false;
   let t = 0;
@@ -1454,8 +1467,8 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
     // The gradient points DOWNHILL, so the ball is pulled along it. Both components apply: a putt
     // up a back-to-front green is slowed as well as bent, which is what makes an uphill putt need
     // more power without any separate rule for it.
-    vx += g[0] * BREAK_K * DT;
-    vy += g[1] * BREAK_K * DT;
+    vx += g[0] * kB * DT;
+    vy += g[1] * kB * DT;
     // Rolling friction, opposing the direction of travel - sampled at the ball's CURRENT position,
     // so a putt from the fairway drags until it reaches the green and then runs out on it.
     const dec = PUTT_DECEL * puttDrag(surfaceAt(hole, x, y)) * DT;
