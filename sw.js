@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1709';
+const CACHE = 'game-hub-v1711';
 
 const ASSETS = [
   './',
@@ -1378,7 +1378,7 @@ const REST_MANIFEST = {
   './golf/js/rounds.js': 'd963ba045c',
   './golf/js/board.js': '4bdebaa52e',
   './golf/js/save.js': '0518326d7b',
-  './golf/js/progress.js': 'ef29c8e351',
+  './golf/js/progress.js': '163e775348',
   './golf/js/tutorial.js': '750f5299f7',
   './golf/js/mp.js': 'fb043d2c2b',
   './golf/js/mp-ui.js': '934185247c',
@@ -1388,10 +1388,10 @@ const REST_MANIFEST = {
   './golf/courses/bayclub-map.js': '71e85e27af',
   './golf/courses/bayclub-ground.js': '15e1d05cfe',
   './golf/courses/bayclub-card.js': '4a1cd012a7',
-  './golf/courses/freshpond.js': 'd082d0e9ac',
-  './golf/courses/freshpond-map.js': '32c127e1ad',
+  './golf/courses/freshpond.js': '7a1e52dbd8',
+  './golf/courses/freshpond-map.js': 'ccc3e3aed6',
   './golf/courses/freshpond-ground.js': '39eaac6c2f',
-  './golf/courses/freshpond-card.js': '216c4e6f5d',
+  './golf/courses/freshpond-card.js': '9f01b283ab',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',
