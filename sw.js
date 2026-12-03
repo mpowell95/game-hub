@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1702';
+const CACHE = 'game-hub-v1703';
 
 const ASSETS = [
   './',
@@ -617,6 +617,8 @@ const ASSETS = [
   './golf/courses/oasissands.js',
   './golf/courses/coralkeys.js',
   './golf/courses/bayclub.js',
+  './golf/courses/bayclub-map.js',
+  './golf/courses/bayclub-ground.js',
   './golf/courses/bayclub-card.js',
   './golf/courses/tutorial.js',
 
@@ -725,7 +727,7 @@ const SHELL = ASSETS.filter(isShellAsset);
 const REST = ASSETS.filter((p) => !isShellAsset(p));
 
 // --- the LAZY tier: in ASSETS, but never downloaded until somebody opens the game (2026-09-... [docs/SW-NOTES.md #10]
-const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/bayclub\.js)$/;
+const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/bayclub(-map|-ground)?\.js)$/;
 const isLazyAsset = (p) => LAZY_REST.test(p);
 
 const LAZY = REST.filter(isLazyAsset);
@@ -1372,7 +1374,7 @@ const REST_MANIFEST = {
   './golf/js/shot.js': '11a9592a27',
   './golf/js/render.js': '4772e02ba7',
   './golf/js/holegen.js': 'f5ad10ce1d',
-  './golf/js/rounds.js': '0dc936f8fd',
+  './golf/js/rounds.js': 'dc0a33c9f9',
   './golf/js/board.js': '4bdebaa52e',
   './golf/js/save.js': 'ff5f0f70ab',
   './golf/js/progress.js': 'ff5cfe9387',
@@ -1384,8 +1386,10 @@ const REST_MANIFEST = {
   './golf/courses/redmesa.js': '633a4b2521',
   './golf/courses/oasissands.js': 'b26e3a67c2',
   './golf/courses/coralkeys.js': 'ef13657708',
-  './golf/courses/bayclub.js': '131324f2cb',
-  './golf/courses/bayclub-card.js': '8f3d69071d',
+  './golf/courses/bayclub.js': '847d253111',
+  './golf/courses/bayclub-map.js': '5492842da7',
+  './golf/courses/bayclub-ground.js': '15e1d05cfe',
+  './golf/courses/bayclub-card.js': 'e3e4ece0cc',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',
@@ -1890,6 +1894,28 @@ const STATIC_RE = /\.(webp|png|jpe?g|gif|svg|woff2?|ttf)$/i;
 // Held-back file pathname -> its hub id (the LIVE_HELD check in the fetch handler).
 const HELD_PATH_OWNER = new Map([...HELD_BACK_OWNER].map(([p, id]) => [new URL(p, self.location.href).pathname, id]));
 const DEV_FRESH_PATHS = new Set([...HELD_BACK_OWNER.keys()].map((p) => new URL(p, self.location.href).pathname));
+// A LAZY file from an OLDER cache is used only if that cache recorded the SAME content hash for it
+// (2026-12-03, Bay Club's course: in the minutes after a deploy, before the warm has carried
+// unchanged files across, an older generation may hold the previous version of a file that just
+// changed; handing that out paired an old course with a new scorecard). Pathname -> manifest key.
+const LAZY_PATHS = new Map(LAZY.map((p) => [new URL(p, self.location.href).pathname, p]));
+async function olderSameLazy(req, pathname) {
+  const key = LAZY_PATHS.get(pathname);
+  const want = key && REST_MANIFEST[key];
+  if (!want) return null;
+  for (const k of await caches.keys()) {
+    if (k === CACHE || !k.startsWith('game-hub-')) continue;
+    try {
+      const c = await caches.open(k);
+      const res = await c.match(req, { ignoreSearch: true });
+      if (!res) continue;
+      const m = await c.match(MANIFEST_KEY);
+      const man = m ? await m.json() : null;
+      if (man && man[key] === want) return res;
+    } catch { /* unreadable: not trusted */ }
+  }
+  return null;
+}
 const CACHE_FIRST_PATHS = new Set(
   [...REST, ...SHELL_CACHE_FIRST]
     .filter((p) => !HELD_BACK_OWNER.has(p))
@@ -1929,7 +1955,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cur = await caches.open(CACHE);
       const cached = (await cur.match(req, { ignoreSearch: true }))
-        || (await caches.match(req, { ignoreSearch: true }));
+        || (LAZY_PATHS.has(url.pathname) ? await olderSameLazy(req, url.pathname) : await caches.match(req, { ignoreSearch: true }));
       if (cached) return cached;
       try {
         // `cache: 'reload'` is LOAD-BEARING, for the same reason it is on the network-first path [docs/SW-NOTES.md #32]
