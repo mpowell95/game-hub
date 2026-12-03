@@ -573,7 +573,7 @@ export function dropNear(hole, from, isBad) {
   return best;
 }
 
-export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distanceMul = 1 }) {
+export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distanceMul = 1, trace = null }) {
   const lieKind = surfaceAt(hole, from[0], from[1]);
   const lie = lieOf(lieKind);
   // THE GROUND UNDER THE BALL (2026-12-02, real-ground holes only): an uphill lie comes up short,
@@ -678,7 +678,7 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   }
   const rolled = holedOnTheFly
     ? { rest: [...landing], holed: true }
-    : rollWatchingCup(hole, landing, rollRad, rollYd);
+    : rollWatchingCup(hole, landing, rollRad, rollYd, trace);
   let rest = rolled.rest;
   let restOn = surfaceAt(hole, rest[0], rest[1]);
 
@@ -1220,7 +1220,9 @@ export function landingBounce(hole, at, dirRad, apex, carry, landedOn) {
  *  Returns { rest, holed }. Deceleration is the same constant a putt uses, so a ball trickling
  *  the last few feet of its roll behaves exactly like a putt of that length - which is what makes
  *  "a 3 wood can go in" true without a second physics model. */
-export function rollWatchingCup(hole, start, dirRad, rollYd) {
+/** `trace` (tests only): an array the run-out's points are pushed into, for checking the real,
+ *  curving path rather than a straight line between landing and rest. */
+export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
   if (!(rollYd > 0)) {
     return { rest: [...start], holed: cupCheck(hole, start[0], start[1], 0) };
   }
@@ -1262,11 +1264,15 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
   // 3.6 -> 5.7 ms per shot, well inside a frame.
   // ============================================================================================
   const near = [];
+  // ON REAL GROUND A RUN-OUT GOES PAST ITS NOMINAL LENGTH (2026-12-03): downhill it runs up to about
+  // 1.3x and a ball on a steep bank trickles on, so the trees it may meet are looked for well past
+  // `rollYd` there; with only `rollYd` a Bay Club drive rolled through an oak it never checked.
+  const reach = hole.terrain ? rollYd * 3 + 25 : rollYd;
   for (const t of treesOf(hole)) {
     const ty = hole.treeTypes[t.type];
     if (!ty) continue;
     const r = ty.trunk * (t.s || 1);
-    if (Math.hypot(t.x - start[0], t.y - start[1]) <= rollYd + r + 1) near.push({ t, r });
+    if (Math.hypot(t.x - start[0], t.y - start[1]) <= reach + r + 1) near.push({ t, r });
   }
   const gb = greenBox(hole);
   let x = start[0];
@@ -1336,6 +1342,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd) {
     x += dx * STEP;
     y += dy * STEP;
     travelled += STEP;
+    if (trace) trace.push([x, y]);
     // A trunk stops it dead, short of the wood so the next shot does not start inside it. Checked
     // every fourth step: the narrowest trunk in either course is 0.6 yds across and STEP is 0.05.
     if ((i & 3) === 0) {
