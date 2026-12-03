@@ -1100,6 +1100,19 @@ export function terrainShadeAt(t, c, r) {
 function paintTerrainShade(ctx, hole, toPx) {
   const t = hole.terrain;
   if (t.f) return;   // a hole on a course map: the MAP carries the shading (world.js)
+  const cv = shadeOf(t);
+  const [x0, y0] = toPx(t.x0 - t.step / 2, t.y0 + (t.rows - 0.5) * t.step);
+  const [x1, y1] = toPx(t.x0 + (t.cols - 0.5) * t.step, t.y0 - t.step / 2);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(cv, x0, y0, x1 - x0, y1 - y0);
+  ctx.restore();
+}
+
+// One shade picture per height grid: a course map's tiles all scale the SAME one, so they meet.
+const SHADES = new WeakMap();
+function shadeOf(t) {
+  if (SHADES.has(t)) return SHADES.get(t);
   const make = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
   const cv = make(t.cols, t.rows);
   const c2 = cv.getContext('2d');
@@ -1115,19 +1128,25 @@ function paintTerrainShade(ctx, hole, toPx) {
     }
   }
   c2.putImageData(img, 0, 0);
-  const [x0, y0] = toPx(t.x0 - t.step / 2, t.y0 + (t.rows - 0.5) * t.step);
-  const [x1, y1] = toPx(t.x0 + (t.cols - 0.5) * t.step, t.y0 - t.step / 2);
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(cv, x0, y0, x1 - x0, y1 - y0);
-  ctx.restore();
+  SHADES.set(t, cv);
+  return cv;
 }
 
 /** Rasterise a whole hole. Returns { canvas, ppy, minX, minY, w, h }. */
-export function buildMap(hole, theme) {
+export function buildMap(hole, theme, win = null) {
   const pal = paletteFor(theme);
   const FILL = fillsFor(pal);
-  const b = hole.bounds;
+  // `win` = one TILE of a course map (buildTiledMap, 2026-12-03): the picture covers only that box,
+  // and the scattered textures (tufts, reeds, blades) are laid over its part of each patch only,
+  // seeded from the box. On a big map (`bigMap`) only the trees near the box are drawn.
+  const b = win || hole.bounds;
+  const big = !!(win || hole.bigMap);
+  const PAD = 30;   // yards: the widest tree crown, its shadow, and every edge stroke
+  const near = (bb) => !big || (bb.maxX > b.minX - PAD && bb.minX < b.maxX + PAD && bb.maxY > b.minY - PAD && bb.minY < b.maxY + PAD);
+  const inWin = (bb) => (win ? { minX: Math.max(bb.minX, b.minX - 2), maxX: Math.min(bb.maxX, b.maxX + 2), minY: Math.max(bb.minY, b.minY - 2), maxY: Math.min(bb.maxY, b.maxY + 2) } : bb);
+  const winSeed = win ? Math.round(b.minX * 31 + b.minY * 17) : 0;
+  const nearTrees = !big ? treesOf(hole)
+    : treesOf(hole).filter((t) => t.x > b.minX - PAD && t.x < b.maxX + PAD && t.y > b.minY - PAD && t.y < b.maxY + PAD);
   const w = Math.ceil((b.maxX - b.minX) * MAP_PPY);
   const h = Math.ceil((b.maxY - b.minY) * MAP_PPY);
   const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -1141,7 +1160,7 @@ export function buildMap(hole, theme) {
   // The base's own texture, laid down before any surface is painted over it - which is what makes
   // this cheap: a tuft that lands where the fairway will be is simply covered up.
   if (hole.base === 'lightRough' || hole.base === 'heavyRough' || hole.base === 'trees') {
-    scatterTufts(ctx, b, toPx, tintOf(FILL[hole.base] || pal.heavyRough, 1.18), (hole.n | 0) * 733 + 11);
+    scatterTufts(ctx, b, toPx, tintOf(FILL[hole.base] || pal.heavyRough, 1.18), (hole.n | 0) * 733 + 11 + winSeed);
   }
   // AN OCEAN BASE (2026-09-29, Coral Keys): swell lines across the open water, and a band of pale
   // SHALLOWS round every island, drawn as a wide stroke of each land outline before the land is
@@ -1162,6 +1181,7 @@ export function buildMap(hole, theme) {
 
   for (const s of hole.surfaces) {
     const poly = polyOf(s, hole);
+    if (big && !near(bboxOf(poly))) continue;
     ctx.save();
     tracePoly(ctx, poly, toPx);
     ctx.fillStyle = FILL[s.kind] || pal.heavyRough;
@@ -1183,8 +1203,8 @@ export function buildMap(hole, theme) {
       for (let x = x0; x < x1; x += period) ctx.fillRect(x, 0, dark, h);
     } else if (s.kind === 'lightRough' || s.kind === 'heavyRough' || s.kind === 'trees') {
       ctx.clip();
-      scatterTufts(ctx, bboxOf(poly), toPx, tintOf(FILL[s.kind] || pal.heavyRough, 1.18),
-        (hole.n | 0) * 733 + s.kind.length * 97 + Math.round(bboxOf(poly).minX));
+      scatterTufts(ctx, inWin(bboxOf(poly)), toPx, tintOf(FILL[s.kind] || pal.heavyRough, 1.18),
+        (hole.n | 0) * 733 + s.kind.length * 97 + Math.round(bboxOf(poly).minX) + winSeed);
     } else if (s.kind === 'water') {
       // WATER IS BANDED, AND IT DOES NOT MEET THE GRASS DIRECTLY. See PALETTE's water block for the
       // column that was measured. Painted from the outside in: the dirt bank first, wide, so the
@@ -1240,7 +1260,7 @@ export function buildMap(hole, theme) {
     } else if (s.kind === 'tallGrass') {
       // TALL GRASS: dense upright blades in two tones, seeded from the patch, and a soft darker rim.
       ctx.clip();
-      const bb = bboxOf(poly);
+      const bb = inWin(bboxOf(poly));
       const rnd = mulberry32(Math.round(bb.minX * 613) ^ Math.round(bb.minY * 389));
       const base = FILL.tallGrass;
       ctx.lineWidth = Math.max(1, MAP_PPY * 0.35);
@@ -1263,7 +1283,7 @@ export function buildMap(hole, theme) {
       // vertical reed dashes in a darker tone, seeded from the poly the same way the sand dots are
       // seeded from theirs, so the reeds are the same every load.
       ctx.clip();
-      const bb = bboxOf(poly);
+      const bb = inWin(bboxOf(poly));
       const rnd = mulberry32(Math.round(bb.minX * 977) ^ Math.round(bb.minY * 733));
       ctx.strokeStyle = tintOf(FILL.swamp, 0.72);
       ctx.lineWidth = Math.max(1, MAP_PPY * 0.4);
@@ -1289,7 +1309,7 @@ export function buildMap(hole, theme) {
       // rim a couple of art pixels wide inside their edge, which is what makes them read as a dish
       // rather than as a puddle of cream.
       ctx.clip();
-      const bb = bboxOf(poly);
+      const bb = inWin(bboxOf(poly));
       ctx.fillStyle = pal.sandDot;
       for (let yy = bb.minY; yy < bb.maxY; yy += 1.4) {
         for (let xx = bb.minX; xx < bb.maxX; xx += 1.4) {
@@ -1370,7 +1390,7 @@ export function buildMap(hole, theme) {
     sh.width = w; sh.height = h;
     const sc = sh.getContext('2d');
     sc.fillStyle = '#000';
-    for (const t of treesOf(hole)) {
+    for (const t of nearTrees) {
       const type = hole.treeTypes[t.type];
       const shape = type.shape || (type.name === 'saguaro' ? 'cactus' : 'canopy');
       if (shape === 'log') continue;   // a log lies flat - it throws no shadow (section 3)
@@ -1426,7 +1446,7 @@ export function buildMap(hole, theme) {
   // course table written before the catalogue existed (no `shape` at all) falls back to the same
   // rule the renderer always used - a saguaro is a cactus, everything else is a canopy - so no
   // existing course changes by one pixel.
-  const stand = treesOf(hole).map((t) => {
+  const stand = nearTrees.map((t) => {
     const type = hole.treeTypes[t.type];
     const shape = type.shape || (type.name === 'saguaro' ? 'cactus' : 'canopy');
     const cactus = shape === 'cactus';
@@ -1513,6 +1533,92 @@ export function buildMap(hole, theme) {
   drawHedges(ctx, hole, toPx);
 
   return { canvas: hole.isMap ? null : cv, ground: groundCv, trees: treesCv, ppy: MAP_PPY, minX: b.minX, minY: b.minY, maxY: b.maxY, w, h, pal, isMap: !!hole.isMap };
+}
+
+/** A WHOLE COURSE'S MAP IN TILES (2026-12-03, Matt: "being split into pieces makes sense. we should
+ *  split it even further so the initial load time is faster. it should load the first hole alone,
+ *  then it can load the rest in the background").
+ *
+ *  The map is cut into TILE_YD squares, each painted by `buildMap` on its own (ground + trees). A
+ *  tile is painted when first asked for (`ensure`): ui.js asks for the first hole's tiles before it
+ *  is shown, then `fillIn` paints the rest one at a time in the background, nearest first. No
+ *  canvas is ever bigger than one tile, so no one picture passes the iPhone's size limit. (ALL the
+ *  tiles of 18 holes together may still be more than a phone keeps for pictures: then far tiles will
+ *  need dropping and repainting when needed. Not measured yet.) Textures are seeded per tile; the seams fall in random scatter and do not show. */
+export const TILE_YD = 250;
+export function buildTiledMap(map, theme) {
+  const b = map.bounds;
+  const cols = Math.ceil((b.maxX - b.minX) / TILE_YD);
+  const rows = Math.ceil((b.maxY - b.minY) / TILE_YD);
+  const tiles = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const win = {
+        minX: b.minX + c * TILE_YD, maxX: Math.min(b.maxX, b.minX + (c + 1) * TILE_YD),
+        minY: Math.max(b.minY, b.maxY - (r + 1) * TILE_YD), maxY: b.maxY - r * TILE_YD,
+      };
+      tiles.push({ win, x: Math.round((win.minX - b.minX) * MAP_PPY), y: Math.round((b.maxY - win.maxY) * MAP_PPY), m: null });
+    }
+  }
+  const pal = paletteFor(theme);
+  const T = {
+    tiled: true, isMap: true, tiles, ppy: MAP_PPY, minX: b.minX, minY: b.minY, maxY: b.maxY,
+    w: Math.ceil((b.maxX - b.minX) * MAP_PPY), h: Math.ceil((b.maxY - b.minY) * MAP_PPY), pal,
+    canvas: null, ground: null, trees: null,
+    /** Paint tile `i` now if it is not painted yet. */
+    ensure(i) {
+      const t = tiles[i];
+      if (!t.m) t.m = buildMap(map, theme, t.win);
+      return t.m;
+    },
+    /** Paint every tile touching a box (map yards), now. */
+    ensureBox(bx) {
+      tiles.forEach((t, i) => {
+        if (t.win.maxX > bx.minX && t.win.minX < bx.maxX && t.win.maxY > bx.minY && t.win.minY < bx.maxY) T.ensure(i);
+      });
+    },
+    ready() { return tiles.every((t) => t.m); },
+    /** Paint the rest in the background, one tile per pause, nearest `focus` (map yards) first. */
+    fillIn(focus) {
+      if (T._filling) return;
+      T._filling = true;
+      const d = (t) => Math.hypot((t.win.minX + t.win.maxX) / 2 - focus[0], (t.win.minY + t.win.maxY) / 2 - focus[1]);
+      const order = tiles.map((t, i) => i).sort((i, j) => d(tiles[i]) - d(tiles[j]));
+      const step = () => {
+        const i = order.find((k) => !tiles[k].m);
+        if (i == null) { T._filling = false; return; }
+        T.ensure(i);
+        setTimeout(step, 40);
+      };
+      setTimeout(step, 40);
+    },
+  };
+  return T;
+}
+
+/** Lay a tiled map's view down: `srcX/srcY/srcW/srcH` in map px, onto the whole view. Each tile's
+ *  edge is rounded to a whole screen pixel the SAME way on both sides, so tiles meet with no gap.
+ *  A tile not painted yet is painted now (normally the background has done it already). */
+function drawTiles(ctx, map, srcX, srcY, srcW, srcH, viewW, viewH, treeAlpha = 1) {
+  const kx = viewW / srcW; const ky = viewH / srcH;
+  const hit = [];
+  map.tiles.forEach((t, i) => {
+    const tw = (t.win.maxX - t.win.minX) * MAP_PPY; const th = (t.win.maxY - t.win.minY) * MAP_PPY;
+    const x0 = Math.max(srcX, t.x); const x1 = Math.min(srcX + srcW, t.x + tw);
+    const y0 = Math.max(srcY, t.y); const y1 = Math.min(srcY + srcH, t.y + th);
+    if (x1 <= x0 || y1 <= y0) return;
+    hit.push([map.ensure(i), t, x0, x1, y0, y1]);
+  });
+  for (const layer of ['ground', 'trees']) {
+    if (layer === 'trees' && treeAlpha < 1) { ctx.save(); ctx.globalAlpha = treeAlpha; }
+    for (const [m, t, x0, x1, y0, y1] of hit) {
+      const dx0 = Math.round((x0 - srcX) * kx); const dx1 = Math.round((x1 - srcX) * kx);
+      const dy0 = Math.round((y0 - srcY) * ky); const dy1 = Math.round((y1 - srcY) * ky);
+      if (dx1 <= dx0 || dy1 <= dy0) continue;
+      ctx.drawImage(m[layer], x0 - t.x, y0 - t.y, x1 - x0, y1 - y0, dx0, dy0, dx1 - dx0, dy1 - dy0);
+    }
+    if (layer === 'trees' && treeAlpha < 1) ctx.restore();
+  }
 }
 
 /** The camera: what world point sits at the centre of the view, and how many px a yard is.
@@ -1609,7 +1715,9 @@ export function drawFrame(ctx, map, hole, cam, st) {
   const srcH = cam.halfH * 2 * map.ppy;
   ctx.fillStyle = pal.heavyRough;
   ctx.fillRect(0, 0, viewW, viewH);
-  if (st.seeThroughTrees && map.ground && map.trees) {
+  if (map.tiled) {
+    drawTiles(ctx, map, srcX, srcY, srcW, srcH, viewW, viewH, st.seeThroughTrees ? TREE_SEE_THROUGH_ALPHA : 1);
+  } else if (st.seeThroughTrees && map.ground && map.trees) {
     // On the green the wood goes translucent: the ball, the cup and the break stay readable under
     // a crown that would otherwise hide all three. The crowns are still there, still where they
     // are - a putt is never blocked by one, so nothing about play is hidden by showing through.

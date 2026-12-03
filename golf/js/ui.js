@@ -16,23 +16,39 @@ import { makeT, myName } from '../../js/i18n.js';
 import { clubArtSVG, CLUB_ART_DEFS } from './club-art.js';
 import { loadProfile } from '../../js/profile-store.js';
 import { COURSES, ROUNDS, MODES, courseById, roundById, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundsForCourse, modesForCourse, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
-import { validateHole, surfaceAt, distYd, greenBox } from './holes.js';
+import { validateHole, surfaceAt, distYd, greenBox, holeToWorld } from './holes.js';
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, dropNear, amongTrees, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
-import { buildMap, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
+import { buildMap, buildTiledMap, makeCamera, drawFrame, PALETTE, paletteFor, fillsFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
-// moving to the next hole scrolls over the same picture rather than painting a new one.
+// moving to the next hole scrolls over the same picture rather than painting a new one. It is
+// painted IN TILES (render.js `buildTiledMap`; Matt: "it should load the first hole alone, then it
+// can load the rest in the background when hole 1 is already being shown"): this hole's own stretch
+// now, everything else one tile at a time once it is on screen.
 const COURSE_MAPS = new WeakMap();
 function mapFor(hole, theme) {
   if (!hole.map) return buildMap(hole, theme);
   let byTheme = COURSE_MAPS.get(hole.map);
   if (!byTheme) COURSE_MAPS.set(hole.map, byTheme = new Map());
   const key = theme || '';
-  if (!byTheme.has(key)) byTheme.set(key, buildMap(hole.map, theme));
-  return byTheme.get(key);
+  if (!byTheme.has(key)) byTheme.set(key, buildTiledMap(hole.map, theme));
+  const m = byTheme.get(key);
+  const box = holeBoxOnMap(hole, 60);
+  m.ensureBox(box);
+  if (!m.ready()) setTimeout(() => m.fillIn([(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]), 1200);
+  return m;
+}
+/** The hole's own stretch (`view`, else its tee-to-pin line), on the course map, `pad` yards out. */
+function holeBoxOnMap(hole, pad) {
+  const v = hole.view || { minX: -40, maxX: 40, minY: 0, maxY: hole.pin[1] + 40 };
+  const pts = [[v.minX, v.minY], [v.maxX, v.minY], [v.maxX, v.maxY], [v.minX, v.maxY]].map((p) => holeToWorld(hole.frame, p[0], p[1]));
+  return {
+    minX: Math.min(...pts.map((p) => p[0])) - pad, maxX: Math.max(...pts.map((p) => p[0])) + pad,
+    minY: Math.min(...pts.map((p) => p[1])) - pad, maxY: Math.max(...pts.map((p) => p[1])) + pad,
+  };
 }
 /** A hole's own picture for its thumbnail: on a course map, just its own stretch of it. */
 function ownPicture(hole) {

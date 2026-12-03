@@ -1775,7 +1775,7 @@ console.log('\n-- 12e. THE COURSE ART PASS --');
     const keyAt = rn.indexOf('cr + key, 0, Math.PI * 2); ctx.fill()');
     const fillAt = rn.indexOf('for (const [cx, cy, cr] of s.shapes) { ctx.beginPath(); ctx.arc(cx, cy, cr, 0');
     ok('[KNOWN-BUG PROBE] every tree key is laid down before any canopy',
-      keyAt > 0 && fillAt > keyAt && /const stand = treesOf\(hole\)\.map/.test(rn));
+      keyAt > 0 && fillAt > keyAt && /const stand = nearTrees\.map/.test(rn));
   }
 
   // Tree shadows: measured off the reference, offset by the tree's own HEIGHT and composited in
@@ -3726,6 +3726,16 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   const [ce, cn] = H.holeToWorld(BAY.holes[2].frame, c3.x, c3.y);
   const mb = BAY.holes[2].map.bounds;
   ok('the camera stops at the map\'s edge', ce >= mb.minX + c3.halfW - 1e-6 && ce <= mb.maxX - c3.halfW + 1e-6 && cn >= mb.minY + c3.halfH - 1e-6 && cn <= mb.maxY - c3.halfH + 1e-6);
+  // THE MAP IN TILES (Matt: "it should load the first hole alone, then it can load the rest in the
+  // background"): the tiles cover the map with no gap and no overlap, and none is painted up front.
+  const TM = RN.buildTiledMap(BAY.holes[0].map, undefined);
+  const area = TM.tiles.reduce((a, t) => a + (t.win.maxX - t.win.minX) * (t.win.maxY - t.win.minY), 0);
+  const mbb = BAY.holes[0].map.bounds;
+  ok(`the course map is ${TM.tiles.length} tiles, covering it exactly`, Math.abs(area - (mbb.maxX - mbb.minX) * (mbb.maxY - mbb.minY)) < 1e-6 && TM.tiles.length > 4);
+  ok(`...none bigger than ${RN.TILE_YD} yd (${Math.round(RN.TILE_YD * 2.4)} px), so no one picture passes a phone's size limit`, TM.tiles.every((t) => t.win.maxX - t.win.minX <= RN.TILE_YD && t.win.maxY - t.win.minY <= RN.TILE_YD));
+  ok('...and nothing is painted until it is asked for', TM.tiles.every((t) => !t.m) && !TM.ready());
+  const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+  ok('the first hole\'s own tiles are painted before it shows, the rest in the background', /m\.ensureBox\(box\)/.test(uiSrc) && /m\.fillIn\(/.test(uiSrc));
   // The cup is DRAWN bigger than it catches (Matt: "draw it bigger so it's easy to see at any zoom").
   const rn = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
   ok('the cup is drawn at CUP_DRAW_YD, at least 4 px', /cupR = Math\.max\(4, CUP_DRAW_YD \* cam\.ppy\)/.test(rn));
