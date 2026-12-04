@@ -3069,12 +3069,12 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // have all golf unlocked"). The ladder rules above are still tested with `ladder` true; the game
   // runs with them OFF. The admin override still sits on top of the course defaults.
   // ...except Bay Club (2026-12-02, the real course's holes 1-3), admin only until Matt says "release it".
-  // Fresh Pond RELEASED 2026-12-03 (Matt: "release it for testing").
-  const RELEASED = COURSES.filter((c) => c.id !== 'bayclub');
-  ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 5);
+  // Fresh Pond: open 2026-12-03, admin only again 2026-12-04 (Matt: "set fresh pond to admin only").
+  const RELEASED = COURSES.filter((c) => c.id !== 'bayclub' && c.id !== 'freshpond');
+  ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 4);
   ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
   ok('Bay Club is admin only until released', P.courseAdminOnlyByDefault('bayclub'));
-  ok('Fresh Pond is released: open to everyone, not admin only', !P.courseAdminOnlyByDefault('freshpond') && P.courseOpenByDefault('freshpond'));
+  ok('Fresh Pond is admin only again until released', P.courseAdminOnlyByDefault('freshpond') && !P.courseOpenByDefault('freshpond'));
   // Bay Club's TEE CHUTES (Matt, 2026-12-02: "The trees are too close to the tee box on hole 2. My first
   // drive didn't go anywhere because it hit the tree."): a straight-ish driver from every Bay Club tee,
   // aimed up to 15 deg off the pin line or the route's line at any power, never stops on a tree near the tee.
@@ -3918,7 +3918,10 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     TM.tiles.forEach((t) => { t.m = null; t.onScreen = false; });
   }
   const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
-  ok('the tiles around the green are painted before the hole shows (the flyover starts there), the rest in the background', /m\.ensureBox\(\{ minX: pe - 70/.test(uiSrc) && /m\.fillIn\(\[pe, pn\]\)/.test(uiSrc));
+  ok('the tiles around the TEE are painted before the hole shows (the flyover starts on the golfer, 2026-12-04), the rest in the background from the middle of the hole', /m\.ensureBox\(\{ minX: te - 110/.test(uiSrc) && /m\.fillIn\(\[me, mn\]\)/.test(uiSrc));
+  // THE FLYOVER RUNS TEE TO GREEN (2026-12-04, Matt: "Show the golfer, then move the camera to the landing zone").
+  ok('the flyover starts on the golfer (the address view) and ends on the green, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
+  ok('...a tap or control during the move goes straight home (no arrived flag)', (uiSrc.match(/this\._endIntro\(\);/g) || []).length >= 4);
   // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf
   // player's phone gets the scorecard, never the 456 KB course, until Bay Club is picked or played.
   ok('Bay Club starts as its scorecard, not the course', !BAY_WAS_READY && BAY_CARD_HOLES.length === BAY.holes.length);

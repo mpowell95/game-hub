@@ -39,13 +39,15 @@ function mapFor(hole, theme) {
   const key = theme || '';
   if (!byTheme.has(key)) byTheme.set(key, buildTiledMap(hole.map, theme));
   const m = byTheme.get(key);
-  // The opening flyover starts over the GREEN and holds there a second (INTRO_HOLD_MS): only the tiles
-  // around the green are painted before the hole shows; the rest follow one at a time, nearest the
-  // green first, so the tee's are ready by the time the camera arrives (2026-12-03: painting the
-  // whole hole first froze the screen ~0.8 s on Play).
-  const [pe, pn] = holeToWorld(hole.frame, hole.pin[0], hole.pin[1]);
-  m.ensureBox({ minX: pe - 70, maxX: pe + 70, minY: pn - 110, maxY: pn + 110 });
-  if (!m.ready([pe, pn])) m.fillIn([pe, pn]);
+  // The opening flyover starts on the GOLFER and holds there a second (INTRO_HOLD_MS; 2026-12-04, Matt:
+  // "Show the golfer, then move the camera to the landing zone"): only the tiles around the tee are
+  // painted before the hole shows; the rest follow one at a time, nearest the middle of the hole first,
+  // so the way to the green is ready as the camera travels (2026-12-03: painting the whole hole first
+  // froze the screen ~0.8 s on Play).
+  const [te, tn] = holeToWorld(hole.frame, hole.tee[0], hole.tee[1] + 40);
+  m.ensureBox({ minX: te - 110, maxX: te + 110, minY: tn - 110, maxY: tn + 110 });
+  const [me, mn] = holeToWorld(hole.frame, (hole.tee[0] + hole.pin[0]) / 2, (hole.tee[1] + hole.pin[1]) / 2);
+  if (!m.ready([me, mn])) m.fillIn([me, mn]);
   return m;
 }
 /** The hole's own stretch (`view`, else its tee-to-pin line), on the course map, `pad` yards out. */
@@ -203,8 +205,11 @@ const BLOCKED_FALL_MS = 420;
 const PUTT_FOLLOW_FT = 40;
 const WINDUP_MS = 850;
 
-/** THE OPENING FLYOVER (2026-09-06). The camera opens ON THE GREEN, sits there long enough to
- *  read it, then travels back down the hole to the tee. Held first and eased at BOTH ends: a
+/** THE OPENING FLYOVER (2026-09-06; REVERSED 2026-12-04, Matt: "Show the golfer, then move the camera
+ *  to the landing zone"). The camera opens ON THE GOLFER, sits there a second, then travels up the
+ *  hole to the green and STAYS there as a free look: a tap on the course, the aim or club buttons, or
+ *  a swing bring it home, exactly like a look the player dragged. A tap DURING the move goes straight
+ *  home. The lesson hole still ends at the golfer (its cards point at the ball). Held first and eased at BOTH ends: a
  *  move that starts at full speed is over before a player registers what they were shown, which
  *  is how the old 3D build's flyover managed to be invisible while playing correctly every time.
  *  A tap skips it, same as the flight. */
@@ -1431,10 +1436,17 @@ class GolfGame {
 
   /** Cut the opening flyover short. Any tap on the course does this, and so does any control that
    *  starts a shot - a player who is already aiming has stopped watching. */
-  _endIntro() {
+  _endIntro(arrived) {
     if (!this.intro) return;
+    const to = arrived && !this.coach ? this.intro.to : null;
     this.intro = null;
     this._aimCamera(true);
+    // Arrived on the green: keep looking at it, as a free look the player left there.
+    if (to && this.cam) {
+      this.previewDx = to[0] - this.cam.x; this.previewDy = to[1] - this.cam.y;
+      this.returning = false;
+      this._clampPreview();
+    }
   }
 
   _bearingToPin() {
@@ -3163,13 +3175,15 @@ class GolfGame {
     if (this.intro) {
       if (!this.intro.t0) {
         this.intro.t0 = now;
+        // Where it ends: the green, at the play view's width.
         this.cam.setWidth(VIEW_W_YDS);
         this.cam.x = this.hole.pin[0];
         this.cam.y = this.hole.pin[1];
         this.cam.clamp();
+        this.intro.to = [this.cam.x, this.cam.y];
+        // Where it starts: the address view itself, so the first frame IS the golfer as he will play.
+        this._aimCamera(true);
         this.intro.from = [this.cam.x, this.cam.y];
-        // The address pose this hands over to, computed once so the arrival is exact.
-        this.intro.to = this._ahead(this.ball, 0.5);
       }
       const el = now - this.intro.t0;
       const q = Math.min(1, Math.max(0, el - INTRO_HOLD_MS) / INTRO_MOVE_MS);
@@ -3177,7 +3191,7 @@ class GolfGame {
       this.cam.x = this.intro.from[0] + (this.intro.to[0] - this.intro.from[0]) * e;
       this.cam.y = this.intro.from[1] + (this.intro.to[1] - this.intro.from[1]) * e;
       this.cam.clamp();
-      if (q >= 1) this._endIntro();
+      if (q >= 1) this._endIntro(true);
     }
 
     // THE WATER BEAT. It runs with `this.anim` already null (the shot settled when the ball went
