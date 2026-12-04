@@ -742,6 +742,7 @@ class GolfGame {
     this._countOnline(onlineBox);
     const strip = el.querySelector('[data-role="strip"]');
     strip._gfMaxH = 190;
+    strip._gfFit = true;
     this.stripEl = strip;
     this._paintHoleStrip(strip, { maxH: strip._gfMaxH, keep: true });
     for (const b of el.querySelectorAll('[data-mode]')) {
@@ -1018,26 +1019,49 @@ class GolfGame {
   _sizeChStrip(strip, maxH) {
     const rows = [...strip.querySelectorAll('.gf-strip__row')];
     const GAP = 4;
-    const want = rows.map((row) => {
-      const arts = [...row.querySelectorAll('[data-hole-art]')];
-      let sum = 0;
-      for (const cv of arts) sum += parseFloat(cv.style.getPropertyValue('--gf-ar')) || 0.33;
-      return Math.min(maxH, (row.clientWidth - GAP * (arts.length - 1)) / Math.max(0.1, sum));
-    });
-    const apply = (k) => rows.forEach((row, j) => row.style.setProperty('--gf-strip-h', `${Math.max(44, Math.floor(want[j] * k))}px`));
-    let k = 1;
-    apply(k);
     const setup = strip.closest('.gf-setup');
-    if (!setup) return;
-    // Re-measured after each shrink (a row's height moves the panel's own padding and the button with it):
-    // three passes always settle it, measured at 360x724 where one pass left 2-6 px over (review 2026-11-16).
-    const total = Math.max(1, want.reduce((a, v) => a + v, 0));
-    for (let pass = 0; pass < 3; pass++) {
-      const over = setup.scrollHeight - setup.clientHeight;
-      if (over <= 0) break;
-      k = Math.max(0, k - (over + 4) / total);
+    // THE SETUP CARD MUST FIT, AND ITS PICTURES MUST STAY PICTURES (2026-12-04, test-play: on a 360x640 phone the
+    // Practice / Leaderboard row was 30 px off the screen and the holes were 10 px slivers). `_gfFit` strips: the
+    // card first tightens itself (`is-tight`: smaller gaps and padding, text and 44 px targets kept), and when the
+    // holes would still be under FIT_MIN_H tall it drops the picture strip (`is-nostrip`), keeping Par / yards.
+    const prev = strip._gfFit && setup ? strip.closest('.gf-preview') : null;
+    // Online showing (the strip is hidden): lay the Solo card out for the measuring only, in the same frame, so the
+    // fit never depends on which tab is up (the tabs stay where they are on both).
+    const solo = prev && !strip.offsetParent ? [...setup.children].filter((k) => !k.classList.contains('gf-tabs')) : null;
+    const offs = solo ? solo.map((k) => k.classList.contains('gf-offtab')) : null;
+    if (solo) solo.forEach((k) => k.classList.toggle('gf-offtab', k.classList.contains('gf-online')));
+    if (prev) { setup.classList.remove('is-tight', 'is-tighter'); prev.classList.remove('is-nostrip'); }
+    const run = () => {
+      const want = rows.map((row) => {
+        const arts = [...row.querySelectorAll('[data-hole-art]')];
+        let sum = 0;
+        for (const cv of arts) sum += parseFloat(cv.style.getPropertyValue('--gf-ar')) || 0.33;
+        return Math.min(maxH, (row.clientWidth - GAP * (arts.length - 1)) / Math.max(0.1, sum));
+      });
+      const apply = (k) => rows.forEach((row, j) => row.style.setProperty('--gf-strip-h', `${Math.max(44, Math.floor(want[j] * k))}px`));
+      let k = 1;
       apply(k);
+      if (!setup) return { over: 0, min: Infinity };
+      // Re-measured after each shrink (a row's height moves the panel's own padding and the button with it):
+      // three passes always settle it, measured at 360x724 where one pass left 2-6 px over (review 2026-11-16).
+      const total = Math.max(1, want.reduce((a, v) => a + v, 0));
+      for (let pass = 0; pass < 3; pass++) {
+        const over = setup.scrollHeight - setup.clientHeight;
+        if (over <= 0) break;
+        k = Math.max(0, k - (over + 4) / total);
+        apply(k);
+      }
+      return { over: setup.scrollHeight - setup.clientHeight, min: Math.min(...want.map((v) => Math.max(44, Math.floor(v * k)))) };
+    };
+    let r = run();
+    if (prev) {
+      const FIT_MIN_H = 90;
+      const bad = () => r.over > 0 || r.min < FIT_MIN_H;
+      if (bad()) { setup.classList.add('is-tight'); r = run(); }
+      if (bad()) { prev.classList.add('is-nostrip'); r = run(); }
+      if (r.over > 0) setup.classList.add('is-tighter');
     }
+    if (solo) solo.forEach((k, i) => k.classList.toggle('gf-offtab', offs[i]));
   }
 
   /** The strip's rows for a list of hole indices on `course`, nine to a row. */
@@ -1189,14 +1213,15 @@ class GolfGame {
         import('./board.js'),
         import('../../js/stats-net.js'),
       ]);
-      // The server-built board's people first (2026-10-22, ~60 KB); else all of players/ as before.
-      const people = await net.readPeople();
-      const players = people ? {} : await net.readPlayersOnce();
+      // The server-built board's people (2026-10-22, ~60 KB), never all of players/ (root CLAUDE.md, Performance).
+      // No board = a failed read: the screen says "No connection" with a retry, not "nobody has played".
+      const people = await net.readPeople().catch(() => null);
       if (this.destroyed || !this.rootEl) return;
       openBoard(this.rootEl, {
-        players,
         groups: people ? people.list : null,
         meKey: people ? people.meKey : '',
+        failed: !people,
+        retry: async () => { const p = await net.readPeople().catch(() => null); return p ? { groups: p.list, meKey: p.meKey } : null; },
         courseId: this.course.id,
         mode: this.settings.lastMode || 3,
       });
@@ -2182,7 +2207,7 @@ class GolfGame {
     const el = document.createElement('div');
     el.className = 'gf-result';
     el.innerHTML = `
-      <div class="gf-result__card gf-panel">
+      <div class="gf-result__card gf-panel gf-discard">
         <button type="button" class="gf-result__x" data-role="d-no" aria-label="${esc(t('quit_no'))}">&times;</button>
         <div class="gf-result__name">${esc(t('discard_title'))}</div>
         <div class="gf-result__sub">${esc(t('discard_body'))}</div>
@@ -4613,7 +4638,7 @@ class GolfGame {
         return `<table class="gf-scard gf-scard--v">
           <tr class="gf-scard__head"><th>${esc(t('sc_hole'))}</th><td>${esc(t('sc_par'))}</td><td>${esc(t('sc_yds_s'))}</td><td>${esc(t('sc_score'))}</td></tr>
           ${rows.join('')}
-          <tr class="gf-scard__foot"><th>${esc(lbl)}</th><td>${total(a, b, (i) => holes[i].par)}</td><td>${Math.round(total(a, b, (i) => holes[i].cardYards))}</td><td class="gf-scard__s">${any ? got : ''}</td></tr>
+          <tr class="gf-scard__foot"><th>${esc(lbl)}</th><td>${total(a, b, (i) => holes[i].par)}</td><td>${Math.round(total(a, b, (i) => holes[i].cardYards)).toLocaleString()}</td><td class="gf-scard__s">${any ? got : ''}</td></tr>
         </table>`;
       }).join('');
       return `<div class="gf-scard__wrap gf-scard__wrap--v${groups.length > 1 ? ' is-two' : ''}">${cols}</div>${this._cardTotalHTML(idx, holes)}`;
@@ -4626,7 +4651,7 @@ class GolfGame {
       for (const i of cols) if (Number.isFinite(this.scores[i])) { got += this.scores[i]; any = true; }
       return `<table class="gf-scard" data-n="${cols.length}">
         <tr class="gf-scard__hole"><th>${esc(t('sc_hole'))}</th>${cols.map((i) => `<td${now(i)}>${holes[i].n}</td>`).join('')}<td class="gf-scard__tot">${esc(lbl)}</td></tr>
-        <tr class="gf-scard__yds"><th>${esc(t('sc_yds'))}</th>${cols.map((i) => `<td${now(i)}>${Math.round(holes[i].cardYards)}</td>`).join('')}<td class="gf-scard__tot">${Math.round(total(a, b, (i) => holes[i].cardYards))}</td></tr>
+        <tr class="gf-scard__yds"><th>${esc(t('sc_yds'))}</th>${cols.map((i) => `<td${now(i)}>${Math.round(holes[i].cardYards)}</td>`).join('')}<td class="gf-scard__tot">${Math.round(total(a, b, (i) => holes[i].cardYards)).toLocaleString()}</td></tr>
         <tr class="gf-scard__par"><th>${esc(t('sc_par'))}</th>${cols.map((i) => `<td${now(i)}>${holes[i].par}</td>`).join('')}<td class="gf-scard__tot">${total(a, b, (i) => holes[i].par)}</td></tr>
         <tr class="gf-scard__score"><th>${esc(t('sc_score'))}</th>${cols.map((i) => {
           const sc = this.scores[i]; const mark = this._scoreMark(sc, holes[i].par);

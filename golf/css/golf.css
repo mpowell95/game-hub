@@ -924,28 +924,6 @@
   border: 1px solid rgba(255, 255, 255, .7); text-align: center; pointer-events: none; }
 .gf-root .gf-mpres.gf-panel { background: var(--gf-hatch), rgba(16, 20, 12, 0.95); }
 
-/* DESKTOP (html.gh-deskpg = a computer on an admin device until Matt says "release it"; docs/mockups/desktop/setup.html,
-   Matt 2026-11-23: "build it"): the Solo setup as two columns, Online/Solo, the courses, the course card and the buttons
-   left; the hole count, every hole and the hole sets right. Only when the strip shows (Solo); Online keeps one column. */
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) {
-  display: grid; grid-template-columns: 420px minmax(0, 728px); column-gap: 32px; row-gap: 12px;
-  justify-content: center; align-content: center; align-items: start; grid-auto-flow: row dense;
-}
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) > * { grid-column: 1; width: 100%; max-width: none; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) > :is(.gf-modepick, .gf-strip, .gf-card:not(.gf-panel)) { grid-column: 2; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) > .gf-modepick { grid-row: 1; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) > .gf-strip { grid-row: 2 / span 2; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) > .gf-card:not(.gf-panel) { grid-row: 4; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) > .gf-coursegrid { grid-template-columns: 1fr; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-btn,
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-chip { min-height: 54px; font-size: 19px; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-roundbtn { min-height: 92px; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-roundbtn span { font-size: 21px; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-roundbtn small { font-size: 15px; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-card-meta { font-size: 15px; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-card-blurb { font-size: 17px; }
-html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { gap: 12px; }
-
 /* THE COURSE MAP (2026-12-03): the setup card's Map button, and the map view itself. */
 .gf-root .gf-card.gf-hasmap { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .gf-root .gf-card.gf-hasmap .gf-card-text { flex: 1; min-width: 0; }
@@ -1234,3 +1212,55 @@ html.gh-deskpg .gf-root .gf-setup:has(> .gf-strip:not(.gf-offtab)) .gf-rounds { 
 .gf-root .gf-scard--v td:nth-child(3) { width: 27%; }
 .gf-root .gf-scard--v .gf-scard__s { width: 34%; }
 .gf-root .gf-scard--v .gf-scard__head td, .gf-root .gf-scard--v .gf-scard__head th { padding-left: 0; padding-right: 0; overflow: visible; }
+
+/* ============================================================================================
+   TEST-PLAY FIXES (2026-12-04): the setup card fits every phone, the tabs stay put, the board clears the hub.
+   ============================================================================================ */
+/* THE TABS DO NOT JUMP between Online and Solo (the card used to be centred as a whole, so the taller tab
+   pushed the tabs down): a fixed gap above the tabs, free space below. On a short phone the gap is 0. */
+.gf-root .gf-setup2 { gap: 0; }
+.gf-root .gf-setup2::before { flex: 0 0 clamp(0px, calc((100% - 720px) / 4), 56px); }
+.gf-root .gf-setup2::after { flex: 1 1 0; }
+.gf-root .gf-setup2 > .gf-tabs { margin-bottom: 12px; }
+/* The card on a short phone: tighter spacing, never smaller text or targets (17 / 15 px floor, 44 px taps). */
+.gf-root .gf-setup2.is-tight { padding-top: calc(6px + var(--gf-top-pad, 0px)); padding-bottom: calc(6px + var(--gf-safe-b)); }
+.gf-root .gf-setup2.is-tight > .gf-tabs { margin-bottom: 8px; }
+.gf-root .gf-setup2.is-tight .gf-sheet .gf-seg { padding: 3px; }
+.gf-root .gf-setup2.is-tight .gf-sheet { gap: 6px; padding: 10px 12px; }
+.gf-root .gf-setup2.is-tight .gf-sheet__title { font-size: 24px; }
+.gf-root .gf-setup .gf-setup2.is-tight .gf-roundbtn, .gf-root .gf-setup2.is-tight .gf-roundbtn { min-height: 46px; }
+.gf-root .gf-setup2.is-tight .gf-btn.gf-playbtn { min-height: 46px; }
+.gf-root .gf-setup2.is-tight .gf-resume { min-height: 0; padding-top: 4px; padding-bottom: 4px; }
+.gf-root .gf-setup2.is-tight .gf-preview { gap: 4px; }
+/* Still too tall with the pictures gone (a saved round showing): the Par / yards line goes too. */
+.gf-root .gf-setup2.is-tighter .gf-preview__sum { display: none; }
+.gf-root .gf-setup2.is-tighter .gf-sheet { gap: 4px; padding: 8px 12px; }
+.gf-root .gf-setup2.is-tighter > .gf-tabs { padding: 2px; margin-bottom: 6px; }
+/* The pictures are dropped when they would be slivers (ui.js `_sizeChStrip`); Par / yards stay. */
+.gf-root .gf-preview.is-nostrip .gf-strip { display: none; }
+/* Spanish "Clasificación" / English "Leaderboard": each foot button takes the room its word needs. */
+.gf-root .gf-setup .gf-setup2 .gf-quiet, .gf-root .gf-setup2 .gf-quiet { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; }
+/* "¿Empezar de nuevo?" on one line, or balanced; the buttons clear the text. */
+.gf-root .gf-discard .gf-result__name { font-size: 24px; text-wrap: balance; padding-right: 0; }
+.gf-root .gf-discard .gf-result__sub { margin-top: 6px; }
+.gf-root .gf-discard .gf-actions { margin-top: 18px; }
+/* The scorecard's Total column has room on its right. */
+.gf-root .gf-scard td.gf-scard__tot { width: 58px; padding-left: 6px; padding-right: 8px; }
+@media (max-width: 400px) { .gf-root .gf-scard td.gf-scard__tot { width: 52px; } }
+
+/* DESKTOP (html.gh-deskpg; docs/mockups/desktop/setup.html): the Solo card as two columns, courses and Play on the
+   left, the hole count, the sets and the chosen holes on the right. (Restored 2026-12-04: the old rules named
+   `.gf-setup > .gf-strip`, which the one-card setup no longer has.) */
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet {
+  max-width: 1160px; display: grid; grid-template-columns: 420px minmax(0, 1fr); column-gap: 32px; row-gap: 12px;
+  align-items: start; grid-auto-flow: row dense;
+}
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > * { grid-column: 1; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > :is(.gf-modepick, .gf-rounds, .gf-preview) { grid-column: 2; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-modepick { grid-row: 1; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-rounds { grid-row: 2; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-preview { grid-row: 3 / span 4; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet .gf-chip { min-height: 54px; font-size: 19px; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet .gf-roundbtn { min-height: 76px; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet .gf-roundbtn > span { font-size: 21px; }
+html.gh-deskpg .gf-root .gf-setup2 > .gf-tabs { align-self: flex-start; margin-left: max(0px, calc((100% - 1160px) / 2)); max-width: 420px; }
