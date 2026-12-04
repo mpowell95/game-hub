@@ -180,7 +180,8 @@ export function openBoard(root, opts = {}) {
   const host = document.createElement('div');
   host.className = 'gf-board';
   root.appendChild(host);
-  const close = () => { host.remove(); if (opts.onClose) opts.onClose(); };
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; host.remove(); if (opts.onClose) opts.onClose(); };
 
   const paint = () => {
     const rounds = roundsForCourse(course, mode);
@@ -192,7 +193,7 @@ export function openBoard(root, opts = {}) {
       <div class="gf-board__top">
         <div class="gf-board__hw"><div class="gf-board__h">${esc(t('board_title'))}</div>
           <div class="gf-board__sub2">${esc(t(`course_${course.id}`))}${r ? ` · ${esc(roundRange(r))} · ${esc(t('round_meta', { par: roundPar(course, r.id) }))}` : ''}</div></div>
-        <button type="button" class="gf-btn gf-btn--sm" data-role="b-close"><span>${esc(t('back'))}</span></button>
+        ${opts.noClose ? '' : `<button type="button" class="gf-btn gf-btn--sm" data-role="b-close"><span>${esc(t('back'))}</span></button>`}
       </div>
       <div class="gf-board__picks">
         <div class="gf-board__row" role="group" aria-label="${esc(t('board_length'))}">
@@ -226,7 +227,8 @@ export function openBoard(root, opts = {}) {
       });
     }
 
-    host.querySelector('[data-role="b-close"]').addEventListener('click', close);
+    const bc = host.querySelector('[data-role="b-close"]');
+    if (bc) bc.addEventListener('click', close);
     // `data-bmode` / `data-bround`, NOT `data-mode` / `data-round`. The setup screen owns those two
     // and is still in the DOM behind this overlay, so a document-wide query for either finds ITS
     // chip - which is how the first drive of this screen ended up tapping a locked button on a

@@ -2642,7 +2642,8 @@ console.log('\n-- 16a. the OTHER way out of a round is not silent either (2026-0
     // has to put `this.course` back when the TUTORIAL is what is being left (it is not in COURSES,
     // so the setup screen would open with nothing selected), and that comment plus its branch push
     // `_roundAtStake()` past where this regex could see it. The guard itself is untouched.
-    && /_quit\(before\)[\s\S]{0,600}?_roundAtStake\(\)/.test(ui));
+    // 600 -> 1200 on 2026-12-04: a practice hole's quit goes to the practice list (its branch sits before the guard).
+    && /_quit\(before\)[\s\S]{0,1200}?_roundAtStake\(\)/.test(ui));
   // The SHAPE moved on 2026-09-09 and the RULE did not. A tutorial run's card hands the lesson its
   // last step instead of asking (a practice hole is not a round at stake, and the coach's closing
   // card is what the player is about to read); every other run still routes its close through
@@ -4040,6 +4041,20 @@ console.log('\n-- 30. THE GRASS TYPES (2026-12-03, Matt: "build the grass types 
 
 console.log('\n-- the screen test-play agents, 2026-12-04 --');
 {
+  // "Before the water" dropped the ball on the lake's edge (Pine Valley 1): 45 % of drops sat within 1 yd of water.
+  {
+    let n = 0; let edge = 0;
+    for (const c of COURSES) for (const hh of c.holes) {
+      const hole = { ...hh, pin: [...hh.pin] }; const from = hh.tee;
+      const base = Math.atan2(hole.pin[0] - from[0], hole.pin[1] - from[1]);
+      for (const cl of CLUBS.filter((_, i) => i % 3 === 0)) for (let d = -24; d <= 24; d += 6) {
+        const r = SH.resolveShot({ hole, from, aimRad: base + d * Math.PI / 180, club: cl, power: 0.9, mishitDeg: 0 });
+        if (!r.water || !r.water.before) continue;
+        n++; if (SH.nearWater(hole, r.water.before, 1)) edge++;
+      }
+    }
+    ok(`"before the water" stands off the shore (${edge} of ${n} drops within 1 yd of water)`, n > 50 && edge / n < 0.1);
+  }
   const uiT = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
   // "In the trees" asked on open grass with a clear shot at the pin (Bay Club 8, 11, and 12).
   ok('"In the trees" is asked off the trees only when no clear full shot at the pin exists',
@@ -4048,6 +4063,20 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
   ok('the dial\'s last-shot readout is 15 / 17 px and whole numbers',
     /'700 15px system-ui[^']*'[\s\S]{0,200}'800 17px system-ui[\s\S]{0,200}Math\.round\(ftv\)/.test(uiT));
   // The swing label said "Tap for power" past the top, when the next tap is the accuracy tap.
+  // The "fix all" list (2026-12-04): what the agents left, each now pinned.
+  ok('the top distance readout is whole feet from 2 ft (no "6.0 ft" beside "14 ft")', /ftNow < 2 \? ftNow\.toFixed\(1\) : Math\.round\(ftNow\)/.test(uiT));
+  ok('the dial\'s Last reads feet only after a putt (a 20 yd chip reads yds)', /this\.lastShotPutt = a\.type === 'putt'/.test(uiT) && /this\.lastShotPutt \? `\$\{Math\.max\(1, Math\.round\(ftv\)\)\}/.test(uiT));
+  ok('a holed ball hides the distance and the elevation behind the card', /this\.el\.dist\.hidden = open \|\| !!this\.holed/.test(uiT) && /terrain = !!this\.hole\.terrain && !this\.holed/.test(uiT));
+  ok('Pause > Map opens framed on the ball AND the flag', /const pinW = this\.hole\.pin \? holeToWorld[\s\S]{0,400}\(ballW\[0\] \+ pinW\[0\]\) \/ 2/.test(uiT));
+  ok('quitting a practice hole goes back to the practice list', /this\.roundId === 'practice'\) \{[\s\S]{0,200}this\._renderHoleSelect\(\); return;/.test(uiT));
+  ok('the leaderboard in the hub has ONE back (the hub\'s "‹ Back"), standalone keeps its own',
+    /openBoard\(this\.rootEl, \{\s*noClose: this\.inHub/.test(uiT) && /this\._setMpBack\(closeBoard, 1\)/.test(uiT)
+    && /opts\.noClose \? '' :/.test(fs.readFileSync(new URL('./board.js', import.meta.url), 'utf8')));
+  {
+    const mpS = fs.readFileSync(new URL('./mp-ui.js', import.meta.url), 'utf8');
+    const iCourse = mpS.indexOf('data-chcourse'); const iHoles = mpS.indexOf('data-chmode');
+    ok('the challenge card lists the course before the number of holes', iCourse > 0 && iHoles > 0 && iCourse < iHoles);
+  }
   ok('past the top of the backswing the label asks for the accuracy tap', /PHASE\.BACK && !rd\.topped \? 'swing_power'/.test(uiT));
   const css = fs.readFileSync(new URL('../css/golf.css', import.meta.url), 'utf8');
   ok('the water pop-up\'s lines are 17 / 15 px', /\.gf-drop__q \{ font-size: 17px/.test(css) && /\.gf-drop__cost \{ font-size: 15px/.test(css));
