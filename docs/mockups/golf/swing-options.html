@@ -325,7 +325,7 @@ function view(c, H, k, y0, base, far, full) {
   const res = LAST;
   const X = (x) => FW / 2 + x * k, Y = (y) => base - (y - y0) * k;
   // lanes, the game's grass rule: first cut to 7 yd off the fairway, rough to 18, long rough to 32, then fescue
-  const LANES = [[999, '#173117'], [ROUGH_END, '#24521f'], [FAIRWAY + 18, '#2f6b2a'], [FIRST_CUT, '#3c8233'], [FAIRWAY, '#56a845']];
+  const LANES = [[999, '#4a3321'], [ROUGH_END, '#24521f'], [FAIRWAY + 18, '#2f6b2a'], [FIRST_CUT, '#3c8233'], [FAIRWAY, '#56a845']];
   for (const [h, col] of LANES) { c.fillStyle = col; c.fillRect(X(-h), 0, 2 * h * k, H); }
   c.fillStyle = 'rgba(255,255,255,0.10)';
   for (let x = X(-FAIRWAY); x < X(FAIRWAY); x += 18) c.fillRect(x, 0, 9, H);
