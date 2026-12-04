@@ -4,8 +4,8 @@
 // build at its next visit to the launcher (never mid-game), instead of waiting for a fresh open
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
-const IMPORTANT_SINCE = 1683;
-const CACHE = 'game-hub-v1722';
+const IMPORTANT_SINCE = 1723;
+const CACHE = 'game-hub-v1723';
 
 const ASSETS = [
   './',
@@ -1363,9 +1363,9 @@ const REST_MANIFEST = {
   './skeeball/js/strings.js': 'd1dfd2526f',
   './golf/': '0e376208dc',
   './golf/index.html': '0e376208dc',
-  './golf/css/golf.css': 'b8a58fabc2',
-  './golf/js/ui.js': '0c16a9d964',
-  './golf/js/strings.js': 'f154f30701',
+  './golf/css/golf.css': '9ab288e909',
+  './golf/js/ui.js': 'af79e7505e',
+  './golf/js/strings.js': '179f5705c0',
   './golf/js/holes.js': 'cf6e4f491c',
   './golf/js/world.js': '435c232ce1',
   './golf/js/obstacles.js': '96c7fbf66c',
@@ -1380,8 +1380,8 @@ const REST_MANIFEST = {
   './golf/js/save.js': '0518326d7b',
   './golf/js/progress.js': '163e775348',
   './golf/js/tutorial.js': 'ea03cae6bc',
-  './golf/js/mp.js': 'fb043d2c2b',
-  './golf/js/mp-ui.js': '934185247c',
+  './golf/js/mp.js': '5c95f9a23e',
+  './golf/js/mp-ui.js': '0df0a31164',
   './golf/js/alert.js': '266a8282ad',
   './golf/courses/pinevalley.js': 'aabb5248b9',
   './golf/courses/bayclub.js': '28382ef84c',

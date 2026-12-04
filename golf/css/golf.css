@@ -1263,3 +1263,6 @@ html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet .gf-chip { min-he
 html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet .gf-roundbtn { min-height: 76px; }
 html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet .gf-roundbtn > span { font-size: 21px; }
 html.gh-deskpg .gf-root .gf-setup2 > .gf-tabs { align-self: flex-start; margin-left: max(0px, calc((100% - 1160px) / 2)); max-width: 420px; }
+/* MATCH PLAY (2026-12-04): a hole's winning score is boxed, a shape as well as a colour. */
+.gf-root .gf-sc td.is-won { box-shadow: inset 0 0 0 2px #fff; background: rgba(255, 255, 255, .16); }
+.gf-root .gf-sc__tots.is-match { justify-content: center; font-weight: 800; }

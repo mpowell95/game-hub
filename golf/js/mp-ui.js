@@ -6,9 +6,10 @@
 //
 // NOTHING HERE SCROLLS (golf/CLAUDE.md, "No scroll, ever"): lists are paged or capped to what fits.
 // No other player's CODE goes into the page (root CLAUDE.md): rows carry an index into a list.
-import { makeT } from '../../js/i18n.js';
+import { makeT, getLang } from '../../js/i18n.js';
 import { onlineGateText } from '../../js/online-gate.js';
 import { STRINGS } from './strings.js';
+import { marginText } from './mp.js';
 import { COURSES, courseById, modesForCourse, roundsForCourse, roundRange, roundPar, roundById, roundHoles } from './rounds.js';
 
 const t = makeT(STRINGS);
@@ -34,23 +35,46 @@ export function roundLine(courseId, roundId) {
   return `${t(`course_${c.id}`)} ${roundRange(roundById(roundId))}`;
 }
 const toPar = (d) => (d === 0 ? 'E' : d > 0 ? `+${d}` : `${d}`);
+/** MATCH PLAY's margin, "3&2" / "2 up" (Spanish "3 y 2" / "2 arriba"), from holes up and holes left. */
+export const marginOf = (up, left) => marginText(up, left, getLang() === 'es');
+/** How a finished match ended, for the line under the winner: playoff, resigned, timed out, or (match
+ *  play) the margin. `quitter` is the first name of whoever resigned. */
+export function endWhyText(why, quitter, match) {
+  if (why === 'playoff') return t('mp_won_playoff');
+  if (why === 'resign') return t('mp_resigned_by', { name: quitter });
+  if (why === 'timeout') return t('mp_timed_out');
+  if (why === 'holes' && match) return t('mp_won_margin', { m: marginOf(match.up, match.left) });
+  return '';
+}
 
 /**
  * THE SCORECARD both players share: hole numbers, par, then one row per player, nine holes to a
  * block. `rows` = [{ name, scores: [n|null], mine }]. A hole not played yet is a dash, never a 0.
  */
-export function scorecardHTML(holes, rows, now = -1) {
+export function scorecardHTML(holes, rows, now = -1, match = false) {
   const blocks = [];
   for (let k = 0; k < holes.length; k += 9) blocks.push([k, Math.min(holes.length, k + 9)]);
-  const cell = (v, i) => `<td class="${i === now ? 'is-now' : ''}">${Number.isFinite(v) ? v : '-'}</td>`;
+  // MATCH PLAY: a hole's winning score is boxed (a shape, never colour alone); the foot says who is up.
+  const won = (r, i) => {
+    if (!match || rows.length !== 2) return false;
+    const o = rows[0] === r ? rows[1] : rows[0];
+    return Number.isFinite(r.scores[i]) && Number.isFinite(o.scores[i]) && r.scores[i] < o.scores[i];
+  };
+  const cell = (v, i, r) => `<td class="${[i === now ? 'is-now' : '', r && won(r, i) ? 'is-won' : ''].filter(Boolean).join(' ')}">${Number.isFinite(v) ? v : '-'}</td>`;
   const body = blocks.map(([a, b]) => {
     const hs = holes.slice(a, b);
     return `<table class="gf-sc">
       <tr class="gf-sc__h"><th></th>${hs.map((h, j) => `<td class="${a + j === now ? 'is-now' : ''}">${h.po ? `P${h.po}` : h.n}</td>`).join('')}</tr>
       <tr class="gf-sc__p"><th>${esc(t('mp_par'))}</th>${hs.map((h) => `<td>${h.par}</td>`).join('')}</tr>
-      ${rows.map((r) => `<tr class="gf-sc__r${r.mine ? ' is-mine' : ''}"><th>${esc(first(r.name))}</th>${hs.map((h, j) => cell(r.scores[a + j], a + j)).join('')}</tr>`).join('')}
+      ${rows.map((r) => `<tr class="gf-sc__r${r.mine ? ' is-mine' : ''}"><th>${esc(first(r.name))}</th>${hs.map((h, j) => cell(r.scores[a + j], a + j, r)).join('')}</tr>`).join('')}
     </table>`;
   }).join('');
+  if (match && rows.length === 2) {
+    let up = 0;
+    holes.forEach((h, i) => { if (!h.po && won(rows[0], i)) up++; else if (!h.po && won(rows[1], i)) up--; });
+    const st = up === 0 ? t('mp_all_square') : t('mp_up', { name: first(rows[up > 0 ? 0 : 1].name), n: Math.abs(up) });
+    return `<div class="gf-scwrap">${body}<div class="gf-sc__tots is-match"><span class="gf-sc__tot${up > 0 ? ' is-mine' : ''}">${esc(st)}</span></div></div>`;
+  }
   const totals = rows.map((r) => {
     let s = 0, p = 0, n = 0;
     holes.forEach((h, i) => { if (!h.po && Number.isFinite(r.scores[i])) { s += r.scores[i]; p += h.par; n++; } });
@@ -246,8 +270,11 @@ function confirm(ui, MP, them, sel = null, back = null) {
   const mode = modes.includes(s.mode || ui.settings.lastMode) ? (s.mode || ui.settings.lastMode) : modes[0];
   const rounds = roundsForCourse(course, mode);
   const round = rounds.find((r) => r.id === s.round) || rounds[0];
+  // STROKE PLAY OR MATCH PLAY (2026-12-04, Matt): the last one sent is chosen again.
+  const fmt = (s.fmt || ui.settings.lastFmt) === 'match' ? 'match' : 'stroke';
   const body = page(ui, t('mp_challenge'), `
     <p class="gf-mp-vs"><span aria-hidden="true">${esc(them.emoji)}</span> ${esc(them.name)}</p>
+    <div class="gf-coursepick gf-modepick gf-coursegrid">${['stroke', 'match'].map((f) => `<button type="button" class="gf-btn gf-chip${f === fmt ? ' is-on' : ''}" data-chfmt="${f}" aria-pressed="${f === fmt}"><span>${esc(t(`mp_fmt_${f}`))}</span></button>`).join('')}</div>
     <div class="gf-coursepick gf-modepick gf-coursegrid3">${modes.map((m) => `<button type="button" class="gf-btn gf-chip${m === mode ? ' is-on' : ''}" data-chmode="${m}" aria-pressed="${m === mode}"><span>${esc(t('mode_holes', { n: m }))}</span></button>`).join('')}</div>
     ${open.length > 1 ? `<div class="gf-coursepick gf-coursegrid">${open.map((c) => `<button type="button" class="gf-btn gf-chip${c.id === course.id ? ' is-on' : ''}" data-chcourse="${esc(c.id)}" aria-pressed="${c.id === course.id}"><span>${esc(t(`course_${c.id}`))}</span></button>`).join('')}</div>` : ''}
     <div class="gf-card"><div class="gf-rounds${rounds.length === 1 ? ' is-one' : ''}">${rounds.map((r) => `
@@ -259,11 +286,12 @@ function confirm(ui, MP, them, sel = null, back = null) {
     <p class="gf-mp-note gf-mp-err" aria-live="polite" hidden></p>`, back);
   // THE HOLES BEING CHOSEN, AS PICTURES (2026-11-16, Matt: "I want to be able to see the 3 holes I'm selecting").
   ui._paintHoleStrip(body.querySelector('.gf-chstrip'), { course, maxH: 150 });
-  const pick = { course: course.id, mode, round: round.id };
+  const pick = { course: course.id, mode, round: round.id, fmt };
   body.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-chmode], [data-chcourse], [data-chround]');
+    const b = e.target.closest('[data-chfmt], [data-chmode], [data-chcourse], [data-chround]');
     if (!b) return;
-    if (b.dataset.chmode) { pick.mode = +b.dataset.chmode; pick.round = null; }
+    if (b.dataset.chfmt) pick.fmt = b.dataset.chfmt;
+    else if (b.dataset.chmode) { pick.mode = +b.dataset.chmode; pick.round = null; }
     else if (b.dataset.chcourse) { pick.course = b.dataset.chcourse; pick.round = null; }
     else pick.round = b.dataset.chround;
     confirm(ui, MP, them, pick, back);
@@ -271,7 +299,7 @@ function confirm(ui, MP, them, sel = null, back = null) {
   const send = body.querySelector('[data-mp="send"]');
   send.addEventListener('click', async () => {
     send.disabled = true;
-    const res = await ui._mpSend(them, pick.course, pick.round);
+    const res = await ui._mpSend(them, pick.course, pick.round, pick.fmt === 'match');
     if (res && !res.ok && body.isConnected) {
       const err = body.querySelector('.gf-mp-err');
       err.textContent = reasonText(res.reason);
@@ -316,8 +344,8 @@ export function showUnseen(ui, MP, rows) {
   const r = ended[0];
   const me = (ui._myName && ui._myName()) || '';
   const title = r.result === 'draw' ? t('mp_draw') : t('mp_wins', { name: first(r.result === 'won' ? me : r.name) });
-  const why = r.why === 'playoff' ? t('mp_won_playoff') : r.why === 'timeout' ? t('mp_timed_out') : r.why === 'resign' ? t('mp_resigned_by', { name: first(r.result === 'won' ? r.name : me) }) : '';
-  const line = r.mineTotal || r.theirsTotal ? `${first(me)} ${r.mineTotal}, ${first(r.name)} ${r.theirsTotal}` : '';
+  const why = endWhyText(r.why, first(r.result === 'won' ? r.name : me), r.mt ? { up: r.up, left: r.left } : null);
+  const line = r.mt ? '' : r.mineTotal || r.theirsTotal ? `${first(me)} ${r.mineTotal}, ${first(r.name)} ${r.theirsTotal}` : '';
   const el = document.createElement('div');
   el.className = 'gf-result gf-unseen';
   el.innerHTML = `
@@ -338,4 +366,4 @@ export function showUnseen(ui, MP, rows) {
 }
 
 export { courseById };
-export default { fillOnline, fitOnline, showUnseen, reasonText, scorecardHTML, roundLine, challengeTo };
+export default { fillOnline, fitOnline, showUnseen, reasonText, scorecardHTML, roundLine, challengeTo, endWhyText, marginOf };
