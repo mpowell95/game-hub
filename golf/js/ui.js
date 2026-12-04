@@ -18,8 +18,8 @@ import { loadProfile } from '../../js/profile-store.js';
 import { COURSES, ROUNDS, MODES, courseById, courseReady, ensureCourse, roundById, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundsForCourse, modesForCourse, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
 import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } from './holes.js';
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
-import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
-import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
+import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR, maxedZone } from './clubs.js';
+import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
@@ -1876,7 +1876,7 @@ class GolfGame {
     const { pos, power } = { pos: this.swing.pos, power: this.swing.power };
     // NO SEED. A struck ball carries no randomness at all since 2026-09-10 (see swing.js's `mishit`):
     // where it goes is the power and the needle stop, and nothing else.
-    const m = mishit(barPosOf(pos), power, zone, clubZone, GREEN_FLOOR[clubTier(this._activeClub())] || 0);
+    const m = mishit(barPosOf(pos), power, zone, clubZone, GREEN_FLOOR[clubTier(this._activeClub())] || 0, maxedZone(this._activeClub()));
     let spec;
 
     // THE SHOT RESOLVES ON THE CLUB IN HAND, NOT ON THE LIE. They agree everywhere except the
@@ -3610,15 +3610,19 @@ class GolfGame {
     // BEFORE the bands are computed rather than after: during the backswing `read.power` is the live
     // marker; through the downswing it is the locked value `mishit` scores the strike with.
     const preRead = opts.read || this.swing.read(now);
-    const b = bandsFor(lieOf(opts.lie || this._lie()).zone, swingZone(bClub),
-      GREEN_FLOOR[clubTier(bClub)] || 0, overZone(preRead && preRead.power ? preRead.power : 0));
+    // FULL SHOTS PAINT THE COURSE-MAP BANDS (`fullBandsFor`, 2026-12-04), the SAME call `mishit`
+    // scores with; the putter keeps the classic bands its stroke is scored with.
+    const bLie = lieOf(opts.lie || this._lie()).zone; const bPow = preRead && preRead.power ? preRead.power : 0;
+    const b = putting
+      ? bandsFor(bLie, swingZone(bClub), GREEN_FLOOR[clubTier(bClub)] || 0, overZone(bPow))
+      : fullBandsFor(bLie, swingZone(bClub), GREEN_FLOOR[clubTier(bClub)] || 0, bPow, maxedZone(bClub));
     arc(-BAR_HALF, BAR_HALF, '#0b0f07', IN_R - 4, OUT_R + 4);
     arc(-BAR_HALF, BAR_HALF, '#ffffff', IN_R - 2, OUT_R + 2);
     arc(-BAR_HALF, BAR_HALF, '#e8140c');
     seg(IN_R, OUT_R, -BAR_HALF, BAR_HALF); stripes('rgba(255,255,255,0.18)');
     arc(-b.orange * BAR_HALF, b.orange * BAR_HALF, '#f07c03');
     arc(-b.green * BAR_HALF, b.green * BAR_HALF, '#3fd14a');
-    arc(-b.green * BAR_HALF * 0.45, b.green * BAR_HALF * 0.45, '#7ff07f');
+    arc(-(b.light || b.green * 0.45) * BAR_HALF, (b.light || b.green * 0.45) * BAR_HALF, '#7ff07f');
     {
       const [x0, y0] = polar(IN_R, A0); const [x1, y1] = polar(OUT_R, A0);
       c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
