@@ -4026,6 +4026,15 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
   ok('past the top of the backswing the label asks for the accuracy tap', /PHASE\.BACK && !rd\.topped \? 'swing_power'/.test(uiT));
   const css = fs.readFileSync(new URL('../css/golf.css', import.meta.url), 'utf8');
   ok('the water pop-up\'s lines are 17 / 15 px', /\.gf-drop__q \{ font-size: 17px/.test(css) && /\.gf-drop__cost \{ font-size: 15px/.test(css));
+  // A second tap as the ball dropped left the round unscored and unrecorded (the button had become "Back").
+  ok('a holed ball makes the swing button do nothing (never leaves the round)', /if \(this\.holed\) return;/.test(uiT) && !/this\.holed \? 'back'/.test(uiT));
+  // The sideways cover or a hidden app let a live backswing run out and fire at the worst accuracy.
+  ok('golf cancels a live swing when covered, sideways, or hidden',
+    /export function onCovered\(\)/.test(uiT) && /export function onSideways\(on\)/.test(uiT) && /else this\.cancelLiveSwing\(\)/.test(uiT));
+  // The X on a mid-round score card left the round; it now goes on to the next hole.
+  ok('the X on a mid-round result card goes to the next hole', /'click', goNext\);\n[\s\S]{0,400}res-close"\]'\), 'click', goNext\)/.test(uiT));
+  // A new HUD kept the old hole's "already painted" caches, so Elevation could stay blank.
+  ok('a rebuilt HUD forgets what the old one had painted', /this\._fbHTML = this\._elevHTML = this\._slopeHTML = this\._swingLabelKey = null;/.test(uiT));
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);

@@ -410,7 +410,10 @@ class GolfGame {
     // this page is not on screen - leaving Android split-screen, unfolding a foldable, dismissing
     // the keyboard, an app-switcher animation - does not always deliver a resize this game can act
     // on, and nothing else here re-measures. See `_fit`'s underfill guard for the report.
-    this._onVis = () => { if (document.visibilityState === 'visible') this._fit(); };
+    // A SWING NEVER RUNS ON WHILE NOBODY CAN SEE IT (2026-12-04, the screen test-play agent): hiding the
+    // app, or the sideways cover, mid-backswing let the needle run out and fire at the worst accuracy,
+    // and the stroke counted. Hidden = the live swing goes back to address, no stroke (as Pause does).
+    this._onVis = () => { if (document.visibilityState === 'visible') this._fit(); else this.cancelLiveSwing(); };
     document.addEventListener('visibilitychange', this._onVis);
     this._renderSetup();
     this._fit();
@@ -1516,6 +1519,10 @@ class GolfGame {
     this.meter = this.rootEl.querySelector('[data-role="meter"]');
     this.mctx = this.meter.getContext('2d');
     this.el = {};
+    // A NEW HUD IS EMPTY, so the "unchanged, skip it" caches start empty too (2026-12-04, the screen
+    // test-play agent: the Elevation row stayed blank on a new hole whose first reading matched the
+    // last hole's, "0 ft", because the cache said it was already painted).
+    this._fbHTML = this._elevHTML = this._slopeHTML = this._swingLabelKey = null;
     for (const k of ['par', 'shot', 'tot', 'totrow', 'mode', 'holeno', 'chev', 'lie', 'lierow', 'power', 'dist', 'fb', 'elev', 'elevrow', 'slope', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
       this.el[k] = this.rootEl.querySelector(`[data-role="${k}"]`);
     }
@@ -1759,7 +1766,11 @@ class GolfGame {
     // into one you could ignore. The tap is refused and the rings flash instead - a control that
     // quietly does nothing reads as broken, which is the exact complaint the putter's dead zone got.
     if (this.coach && this.coach.blocksSwing()) { this.coach.nudge(); return; }
-    if (this.holed) { if (!this.mp) this._renderSetup(); return; }
+    // A HOLED BALL ENDS THE SWING BUTTON'S JOB (2026-12-04, the screen test-play agent): it used to
+    // turn into "Back" the instant the ball dropped, under the finger still tapping Skip, and a second
+    // tap in the 700 ms before the card left the round before it was scored or recorded (and a later
+    // "Start over" threw the finished round away). The card's own buttons move on; this does nothing.
+    if (this.holed) return;
     // `atMs` is the input event's own timestamp when the caller has one - see the swing button's
     // binding. Everything downstream is a pure function of it, so the shot is resolved against
     // the instant the player's finger landed rather than the instant this handler ran.
@@ -2132,7 +2143,15 @@ class GolfGame {
     if (done) this._on(done, 'click', close);
     const next = el.querySelector('[data-role="res-next"]');
     if (next) {
-      this._on(next, 'click', () => { el.remove(); this.pos += 1; this._enterHole(); });
+      const goNext = () => { el.remove(); this.pos += 1; this._enterHole(); };
+      this._on(next, 'click', goNext);
+      // THE X CLOSES THE CARD, AND THE ROUND GOES ON (2026-12-04, the screen test-play agent): mid-round
+      // it used to leave the round without a word and land on setup. Leaving is the pause menu's job.
+      if (!onCard) {
+        const x = el.querySelector('[data-role="res-close"]');
+        x.replaceWith(x.cloneNode(true));
+        this._on(el.querySelector('[data-role="res-close"]'), 'click', goNext);
+      }
     }
   }
 
@@ -3408,7 +3427,7 @@ class GolfGame {
     // moves"): a tap there already skipped the flight; now the button says so.
     // PAST THE TOP the next tap is the ACCURACY tap, so the button says so (2026-12-04, the screen
     // test-play agent: it still read "Set power" while the needle came down from the top).
-    const key = this.holed ? 'back'
+    const key = this.holed ? 'swing'
       : this.anim ? 'skip'
         : ph === PHASE.BACK && !rd.topped ? 'swing_power'
           : ph === PHASE.BACK ? 'swing_aim'
@@ -3417,6 +3436,8 @@ class GolfGame {
       this._swingLabelKey = key;
       this.el.swing.querySelector('span').textContent = t(key);
     }
+    const off = !!this.holed;
+    if (this.el.swing.disabled !== off) this.el.swing.disabled = off;
     const armed = ph === PHASE.BACK || ph === PHASE.DOWN ? '1' : '0';
     if (this._swingArmed !== armed) {
       this._swingArmed = armed;
@@ -4506,6 +4527,14 @@ class GolfGame {
    *  fire itself and be charged a stroke for a shot they never saw. `swing.settle()` puts it back
    *  to address with no stroke and nothing lost. A ball already in the AIR is left alone: the shot
    *  is resolved either way and interrupting it is the one thing that could lose it. */
+  /** The hub covered the game (Leave?, the bug sheet, the sideways cover) or the app was hidden: a
+   *  swing in progress goes back to address with no stroke. A ball already in the air is left alone. */
+  cancelLiveSwing() {
+    if (this.destroyed || this.anim || !this.swing || this.swing.phase === PHASE.IDLE) return;
+    this.swing.reset();
+    this._paintHud();
+  }
+
   _pauseMenu() {
     if (this.pauseEl) return;
     // `reset()`, NOT `settle()`. Settle carries `LOCK_MS` (1.4 s), which is the lock after a ball
@@ -4688,4 +4717,7 @@ export function destroy() {
 export function isInProgress() { return instance ? instance.isInProgress() : false; }
 /** The hub's back (button or the phone's swipe): one online screen back, if one is up. */
 export function back() { return !!(instance && instance.back()); }
+/** The hub's "Leave?", bug sheet, or sideways cover is over the game: no swing runs on under it. */
+export function onCovered() { if (instance) instance.cancelLiveSwing(); }
+export function onSideways(on) { if (on && instance) instance.cancelLiveSwing(); }
 export default { init, destroy, isInProgress, back };
