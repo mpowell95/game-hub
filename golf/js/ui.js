@@ -1219,7 +1219,11 @@ class GolfGame {
       // No board = a failed read: the screen says "No connection" with a retry, not "nobody has played".
       const people = await net.readPeople().catch(() => null);
       if (this.destroyed || !this.rootEl) return;
-      openBoard(this.rootEl, {
+      // ONE BACK CONTROL (2026-12-04): in the hub its pill reads "‹ Back" and closes the board (it read
+      // "‹ Hub" and left golf, beside the board's own Back); standalone keeps the board's button.
+      const closeBoard = openBoard(this.rootEl, {
+        noClose: this.inHub,
+        onClose: () => this._setMpBack(null),
         groups: people ? people.list : null,
         meKey: people ? people.meKey : '',
         failed: !people,
@@ -1227,6 +1231,7 @@ class GolfGame {
         courseId: this.course.id,
         mode: this.settings.lastMode || 3,
       });
+      this._setMpBack(closeBoard, 1);
     } catch (err) {
       console.error('[golf] the leaderboard could not open', err);
     } finally {
@@ -2500,6 +2505,7 @@ class GolfGame {
     // ball was ABOUT to go before it had gone anywhere - the ring told you the outcome while you
     // were still watching the flight (Matt's playtest, 2026-09-04).
     this.lastShotYd = distYd(from, wat ? wat.splash : (a.res.oob ? a.res.oob.at : a.res.rest));
+    this.lastShotPutt = a.type === 'putt';   // feet for a putt, yards for anything struck (a 10 yd bunker shot read "30 ft")
     this._xlShotRow(a, from, wat);
     // LONGEST DRIVE is a lifetime best in the stored shape, so it is measured where a golfer
     // measures one: the TEE SHOT, and only when it was actually a driver. A holed 4 iron from the
@@ -2828,12 +2834,14 @@ class GolfGame {
     if (putting) box.removeAttribute('aria-expanded'); else box.setAttribute('aria-expanded', open ? 'true' : 'false');
     this.el.chev.style.display = putting ? 'none' : '';
     this.el.chev.style.transform = open ? 'rotate(180deg)' : '';
-    // WHOLE YARDS, and feet with a decimal only under 10 ft (2026-12-03 review: "316.4 yds").
+    // WHOLE YARDS AND WHOLE FEET (2026-12-03 review: "316.4 yds"; 2026-12-04, the screen test-play agent:
+    // "6.0 ft" beside "14 ft"). A decimal only under 2 ft, where a whole number would read 0 or 1.
     const ftNow = d * FT_PER_YD;
     this.el.dist.innerHTML = putting
-      ? `${ftNow < 10 ? ftNow.toFixed(1) : Math.round(ftNow)}<small> ${t('ft')}</small>`
+      ? `${ftNow < 2 ? ftNow.toFixed(1) : Math.round(ftNow)}<small> ${t('ft')}</small>`
       : `${Math.round(d)}<small> ${t('yds')}</small>`;
-    this.el.dist.hidden = open;
+    // Nor a distance ("0.0 ft" sat behind the result card).
+    this.el.dist.hidden = open || !!this.holed;
     this._paintGreenMap(d, putting, open);
 
     // THE SURFACE, IN WORDS, AND ITS POWER CAP, on ONE row ("Rough 82%"; Matt: "Do not have it say
@@ -2944,7 +2952,8 @@ class GolfGame {
   _paintSlope(d, club, putting, L) {
     const box = this.el.slope;
     if (!box) return;
-    const terrain = !!this.hole.terrain;
+    // A HOLED BALL HAS NO ELEVATION TO READ (2026-12-04, the screen test-play agent: "Elevation 0 ft" behind the card).
+    const terrain = !!this.hole.terrain && !this.holed;
     if (this.el.elevrow.hidden === terrain) { this.el.elevrow.hidden = !terrain; this._tcRect = null; }
     // While the ball is moving the rows keep describing the shot just struck; they change with the next.
     if (this.anim || this.waterBeat) return;
@@ -3696,7 +3705,7 @@ class GolfGame {
       c.font = '800 17px system-ui, sans-serif';
       c.fillStyle = '#ffffff';
       const ftv = this.lastShotYd * FT_PER_YD;
-      const txt = ftv < 90 ? `${Math.max(1, Math.round(ftv))} ${t('ft')}` : `${Math.round(this.lastShotYd)} ${t('yds')}`;
+      const txt = this.lastShotPutt ? `${Math.max(1, Math.round(ftv))} ${t('ft')}` : `${Math.max(1, Math.round(this.lastShotYd))} ${t('yds')}`;
       c.fillText(txt, cx, cy + 10);
     }
   }
@@ -3852,7 +3861,14 @@ class GolfGame {
       V.dirty = true;
     };
     fit();
-    if (ballW) { V.cam = clamp({ x: ballW[0], y: ballW[1], ppy: V.maxPpy }); }
+    // FROM PLAY: the ball AND this hole's flag in view (2026-12-04, the screen test-play agent: it opened at the
+    // play view's zoom on the ball, with no flag or hole in sight).
+    if (ballW) {
+      const pinW = this.hole.pin ? holeToWorld(this.hole.frame, this.hole.pin[0], this.hole.pin[1]) : ballW;
+      const PAD = 30;
+      const bw = Math.abs(pinW[0] - ballW[0]) + PAD * 2; const bh = Math.abs(pinW[1] - ballW[1]) + PAD * 2;
+      V.cam = clamp({ x: (ballW[0] + pinW[0]) / 2, y: (ballW[1] + pinW[1]) / 2, ppy: Math.min(V.maxPpy, 0.9 * Math.min(V.w / bw, V.h / bh)) });
+    }
     else if (opts.hole != null) frameHole(opts.hole, true);
     else V.cam = clamp({ x: (mb.minX + mb.maxX) / 2, y: (mb.minY + mb.maxY) / 2, ppy: V.minPpy });
     // The overview (the whole course, once) after the first frame, so the screen is up first.
@@ -4710,6 +4726,11 @@ class GolfGame {
       // screen reads it - otherwise the course picker opens on a course that is not in `COURSES`
       // and the chips have nothing highlighted.
       if (this.tutorialRun) { this._leaveTutorial(); return; }
+      // A PRACTICE HOLE GOES BACK TO THE PRACTICE LIST (2026-12-04, the screen test-play agent), not setup.
+      if (!this.mp && this.roundId === 'practice') {
+        this._xlLeave(); this._setMpBack(null); this._stopLoop(); this.hole = null;   // what _renderSetup clears
+        this._renderHoleSelect(); return;
+      }
       this._renderSetup(this.mp ? 'online' : undefined);
     };
     if (!this._roundAtStake()) { leave(); return; }

@@ -275,8 +275,8 @@ function confirm(ui, MP, them, sel = null, back = null) {
   const body = page(ui, t('mp_challenge'), `
     <p class="gf-mp-vs"><span aria-hidden="true">${esc(them.emoji)}</span> ${esc(them.name)}</p>
     <div class="gf-coursepick gf-modepick gf-coursegrid">${['stroke', 'match'].map((f) => `<button type="button" class="gf-btn gf-chip${f === fmt ? ' is-on' : ''}" data-chfmt="${f}" aria-pressed="${f === fmt}"><span>${esc(t(`mp_fmt_${f}`))}</span></button>`).join('')}</div>
-    <div class="gf-coursepick gf-modepick gf-coursegrid3">${modes.map((m) => `<button type="button" class="gf-btn gf-chip${m === mode ? ' is-on' : ''}" data-chmode="${m}" aria-pressed="${m === mode}"><span>${esc(t('mode_holes', { n: m }))}</span></button>`).join('')}</div>
     ${open.length > 1 ? `<div class="gf-coursepick gf-coursegrid">${open.map((c) => `<button type="button" class="gf-btn gf-chip${c.id === course.id ? ' is-on' : ''}" data-chcourse="${esc(c.id)}" aria-pressed="${c.id === course.id}"><span>${esc(t(`course_${c.id}`))}</span></button>`).join('')}</div>` : ''}
+    <div class="gf-coursepick gf-modepick gf-coursegrid3">${modes.map((m) => `<button type="button" class="gf-btn gf-chip${m === mode ? ' is-on' : ''}" data-chmode="${m}" aria-pressed="${m === mode}"><span>${esc(t('mode_holes', { n: m }))}</span></button>`).join('')}</div>
     <div class="gf-card"><div class="gf-rounds${rounds.length === 1 ? ' is-one' : ''}">${rounds.map((r) => `
       <button type="button" class="gf-btn gf-roundbtn${r.id === round.id ? ' is-on' : ''}" data-chround="${esc(r.id)}" aria-pressed="${r.id === round.id}"
         aria-label="${esc(t('holes_range', { range: roundRange(r) }))}"><span>${esc(roundRange(r))}</span><small>${esc(t('round_meta', { par: roundPar(course, r.id) }))}</small></button>`).join('')}

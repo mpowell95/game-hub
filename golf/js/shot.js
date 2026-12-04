@@ -553,6 +553,19 @@ function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
  *  `isBad(kind)` is what the caller cannot accept: water for the automatic hazard drop, water AND
  *  trees for a player who has chosen to drop out of a wood. Returns null when nothing within
  *  fourteen yards works, and the caller keeps the lie it had. */
+/** A drop "before the water" stands at least this far from it, walking back no more than SHORE_BACK_YD. */
+export const SHORE_CLEAR_YD = 2;
+export const SHORE_BACK_YD = 12;
+/** Water within `r` yd of `p` (8 directions plus the point). */
+export function nearWater(hole, p, r) {
+  if (surfaceAt(hole, p[0], p[1]) === 'water') return true;
+  for (let a = 0; a < 8; a++) {
+    const th = a * Math.PI / 4;
+    if (surfaceAt(hole, p[0] + Math.sin(th) * r, p[1] + Math.cos(th) * r) === 'water') return true;
+  }
+  return false;
+}
+
 export function dropNear(hole, from, isBad, maxRad = 14) {
   const b = hole.bounds;
   const wasTo = distYd(from, hole.pin);
@@ -798,7 +811,19 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
       if (marsh && distYd(cand, marsh.cand) > 25) break;   // a wide marsh: its edge, not far behind it
       if (on === 'water' || on === 'oob') continue;
       if (on === 'swamp') { if (!marsh) marsh = { cand, on }; continue; }
-      found = { cand, on }; break;
+      // OFF THE SHORELINE (2026-12-04, the screen test-play agent: Pine Valley 1's "before the water" put
+      // the ball on the lake's very edge). The walk keeps going back, up to SHORE_BACK_YD, to the first
+      // spot with no water within SHORE_CLEAR_YD; with none, the first dry point stays.
+      found = { cand, on };
+      for (let j = k - 1; j >= 0 && nearWater(hole, found.cand, SHORE_CLEAR_YD); j--) {
+        const fq = flightPoint((j / 40) * p, carry, sideYd, apex);
+        const c2 = [from[0] + sin * fq.along + cos * fq.side, from[1] + cos * fq.along - sin * fq.side];
+        if (distYd(c2, cand) > SHORE_BACK_YD) break;
+        const on2 = surfaceAt(hole, c2[0], c2[1]);
+        if (on2 === 'water' || on2 === 'oob' || on2 === 'swamp') continue;
+        if (!nearWater(hole, c2, SHORE_CLEAR_YD)) { found = { cand: c2, on: on2 }; break; }
+      }
+      break;
     }
     if (!found) found = marsh;
     if (found) { rest = found.cand; restOn = found.on; }

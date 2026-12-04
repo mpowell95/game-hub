@@ -3413,10 +3413,13 @@ class Hub {
   // and the phone's back gesture is routed to the same requestLeave() by the one history entry the open
   // game holds (js/back-stack.js, the same machinery every overlay uses). So an in-progress game asks
   // its own "quit?" question on a gesture exactly as it does on the button.
+  //
+  // EVERY game holds that one entry, not only one opened from a leaderboard (2026-12-04, Matt's "fix all" on the golf
+  // test agents' list): a game opened from the launcher had none, so the phone's back swipe left the app. `back` is
+  // optional; with none, leaving lands on the launcher as before.
   _armReturn(back) {
     this._dropReturn();
-    if (typeof back !== 'function') return;
-    const ret = { back, bs: null };
+    const ret = { back: typeof back === 'function' ? back : null, bs: null };
     ret.bs = backStack(() => { this._retGesture = true; this.requestLeave(); });
     ret.bs.sync(1);
     this._ret = ret;
@@ -3534,7 +3537,7 @@ class Hub {
     // game). They are on the launcher now, so it is safe to take it.
     if (this._updateWaiting) { this._updateWaiting = false; this._applyUpdate(); return; }
     // Started from a leaderboard's Play button: put that leaderboard back where it was (_armReturn).
-    if (ret) this._reopenFrom(ret, viaGesture);
+    if (ret && ret.back) this._reopenFrom(ret, viaGesture);
   }
 
   destroy() {

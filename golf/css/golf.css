@@ -1266,3 +1266,12 @@ html.gh-deskpg .gf-root .gf-setup2 > .gf-tabs { align-self: flex-start; margin-l
 /* MATCH PLAY (2026-12-04): a hole's winning score is boxed, a shape as well as a colour. */
 .gf-root .gf-sc td.is-won { box-shadow: inset 0 0 0 2px #fff; background: rgba(255, 255, 255, .16); }
 .gf-root .gf-sc__tots.is-match { justify-content: center; font-weight: 800; }
+
+/* ONE BACK CONTROL (2026-12-04, the screen test-play agent: "‹ Back" and "<" side by side). In the hub
+   (`.gf-full`) its pill already reads "‹ Back" and steps back the same way (`_setMpBack`), so the
+   online pages' own arrow is the hub's job; standalone pages keep it. */
+.gf-root.gf-full .gf-mp-back { display: none; }
+/* Desktop: the hole pictures centred in their column, the foot's buttons sharing the row (2026-12-04). */
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-preview { align-items: center; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-setup__foot { width: 100%; max-width: none; }
+html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-setup__foot .gf-btn { flex: 1 1 0; }
