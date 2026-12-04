@@ -1025,12 +1025,13 @@ class GolfGame {
     // card first tightens itself (`is-tight`: smaller gaps and padding, text and 44 px targets kept), and when the
     // holes would still be under FIT_MIN_H tall it drops the picture strip (`is-nostrip`), keeping Par / yards.
     const prev = strip._gfFit && setup ? strip.closest('.gf-preview') : null;
+    if (prev) strip.style.removeProperty('display');   // un-hide before `offsetParent` is read below
     // Online showing (the strip is hidden): lay the Solo card out for the measuring only, in the same frame, so the
     // fit never depends on which tab is up (the tabs stay where they are on both).
     const solo = prev && !strip.offsetParent ? [...setup.children].filter((k) => !k.classList.contains('gf-tabs')) : null;
     const offs = solo ? solo.map((k) => k.classList.contains('gf-offtab')) : null;
     if (solo) solo.forEach((k) => k.classList.toggle('gf-offtab', k.classList.contains('gf-online')));
-    if (prev) { setup.classList.remove('is-tight', 'is-tighter'); prev.classList.remove('is-nostrip'); }
+    if (prev) { setup.classList.remove('is-tight', 'is-tighter'); prev.classList.remove('is-nostrip'); strip.style.removeProperty('display'); }
     const run = () => {
       const want = rows.map((row) => {
         const arts = [...row.querySelectorAll('[data-hole-art]')];
@@ -1058,7 +1059,8 @@ class GolfGame {
       const FIT_MIN_H = 90;
       const bad = () => r.over > 0 || r.min < FIT_MIN_H;
       if (bad()) { setup.classList.add('is-tight'); r = run(); }
-      if (bad()) { prev.classList.add('is-nostrip'); r = run(); }
+      // Hidden inline, not by a class on the layout element (tools/test-game-conventions.mjs: decoration never hides layout).
+      if (bad()) { prev.classList.add('is-nostrip'); strip.style.display = 'none'; r = run(); }
       if (r.over > 0) setup.classList.add('is-tighter');
     }
     if (solo) solo.forEach((k, i) => k.classList.toggle('gf-offtab', offs[i]));

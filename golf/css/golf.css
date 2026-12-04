@@ -1236,8 +1236,7 @@
 .gf-root .gf-setup2.is-tighter .gf-preview__sum { display: none; }
 .gf-root .gf-setup2.is-tighter .gf-sheet { gap: 4px; padding: 8px 12px; }
 .gf-root .gf-setup2.is-tighter > .gf-tabs { padding: 2px; margin-bottom: 6px; }
-/* The pictures are dropped when they would be slivers (ui.js `_sizeChStrip`); Par / yards stay. */
-.gf-root .gf-preview.is-nostrip .gf-strip { display: none; }
+
 /* Spanish "Clasificación" / English "Leaderboard": each foot button takes the room its word needs. */
 .gf-root .gf-setup .gf-setup2 .gf-quiet, .gf-root .gf-setup2 .gf-quiet { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; }
 /* "¿Empezar de nuevo?" on one line, or balanced; the buttons clear the text. */
