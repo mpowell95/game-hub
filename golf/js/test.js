@@ -3930,7 +3930,12 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     // The aim starts along the fairway line only where the line to the pin would land in water or OOB,
     // on real courses only: no designed hole changes, and every changed start lands dry.
     const aimMoves = (c) => c.holes.filter((hh) => { const cl = CL.autoSelectClub(H.distYd(hh.tee, hh.pin), H.surfaceAt(hh, hh.tee[0], hh.tee[1])); return Math.abs(SH.startAim(hh, hh.tee, cl) - Math.atan2(hh.pin[0] - hh.tee[0], hh.pin[1] - hh.tee[1])) > 1e-9; });
-    ok('a designed course always starts aimed at the pin', COURSES.filter((c) => !REAL_COURSES.has(c.id)).every((c) => aimMoves(c).length === 0));
+    // ...unless a tree stands on the line to the pin (2026-12-04, every course): then it starts on a clear line.
+    const treeOnLine = (hh) => { const cl = CL.autoSelectClub(H.distYd(hh.tee, hh.pin), H.surfaceAt(hh, hh.tee[0], hh.tee[1])); const d = H.distYd(hh.tee, hh.pin);
+      const r = SH.resolveShot({ hole: hh, from: hh.tee, aimRad: Math.atan2(hh.pin[0] - hh.tee[0], hh.pin[1] - hh.tee[1]), club: cl, power: 1, mishitDeg: 0 });
+      return !!(r.blocked && r.blocked.tree && r.blocked.p * r.carry < Math.min(d, r.carry) - 2); };
+    const dMoved = COURSES.filter((c) => !REAL_COURSES.has(c.id)).flatMap((c) => aimMoves(c).map((hh) => [c.id, hh]));
+    ok(`a designed course starts aimed at the pin unless a tree is on that line (${dMoved.map(([c, hh]) => c + ' ' + hh.n).join(', ') || 'none moved'})`, dMoved.every(([, hh]) => treeOnLine(hh)));
     ok(`Fresh Pond 5 starts aimed along the fairway, not at the pond (${aimMoves(FP).map((hh) => hh.n).join(', ')})`, aimMoves(FP).some((hh) => hh.n === 5));
   }
   {
