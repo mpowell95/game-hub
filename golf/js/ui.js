@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } f
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -2579,7 +2579,9 @@ class GolfGame {
     // puts up a modal with two stacked buttons - take a drop, or play it as it lies. Ours had
     // neither: a ball in the water was moved and a stroke added with nothing on screen saying so,
     // and a ball in the trees was simply yours to deal with.
-    if (a.res && a.res.oob) this._showBanner(t('out_of_bounds'), t('oob_sub'));
+    // RED STAKES (2026-12-04, Matt: "We'll play everything as red stakes"): the ball stays out there,
+    // and the player picks: play it (no stroke), drop near where it went in (+1), or re-hit (+1).
+    if (a.res && a.res.oob) this._showDropPrompt(a.res.oob);
     else if (a.res && a.res.penalty) this._showBanner(t('in_water'), t('penalty_stroke'));
     // A LIP-OUT IS NAMED (2026-12-04, Matt: "sure"): the ball crossed the hole as drawn and stayed out.
     else if (a.res && !a.res.holed && lippedOut(a.res.path || a.res.runPath, this.hole.pin)) this._showBanner(t('lip_out'), '');
@@ -2731,13 +2733,13 @@ class GolfGame {
   /** The choice case. A ball in the trees is playable, so the player gets the reference's two
    *  buttons rather than a rule applied over their head. A drop costs a stroke and goes through
    *  `treeDropSpot`, built on the SAME `dropNear` the water rule uses. */
-  _showDropPrompt() {
+  _showDropPrompt(oob = null) {
     if (this.dropEl) return;
     const el = document.createElement('div');
     el.className = 'gf-drop';
     el.innerHTML = `
       <div class="gf-drop__card gf-panel">
-        <div class="gf-drop__name">${esc(t('in_trees'))}</div>
+        <div class="gf-drop__name">${esc(t(oob ? 'lie_oob' : 'in_trees'))}</div>
         <div class="gf-drop__actions">
           <button type="button" class="gf-btn" data-role="drop-take" aria-label="${esc(`${t('take_drop')}, ${t('drop_costs')}`)}"><span>${esc(t('drop_plus1'))}</span></button>
           ${this.lastFrom ? `<button type="button" class="gf-btn" data-role="drop-rehit" aria-label="${esc(t('a11y_rehit'))}"><span>${esc(t('rehit_plus1'))}</span></button>` : ''}
@@ -2756,8 +2758,9 @@ class GolfGame {
       // Out of the trees AND never into the water; a stroke either way: `treeDropSpot` (shot.js), which
       // never comes back empty while the last shot's spot is known (deep in a wood it used to, and the
       // button did nothing).
-      const moved = treeDropSpot(this.hole, this.ball, this.lastFrom, autoSelectClub);
-      this._moveForPenalty(moved && moved.rest, 'treedrop', close);
+      const moved = oob ? oobDropSpot(this.hole, oob, this.lastFrom, autoSelectClub)
+        : treeDropSpot(this.hole, this.ball, this.lastFrom, autoSelectClub);
+      this._moveForPenalty(moved && moved.rest, oob ? 'oobdrop' : 'treedrop', close);
     });
   }
 

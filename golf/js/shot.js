@@ -611,6 +611,13 @@ export function treeDropSpot(hole, at, back, pickClub) {
   return { rest: [back[0], back[1]], restOn: surfaceAt(hole, back[0], back[1]), nearer: false, back: true };
 }
 
+/** WHERE "DROP +1" PUTS A BALL THAT WENT PAST THE RED STAKES (2026-12-04): near where it went in
+ *  (`oob.entry`), by the same rule as a drop from the trees (`treeDropSpot`): off water, out of the
+ *  trees, in bounds, a clear shot at the pin when one is near, never nothing while `back` is known. */
+export function oobDropSpot(hole, oob, back, pickClub) {
+  return treeDropSpot(hole, (oob && oob.entry) || (oob && oob.at), back, pickClub);
+}
+
 /** WHERE THE AIM STARTS (2026-12-03, Fresh Pond's playtest: on a dog-leg the straight line to the pin
  *  landed the ball in the pond on hole 5 and the creek on hole 9). Real-ground courses only (`terrain`:
  *  Bay Club, Fresh Pond); every designed hole keeps the line to the pin. When a full shot along the pin
@@ -638,7 +645,7 @@ export function startAim(hole, from, club) {
         if (!best || left < best.left - 0.5) best = { a, left };
       }
     }
-    return best ? best.a : pinA;
+    return best ? best.a : (backToFairway(hole, from, club) ?? pinA);
   }
   if (!hole.terrain || !Array.isArray(hole.route)) return pinA;
   const lands = (a, len) => {
@@ -657,6 +664,33 @@ export function startAim(hole, from, club) {
     if (lands(a, dq) && (!best || left < best.left)) best = { a, left };
   }
   return best ? best.a : pinA;
+}
+
+/** NO CLEAR LINE WITHIN 70 DEG: AIM BACK TO THE FAIRWAY (2026-12-04, Matt: "for those 3, the default
+ *  aim should be back to the fairway"). Every direction (5 deg steps, all the way round) is walked out
+ *  to where a full shot would meet a tree; the fairway points on those clear stretches, 10 yd or more
+ *  away, are tried nearest the pin first, each checked with a real shot at the power that reaches it
+ *  (no tree short of it, not wet, not out of bounds). The aim only: the player still sets the power.
+ *  Null when there is none (the caller keeps the pin). */
+function backToFairway(hole, from, club) {
+  const reach = club.carry * lieOf(surfaceAt(hole, from[0], from[1])).power;
+  const cands = [];
+  for (let k = 0; k < 72; k++) {
+    const a = k * 5 * DEG;
+    const r = resolveShot({ hole, from, aimRad: a, club, power: 1, mishitDeg: 0 });
+    const clear = r.blocked && r.blocked.tree ? r.blocked.p * r.carry - 2 : reach;
+    for (let s = 10; s <= Math.min(clear, reach); s += 5) {
+      const q = [from[0] + Math.sin(a) * s, from[1] + Math.cos(a) * s];
+      if (surfaceAt(hole, q[0], q[1]) === 'fairway') cands.push({ a, s, left: distYd(q, hole.pin) });
+    }
+  }
+  cands.sort((x, y) => x.left - y.left);
+  for (const c of cands.slice(0, 24)) {
+    const r = resolveShot({ hole, from, aimRad: c.a, club, power: Math.min(1, c.s / reach), mishitDeg: 0 });
+    if (r.water || r.oob || (r.blocked && r.blocked.tree && r.blocked.p * r.carry < c.s - 2)) continue;
+    return c.a;
+  }
+  return null;
 }
 
 /** A CLEAR SHOT AT THE PIN from `at` (2026-12-03, Fresh Pond's playtest: "Take a drop" put the ball 2.5 yd
@@ -877,19 +911,6 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
     };
   }
 
-  // OUT OF BOUNDS (2026-09-24, Matt: "hedges and out of bounds"). A ball that comes to rest on an
-  // `oob` surface is out: STROKE AND DISTANCE, real golf's rule - one stroke on, and the next shot
-  // is played from where this one was struck. `oob.at` is where it finished, so ui.js can show the
-  // ball running out before it is brought back; `rest` is `from`, which is known good (the player
-  // was standing on it), so this can never strand a ball.
-  let oob = null;
-  if (!rolled.holed && !water && restOn === 'oob') {
-    penalty = 1;
-    oob = { at: [...rest] };
-    rest = [...from];
-    restOn = lieKind;
-  }
-
   // THE BALL NEVER FINISHES OFF THE MAP. `hole.bounds` is the drawn extent of the hole, and the
   // camera clamps to it - so a ball outside it is a ball the player CANNOT SEE and cannot frame,
   // with an aim line running off into blank colour. Measured over 40 rounds of Pine Valley: 14
@@ -960,6 +981,27 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
       restOn = on;
       break;
     }
+  }
+
+  // RED STAKES (2026-12-04, Matt: "if a ball is OB, it's a penalty yes, but only if you have to take a
+  // drop somewhere. If you play it where it lies, that's no penalty. We'll play everything as red
+  // stakes"). Was stroke and distance (2026-09-24). A ball that stops on an `oob` surface (the deep
+  // woods, a house, a road, a Course Creator out-of-bounds area) now STAYS THERE, no stroke; ui.js asks:
+  // Play it (free), Drop +1 (near `entry`, where it went in: `oobDropSpot`), or Re-hit +1 (stroke and
+  // distance). `entry` is the last point on the ball's own path (run-out, then flight) not out of bounds.
+  let oob = null;
+  if (!rolled.holed && !water && restOn === 'oob') {
+    let entry = null;
+    for (let i = runPath.length - 1; i >= 0 && !entry; i--) {
+      const q = runPath[i];
+      if (surfaceAt(hole, q[0], q[1]) !== 'oob') entry = [q[0], q[1]];
+    }
+    for (let k = 40; k >= 0 && !entry; k--) {
+      const fp = flightPoint((k / 40) * p, carry, sideYd, apex);
+      const cand = [from[0] + sin * fp.along + cos * fp.side, from[1] + cos * fp.along - sin * fp.side];
+      if (surfaceAt(hole, cand[0], cand[1]) !== 'oob') entry = cand;
+    }
+    oob = { at: [...rest], entry: entry || [...from] };
   }
 
   // AND `water.before` IS RE-READ FROM THE FINAL `rest`, not from where the drop rule left it. The
@@ -1697,8 +1739,13 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
     x = hole.pin[0]; y = hole.pin[1]; path.push([x, y]);
   }
   const restOn = surfaceAt(hole, x, y);
-  // A putt that runs out of bounds is stroke and distance too: back where it was struck, one on.
-  if (!holed && restOn === 'oob') return { path, rest: [...from], holed, ms: t * 1000, restOn: surfaceAt(hole, from[0], from[1]), penalty: 1, oob: { at: [x, y] } };
+  // A putt that runs out of bounds is red stakes too (2026-12-04): it stays there, no stroke, and
+  // ui.js asks. `entry` = the last point on its path still in bounds.
+  if (!holed && restOn === 'oob') {
+    let entry = [...from];
+    for (let i = path.length - 1; i >= 0; i--) { if (surfaceAt(hole, path[i][0], path[i][1]) !== 'oob') { entry = [path[i][0], path[i][1]]; break; } }
+    return { path, rest: [x, y], holed, ms: t * 1000, restOn, oob: { at: [x, y], entry } };
+  }
   return { path, rest: [x, y], holed, ms: t * 1000, restOn };
 }
 
