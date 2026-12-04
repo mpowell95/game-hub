@@ -35,7 +35,7 @@
   tbody tr + tr td { border-top: 1px solid var(--line); }
   td.big { font-weight: 800; }
   .band { display: inline-block; padding: 1px 8px; border-radius: 6px; font-weight: 800; font-size: 15px; color: #0b0f07; }
-  .b-g { background: #3fd14a; } .b-o { background: #f07c03; } .b-r { background: #e8140c; color: #fff; }
+  .b-l { background: #7ff07f; } .b-g { background: #3fd14a; } .b-o { background: #f07c03; } .b-r { background: #e8140c; color: #fff; }
   svg.sh { width: 16px; height: 16px; vertical-align: -2px; }
 </style>
 </head>
@@ -96,47 +96,84 @@ const LIES = [
 const OPTS = [
   { key: 'now', name: 'Now', col: '#F2B705', shape: 'circle', dash: [],
     zone: { woods: 0.62, irons: 0.80, wedges: 1.00 }, deg: [1.5, 4, 8] },
-  { key: 'a', name: 'A', col: '#6aa8f0', shape: 'tri', dash: [10, 7],
-    zone: { woods: 0.45, irons: 0.60, wedges: 0.80 }, deg: [3, 6, 12] },
   { key: 'b', name: 'B', col: '#ff7a52', shape: 'square', dash: [3, 5],
     zone: { woods: 0.35, irons: 0.50, wedges: 0.65 }, deg: [4, 8, 14] },
+  { key: 'new', name: 'New', col: '#6aa8f0', shape: 'tri', dash: [10, 7], course: true,
+    zone: { woods: 0.62, irons: 0.80, wedges: 1.00 } },
 ];
+const B_ZONE = OPTS[1].zone;
+
+// THE COURSE, YARDS OFF THE CENTRE LINE (a driver from the tee at 100 %, where the ball stops)
+const FAIRWAY = 16, FIRST_CUT = 23, ROUGH_END = 48, RED_END = 75;
+// New: bar edges -> those yards. Light green = fairway, green = first cut, orange = rough and
+// long rough, red = beyond. Turned into DEGREES once, so every club misses by the same angle.
+const RED_KEEPS = 0.75;   // distance at a full miss; 1.00 through the whole orange
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const DEG = Math.PI / 180;
 const overZone = (p) => 1 - OVER_ZONE_LOSS * clamp((p - 1) / (SWING_MAX - 1), 0, 1);
+const overDepth = (p) => clamp((p - 1) / (SWING_MAX - 1), 0, 1);
 const payingPower = (p) => (p <= 1 ? p : 1 + (p - 1) * BLOCK_KEEPS_DIST);
 
 function bandsFor(lie, club, opt, power) {
-  const base = Math.max(GREEN_FLOOR[club.tier], 0.545 * lie.zone * opt.zone[club.tier]);
-  const over = overZone(power);
-  const green = over < 1 ? Math.max(OVER_MIN, base * over) : base;
+  const floor = GREEN_FLOOR[club.tier];
+  const base = Math.max(floor, 0.545 * lie.zone * opt.zone[club.tier]);
+  let green;
+  if (opt.course) {
+    // At 100 %: today's window. Fully maxed: Option B's maxed window. Straight line between.
+    const bMax = Math.max(OVER_MIN, Math.max(floor, 0.545 * lie.zone * B_ZONE[club.tier]) * overZone(SWING_MAX));
+    green = base + (Math.min(base, bMax) - base) * overDepth(power);
+  } else {
+    const over = overZone(power);
+    green = over < 1 ? Math.max(OVER_MIN, base * over) : base;
+  }
   const orange = green + (1 - green) * (0.30 + 0.10 * lie.zone);
-  return { green, orange, red: 1 };
+  return { light: green * 0.45, green, orange, red: 1 };
 }
 
-function strike(lie, club, opt, power, acc) {
-  const off = Math.min(1, Math.abs(acc) / BAR_HALF);
-  const side = acc > 0 ? -1 : 1;                       // stopped early = left, late = right
-  const b = bandsFor(lie, club, opt, power);
-  const [d1, d2, d3] = opt.deg;
-  let deg, dist, band;
-  if (off <= b.green) { deg = (off / b.green) * d1; dist = 1 - GREEN_DIST_LOSS * (off / b.green); band = 'g'; }
-  else if (off <= b.orange) { const q = (off - b.green) / (b.orange - b.green); deg = d1 + q * (d2 - d1); dist = 0.91 - 0.08 * q; band = 'o'; }
-  else { const q = (off - b.orange) / (b.red - b.orange); deg = d2 + q * (d3 - d2); dist = 0.83 - 0.23 * q; band = 'r'; }
-  if (power > 1) deg *= 1 + (OVER_SWING_MAX_MUL - 1) * clamp((power - 1) / (SWING_MAX - 1), 0, 1);
-  deg *= side;
+function flyFor(lie, club, power, deg, dist) {
   const carry = club.carry * payingPower(power) * lie.power * dist;
   const sideYd = Math.tan(deg * DEG) * carry;
   const roll = carry * lie.roll * (1.6 - 1.2 * club.loft);
   const head = Math.atan2(2 * sideYd, carry);
   const restX = sideYd + Math.sin(head) * roll, restY = carry + Math.cos(head) * roll;
-  return { b, band, deg, carry, sideYd, roll, restX, restY, total: Math.hypot(restX, restY) };
+  return { carry, sideYd, roll, restX, restY, total: Math.hypot(restX, restY) };
+}
+// degrees that put a driver from the tee, 100 %, full distance, that many yards off line
+const degForYd = (yd) => { let lo = 0, hi = 45;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; (flyFor(LIES[0], CLUBS[0], 1, m, 1).restX < yd ? lo = m : hi = m); }
+  return (lo + hi) / 2; };
+const NEW_DEG = [degForYd(FAIRWAY), degForYd(FIRST_CUT), degForYd(ROUGH_END), degForYd(RED_END)];
+
+function strike(lie, club, opt, power, acc) {
+  const off = Math.min(1, Math.abs(acc) / BAR_HALF);
+  const side = acc > 0 ? -1 : 1;                       // stopped early = left, late = right
+  const b = bandsFor(lie, club, opt, power);
+  let deg, dist, band;
+  if (opt.course) {
+    const [d1, d2, d3, d4] = NEW_DEG;
+    if (off <= b.light) { deg = (off / b.light) * d1; dist = 1; band = 'l'; }
+    else if (off <= b.green) { const q = (off - b.light) / (b.green - b.light); deg = d1 + q * (d2 - d1); dist = 1; band = 'g'; }
+    else if (off <= b.orange) { const q = (off - b.green) / (b.orange - b.green); deg = d2 + q * (d3 - d2); dist = 1; band = 'o'; }
+    else { const q = (off - b.orange) / (b.red - b.orange); deg = d3 + q * (d4 - d3); dist = 1 - (1 - RED_KEEPS) * q; band = 'r'; }
+  } else {
+    const [d1, d2, d3] = opt.deg;
+    if (off <= b.green) { deg = (off / b.green) * d1; dist = 1 - GREEN_DIST_LOSS * (off / b.green); band = off <= b.light ? 'l' : 'g'; }
+    else if (off <= b.orange) { const q = (off - b.green) / (b.orange - b.green); deg = d1 + q * (d2 - d1); dist = 0.91 - 0.08 * q; band = 'o'; }
+    else { const q = (off - b.orange) / (b.red - b.orange); deg = d2 + q * (d3 - d2); dist = 0.83 - 0.23 * q; band = 'r'; }
+  }
+  if (opt.course) {
+    // Over 100 %: slides toward Option B's direction, all the way to B's at full over-swing.
+    // The distance stays New's (no loss until the red).
+    if (power > 1) { const d = overDepth(power); deg = (1 - d) * deg + d * Math.abs(strike(lie, club, OPTS[1], power, acc).deg); }
+  } else if (power > 1) deg *= 1 + (OVER_SWING_MAX_MUL - 1) * overDepth(power);
+  deg *= side;
+  return { b, band, deg, ...flyFor(lie, club, power, deg, dist) };
 }
 
 // ---- state ----
 let LAST = null;
-const S = { club: CLUBS[0], lie: LIES[0], opt: 0, power: 1.0, acc: 15 / DOWN_MS };
+const S = { club: CLUBS[0], lie: LIES[0], opt: 2, power: 1.0, acc: 15 / DOWN_MS };
 
 // ---- chips ----
 function chips(el, list, get, set) {
@@ -210,7 +247,7 @@ function drawMeter() {
   seg(IN_R, OUT_R, -BAR_HALF, BAR_HALF); stripes('rgba(255,255,255,0.18)');
   arc(-b.orange * BAR_HALF, b.orange * BAR_HALF, '#f07c03');
   arc(-b.green * BAR_HALF, b.green * BAR_HALF, '#3fd14a');
-  arc(-b.green * BAR_HALF * 0.45, b.green * BAR_HALF * 0.45, '#7ff07f');
+  arc(-b.light * BAR_HALF, b.light * BAR_HALF, '#7ff07f');
   { const [x0, y0] = polar(IN_R, A0), [x1, y1] = polar(OUT_R, A0);
     c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
   // power click: gold notch with a grab dot
@@ -277,7 +314,7 @@ function drawFlight(res) {
   view(fx, FH, k, 0, FH - 26, far, true);
   // the landing area, closer: from the shortest landing to the longest finish
   const lo = Math.min(...res.map((r) => r.carry)) - 12, hi = Math.max(...res.map((r) => r.restY)) + 8;
-  const wideZ = Math.max(22, ...res.map((r) => Math.abs(r.restX)) ) * 1.2;
+  const wideZ = Math.max(30, ...res.map((r) => Math.abs(r.restX)) ) * 1.2;
   const kz = Math.min((ZH - 20) / (hi - lo), (FW / 2 - 8) / wideZ);
   view(zx, ZH, kz, lo, ZH - 10, hi, false);
 }
@@ -285,11 +322,11 @@ function view(c, H, k, y0, base, far, full) {
   c.clearRect(0, 0, FW, H);
   const res = LAST;
   const X = (x) => FW / 2 + x * k, Y = (y) => base - (y - y0) * k;
-  c.fillStyle = '#2f6b2a'; c.fillRect(0, 0, FW, H);                    // rough
-  const fwHalf = 16;                                                     // a 32 yd fairway
-  c.fillStyle = '#4c9a3c'; c.fillRect(X(-fwHalf), 0, fwHalf * 2 * k, H);
+  // lanes, the game's grass rule: first cut to 7 yd off the fairway, rough to 18, long rough to 32, then fescue
+  const LANES = [[999, '#9a8a4e'], [ROUGH_END, '#24521f'], [FAIRWAY + 18, '#2f6b2a'], [FIRST_CUT, '#3c8233'], [FAIRWAY, '#56a845']];
+  for (const [h, col] of LANES) { c.fillStyle = col; c.fillRect(X(-h), 0, 2 * h * k, H); }
   c.fillStyle = 'rgba(255,255,255,0.10)';
-  for (let x = X(-fwHalf); x < X(fwHalf); x += 18) c.fillRect(x, 0, 9, H);
+  for (let x = X(-FAIRWAY); x < X(FAIRWAY); x += 18) c.fillRect(x, 0, 9, H);
   // aim line
   c.setLineDash([6, 6]); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(0), 0); c.stroke(); c.setLineDash([]);
@@ -300,6 +337,15 @@ function view(c, H, k, y0, base, far, full) {
     c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, Y(y)); c.lineTo(FW, Y(y)); c.stroke();
     c.lineWidth = 4; c.strokeStyle = '#0b0f07'; c.strokeText(String(y), 6, Y(y) - 10);
     c.fillStyle = '#fff'; c.fillText(String(y), 6, Y(y) - 10);
+  }
+  if (!full) {
+    c.font = '700 15px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const names = [[0, FAIRWAY * 2, 'Fairway'], [(FAIRWAY + FIRST_CUT) / 2, FIRST_CUT - FAIRWAY, 'Cut'],
+      [(FIRST_CUT + FAIRWAY + 18) / 2, FAIRWAY + 18 - FIRST_CUT, 'Rough'], [(FAIRWAY + 18 + ROUGH_END) / 2, ROUGH_END - FAIRWAY - 18, 'Long']];
+    for (const [x, w, n] of names) { const px = X(x);
+      if (w * k < c.measureText(n).width + 6 || px + c.measureText(n).width / 2 > FW - 4) continue;
+      c.lineWidth = 4; c.strokeStyle = '#0b0f07'; c.strokeText(n, px, 14); c.fillStyle = '#fff'; c.fillText(n, px, 14); }
+    c.textAlign = 'left';
   }
   if (full) { c.fillStyle = '#fff'; c.beginPath(); c.arc(X(0), Y(0), 5, 0, 7); c.fill(); }
   else { c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2; c.strokeRect(1, 1, FW - 2, H - 2); }
@@ -334,7 +380,7 @@ function mark(c, o, x, y, s) {
 const lr = (yd) => (Math.abs(yd) < 0.5 ? '0' : `${Math.abs(yd).toFixed(Math.abs(yd) < 10 ? 1 : 0)} ${yd < 0 ? 'L' : 'R'}`);
 function table(res) {
   OPTS.forEach((o, i) => { document.getElementById('h' + i).innerHTML = shapeSVG(o) + ' ' + o.name; });
-  const BN = { g: ['b-g', 'Green'], o: ['b-o', 'Orange'], r: ['b-r', 'Red'] };
+  const BN = { l: ['b-l', 'Light'], g: ['b-g', 'Green'], o: ['b-o', 'Orange'], r: ['b-r', 'Red'] };
   const row = (label, f, cls = '') => `<tr><td>${label}</td>${res.map((r, i) => `<td class="${cls}">${f(r, i)}</td>`).join('')}</tr>`;
   document.getElementById('rows').innerHTML = [
     row('Green', (r) => `±${Math.round(r.b.green * BAR_HALF * DOWN_MS)} ms`),
