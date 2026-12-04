@@ -4089,6 +4089,54 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
   ok('the X on a mid-round result card goes to the next hole', /'click', goNext\);\n[\s\S]{0,400}res-close"\]'\), 'click', goNext\)/.test(uiT));
   // A new HUD kept the old hole's "already painted" caches, so Elevation could stay blank.
   ok('a rebuilt HUD forgets what the old one had painted', /this\._fbHTML = this\._elevHTML = this\._slopeHTML = this\._swingLabelKey = null;/.test(uiT));
+
+  // Matt's answers to the decision list (2026-12-04): 1 "MUST fix", 2 "fix", 3 "sure", 4 "the club a real
+  // golfer would be most likely to use", 5 "yes", 6 "yes".
+  {
+    const RN = await import('./render.js');
+    const rnS = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
+    // 1. A ball at rest that did not drop is never drawn in the hole, and the camera comes down near the pin.
+    ok('a ball at rest that did not drop is drawn clear of the cup', /if \(st\.ballRest\) \{[\s\S]{0,300}const clear = cupR \+ 3 \+ 1;/.test(rnS) && /ballRest: !this\.anim && !this\.waterBeat/.test(uiT));
+    ok('within 12 yd of the pin the camera takes the green\'s zoom on any ground', /const NEAR_PIN_ZOOM_YD = 12;/.test(uiT)
+      && /\(this\._mustPutt\(\) \|\| nearPin\) \? VIEW_W_GREEN_YDS/.test(uiT) && !/< 12\s*&& mustPutt\(surfaceAt/.test(uiT));
+    // 2. The ladder dots are white, not the flag's red, and are painted over the cup.
+    ok('the ladder dots are white with a dark edge, painted after the cup', RN.PALETTE.aim === '#ffffff' && RN.PALETTE.aim !== RN.PALETTE.pin
+      && rnS.indexOf('if (ladderDots) ladderDots();') > rnS.indexOf('ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.stroke();'));
+    ok('the tutorial says white dots (EN, ES)', /white dots/.test(STRINGS.en.tut_dots_h) && /blancos/.test(STRINGS.es.tut_dots_h));
+    // 3. A lip-out is named.
+    const pin = [0, 0];
+    ok('a path crossing the drawn hole is a lip-out; one passing wide is not',
+      SH.lippedOut([[-2, 0.2], [2, 0.2]], pin) && !SH.lippedOut([[-2, 0.5], [2, 0.5]], pin) && !SH.lippedOut([[0, 3]], pin));
+    ok('"Lipped out" is shown when the ball crossed the hole and stayed out', /lippedOut\(a\.res\.path \|\| a\.res\.runPath, this\.hole\.pin\)\) this\._showBanner\(t\('lip_out'\)/.test(uiT)
+      && !!STRINGS.en.lip_out && !!STRINGS.es.lip_out);
+    // 4. The club a real golfer would take: the driver only off the tee.
+    const id = (d, lie) => autoSelectClub(d, lie).id;
+    ok('the auto club: driver off the tee, never from the fairway, rough, sand, trees, or fescue',
+      id(400, 'tee') === 'driver' && id(400, 'fairway') === '3wood' && id(400, 'lightRough') === '5wood' && id(400, 'heavyRough') === '4iron'
+      && id(400, 'longRough') === '7iron' && id(400, 'fescue') === 'pwedge' && id(400, 'fairwayBunker') === '5iron' && id(400, 'trees') === '6iron'
+      && id(400, 'swamp') === 'pwedge');
+    ok('...a greenside bunker is always the sand wedge, and a short shot still takes the shortest club that reaches',
+      id(10, 'greensideBunker') === 'swedge' && id(60, 'greensideBunker') === 'swedge' && id(100, 'fairway') === 'pwedge' && id(139, 'fairway') === '6iron');
+    // 5. The aim never starts into a tree.
+    {
+      let blocked = 0; let fixed = 0;
+      for (const c of COURSES) for (const hh of c.holes) {
+        for (const at of [hh.tee, ...(hh.route || []).filter((_, i) => i % 3 === 1)]) {
+          const lie = H.surfaceAt(hh, at[0], at[1]);
+          const cl = autoSelectClub(H.distYd(at, hh.pin), lie);
+          if (CL.isPutter(cl)) continue;
+          const pinA = Math.atan2(hh.pin[0] - at[0], hh.pin[1] - at[1]);
+          const d = H.distYd(at, hh.pin);
+          const short = (a) => { const r = SH.resolveShot({ hole: hh, from: at, aimRad: a, club: cl, power: 1, mishitDeg: 0 }); return r.blocked && r.blocked.tree && r.blocked.p * r.carry < Math.min(d, r.carry) - 2; };
+          if (!short(pinA)) continue;
+          blocked++; if (!short(SH.startAim(hh, at, cl))) fixed++;
+        }
+      }
+      ok(`the aim starts on a clear line when the pin line hits a tree (${fixed} of ${blocked})`, blocked === 0 || fixed >= blocked * 0.9);
+    }
+    // 6. The water prompt waits for the player.
+    ok('the water prompt has no timer', !/WATER_ASK_MS/.test(uiT) && !/_takeWaterDrop\('before'\);\s*\n\s*return;/.test(uiT));
+  }
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);

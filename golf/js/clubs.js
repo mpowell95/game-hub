@@ -431,7 +431,8 @@ export const GREEN_FLOOR = { woods: 0.16, irons: 0.21, wedges: 0.26, putter: 0.2
  *
  *  Off the green it picks the shortest club that can still REACH at full power from this lie,
  *  which is what a golfer does: take enough club, not the most club. If nothing reaches, it hands
- *  over the driver and the player swings for as much as they can get. */
+ *  over the longest club that lie allows (`AUTO_LONGEST`), and a greenside bunker is always the
+ *  sand wedge. */
 export function autoSelectClub(distanceYd, lieKind) {
   // THE PUTTER IS OFFERED FROM THE COLLAR TOO, not only from the putting surface. Without this a
   // ball two feet off the green is handed the shortest club in the bag - a lob wedge, 50 yds - and
@@ -443,11 +444,37 @@ export function autoSelectClub(distanceYd, lieKind) {
   if (lockedToPutter(lieKind)) return distanceYd * 3 <= PUTTER_REACH_FT * 0.92 ? PUTTER : POWER_PUTTER;
   if (mustPutt(lieKind) && distanceYd * 3 <= PUTTER_REACH_FT * 0.92) return PUTTER;
   const reach = lieOf(lieKind).power;
-  for (let i = CLUBS.length - 1; i >= 0; i--) {
+  // THE CLUB A REAL GOLFER WOULD TAKE FROM THIS LIE (2026-12-04, Matt: "Recommend the club a real
+  // golfer would be most likely to use"). The longest club offered depends on the lie: the driver
+  // only off a tee, a fairway wood off short grass, a long iron from the rough, a wedge out of
+  // fescue, and a sand wedge in a greenside bunker. Inside that cap it is still the shortest club
+  // that reaches. The player can still pick any club with ^ / v.
+  const top = Math.max(0, CLUBS.findIndex((c) => c.id === (AUTO_LONGEST[lieKind] || '3wood')));
+  if (lieKind === 'greensideBunker') return CLUBS[top];
+  for (let i = CLUBS.length - 1; i > top; i--) {
     if (CLUBS[i].carry * reach >= distanceYd) return CLUBS[i];
   }
-  return CLUBS[0];
+  return CLUBS[top];
 }
+
+/** The longest club the auto-pick offers from each lie (see `autoSelectClub`). A lie missing
+ *  here gets the fairway's cap, the 3 wood. Only the tee hands over the driver. */
+export const AUTO_LONGEST = {
+  tee: 'driver',
+  fairway: '3wood',
+  fringe: '3wood',
+  pineStraw: '5wood',
+  wasteArea: '5wood',
+  lightRough: '5wood',
+  heavyRough: '4iron',
+  trees: '6iron',
+  fairwayBunker: '5iron',
+  longRough: '7iron',
+  fescue: 'pwedge',
+  tallGrass: 'pwedge',
+  swamp: 'pwedge',
+  greensideBunker: 'swedge',
+};
 
 /** Cycle the bag. `dir` +1 is MORE club (further), -1 is less.
  *

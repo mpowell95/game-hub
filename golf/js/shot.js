@@ -619,8 +619,28 @@ export function treeDropSpot(hole, at, back, pickClub) {
  *  OVER water (Fresh Pond 8) lands dry, so it still aims at the pin. The player can always re-aim. */
 export function startAim(hole, from, club) {
   const pinA = Math.atan2(hole.pin[0] - from[0], hole.pin[1] - from[1]);
-  if (!hole.terrain || !Array.isArray(hole.route) || !club || isPutter(club)) return pinA;
+  if (!club || isPutter(club)) return pinA;
   const d = distYd(from, hole.pin);
+  // NEVER START AIMED INTO A TREE (2026-12-04, Matt: "yes"; a screen test-play agent found the aim
+  // pointing through trees). On EVERY course: when a clean full shot at the pin would hit a tree short
+  // of where it is going, the aim starts on the clear line (5 deg steps, up to 70 deg either side)
+  // whose ball finishes nearest the pin, dry and in bounds. No clear line = the pin.
+  const treeShort = (r) => r.blocked && r.blocked.tree && r.blocked.p * r.carry < Math.min(d, r.carry) - 2;
+  const shotAt = (a) => resolveShot({ hole, from, aimRad: a, club, power: 1, mishitDeg: 0 });
+  if (treeShort(shotAt(pinA))) {
+    let best = null;
+    for (let k = 1; k <= 14; k++) {
+      for (const sgn of [1, -1]) {
+        const a = pinA + sgn * k * 5 * DEG;
+        const r = shotAt(a);
+        if (treeShort(r) || r.water || r.oob) continue;
+        const left = distYd(r.rest, hole.pin);
+        if (!best || left < best.left - 0.5) best = { a, left };
+      }
+    }
+    return best ? best.a : pinA;
+  }
+  if (!hole.terrain || !Array.isArray(hole.route)) return pinA;
   const lands = (a, len) => {
     for (let s2 = Math.max(20, len - 25); s2 <= len; s2 += 5) {
       const k = surfaceAt(hole, from[0] + Math.sin(a) * s2, from[1] + Math.cos(a) * s2);
@@ -1240,6 +1260,21 @@ export const GIMME_CATCH_YD = CUP_DRAW_YD + BALL_DRAW_HALF_YD;
  *  width (`DIE_SPEED`); faster than that it still needs the 0.30 ring (CUP_MAX_SPEED). Widening the
  *  whole catch past 15 ft was measured (20 ft putts 23 -> 47 % on Pine Valley) and is Matt's call. */
 export const HOLE_CATCH_YD = GIMME_CATCH_YD;
+
+/** A LIP-OUT (2026-12-04, Matt: "sure" to a cue): the ball's centre crossed the hole AS DRAWN
+ *  (`CUP_DRAW_YD`) and it did not drop - too fast, or past the gimme at the 0.30 yd catch. `path` is
+ *  a putt's `path` or a run-out's `runPath`; ui.js shows "Lipped out" when this is true and the ball
+ *  is not holed. */
+export function lippedOut(path, pin) {
+  if (!Array.isArray(path) || path.length < 2 || !pin) return false;
+  for (let i = 1; i < path.length; i++) {
+    const [ax, ay] = path[i - 1]; const [bx, by] = path[i];
+    const ex = bx - ax; const ey = by - ay; const L = ex * ex + ey * ey;
+    const u = L ? Math.max(0, Math.min(1, ((pin[0] - ax) * ex + (pin[1] - ay) * ey) / L)) : 0;
+    if (Math.hypot(ax + ex * u - pin[0], ay + ey * u - pin[1]) <= CUP_DRAW_YD) return true;
+  }
+  return false;
+}
 
 /** HOW FAR PAST THE HOLE A BALL MAY STILL BE RUNNING AND STILL DROP, in feet.
  *

@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } f
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -244,16 +244,13 @@ const WATER_HOLD_MS = 250;
 const WATER_RIPPLE_MS = 700;
 const WATER_REVEAL_MS = 220;
 const WATER_MOVE_MS = 450;
-/** How long the drop prompt waits before taking the default on its own.
- *
- *  IT TAKES "BEFORE THE WATER", WHICH IS EXACTLY WHAT THE GAME DID BEFORE THERE WAS A PROMPT - so
- *  nothing new can happen to a player who is not looking at the screen, and the ball can never be
- *  left hidden and unplayable by a prompt nobody answered. (It also keeps an automated probe from
- *  hanging on a modal.) The default is never the risky option: playing again from where you hit is
- *  the choice that can put you straight back in the same trouble, and that one is only ever taken
- *  deliberately. */
-const WATER_ASK_MS = 8000;
+/** THE WATER PROMPT WAITS FOR THE PLAYER (2026-12-04, Matt: "yes"). It used to take "before the
+ *  water" on its own after 8 s with nothing on screen counting down (a screen test-play agent). The
+ *  choice is the player's and nothing in a round needs a deadline, so it now waits for a tap. A
+ *  round left on the prompt is saved as it was before the splash (nothing is saved during the beat). */
 const CARET_GAP = 3;
+/** Within this many yards of the pin the camera comes down to the green's zoom, on any ground (2026-12-04). */
+const NEAR_PIN_ZOOM_YD = 12;
 const CARET_LEN = 11;
 const CARET_HALF = 5.5;
 /** How close (in radians of the dial) a caret has to be to a tick before that tick's LABEL steps
@@ -2584,6 +2581,8 @@ class GolfGame {
     // and a ball in the trees was simply yours to deal with.
     if (a.res && a.res.oob) this._showBanner(t('out_of_bounds'), t('oob_sub'));
     else if (a.res && a.res.penalty) this._showBanner(t('in_water'), t('penalty_stroke'));
+    // A LIP-OUT IS NAMED (2026-12-04, Matt: "sure"): the ball crossed the hole as drawn and stayed out.
+    else if (a.res && !a.res.holed && lippedOut(a.res.path || a.res.runPath, this.hole.pin)) this._showBanner(t('lip_out'), '');
     // ...and "in the trees" is any tree, not only the painted wood: a ball a tree just stopped, or
     // one resting under a crown / against a trunk / inside a stand, gets the same two buttons.
     // ...never on the green or its collar: a putt runs under the branches and nothing stops it, so
@@ -2643,9 +2642,7 @@ class GolfGame {
       return;
     }
     if (b.phase === 'ask') {
-      // The prompt answers itself if nobody does - see WATER_ASK_MS. It takes the default, which
-      // is what the game did before this prompt existed.
-      if (el >= WATER_ASK_MS) this._takeWaterDrop('before');
+      // The prompt waits for a tap: no timer (see "THE WATER PROMPT WAITS FOR THE PLAYER" above).
       return;
     }
     if (b.phase === 'move') {
@@ -2726,7 +2723,7 @@ class GolfGame {
   _showBanner(name, sub) {
     const el = document.createElement('div');
     el.className = 'gf-banner';
-    el.innerHTML = `<b>${esc(name)}</b><span>${esc(sub)}</span>`;
+    el.innerHTML = `<b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`;
     this.rootEl.appendChild(el);
     setTimeout(() => { if (el.parentNode) el.remove(); }, 2500);
   }
@@ -3055,7 +3052,10 @@ class GolfGame {
     // 95 yds of screen puts it in 2 % of the frame with a sub-pixel break. It eases between the
     // two rather than snapping, except on the first frame of a hole, so walking onto the green
     // reads as the camera coming down to you.
-    const wantW = this._mustPutt() ? VIEW_W_GREEN_YDS : VIEW_W_YDS;
+    // ...and a ball within NEAR_PIN_ZOOM_YD of the pin on any ground (2026-12-04): at the 95 yd view a
+    // ball 2 ft from the hole is drawn sitting in it.
+    const nearPin = this.ball && this.hole && distYd(this.ball, this.hole.pin) < NEAR_PIN_ZOOM_YD;
+    const wantW = (this._mustPutt() || nearPin) ? VIEW_W_GREEN_YDS : VIEW_W_YDS;
     this.cam.setWidth(snap ? wantW : this.cam.widthYds + (wantW - this.cam.widthYds) * 0.18);
     // The ball sits LOW in the frame so the player sees up the hole toward the green. 0.5 puts it
     // about a quarter of the way up the screen, which is what makes the aim ladder's far dots
@@ -3268,10 +3268,10 @@ class GolfGame {
           this.cam.y += (camY - this.cam.y) * 0.055;
           // A BALL RUNNING UP TO THE HOLE IS SEEN AT THE GREEN'S ZOOM (2026-12-04, the screen test-play
           // agent): at the 95 yd view the hole is drawn ~1 yd wide and the ball 1.4, so a chip stopping
-          // 2 ft away looked IN until the camera came down after it stopped. Within 12 yd of the pin, on
-          // the green or its collar, the zoom comes down while it rolls.
-          if (Math.hypot(ballPos[0] - this.hole.pin[0], ballPos[1] - this.hole.pin[1]) < 12
-            && mustPutt(surfaceAt(this.hole, ballPos[0], ballPos[1]))) {
+          // 2 ft away looked IN until the camera came down after it stopped. Within NEAR_PIN_ZOOM_YD of
+          // the pin, on ANY ground (a bunker or rough shot too, 2026-12-04, Matt: "wow, MUST fix"), the
+          // zoom comes down while it rolls, and stays down at rest (`_aimCamera`).
+          if (Math.hypot(ballPos[0] - this.hole.pin[0], ballPos[1] - this.hole.pin[1]) < NEAR_PIN_ZOOM_YD) {
             this.cam.setWidth(this.cam.widthYds + (VIEW_W_GREEN_YDS - this.cam.widthYds) * 0.12);
           }
           this.cam.clamp();
@@ -3386,6 +3386,7 @@ class GolfGame {
       // the ball he is standing over does.
       golfer: !this.holed && !this.waterBeat && !(putting && !this.anim),
       golferAt: this.ball,
+      ballRest: !this.anim && !this.waterBeat,
       trace: this.anim ? null : this.trace,
       swingPose,
       golferPutt: putting,                                 // a short stroke, not a full swing (2026-12-04)
