@@ -2814,9 +2814,12 @@ class GolfGame {
     // IN MPH (2026-12-03 review: "wind has no unit"). The game's wind is 0-2.0 units; one unit
     // pushes a 7 iron about as far sideways as a 10 mph crosswind is usually said to, so it reads
     // as x10 mph. An approximation of the game's own scale, not a measurement.
-    this.el.wind.textContent = `${Math.round(w.speed * WIND_MPH_PER_UNIT)} ${t('mph')}`;
+    const mph = Math.round(w.speed * WIND_MPH_PER_UNIT);
+    this.el.wind.textContent = `${mph} ${t('mph')}`;
     // On a course map the screen is north up, so the hole's own directions turn by its bearing.
-    this.el.windarrow.innerHTML = windArrow((w.bearing + (this.cam ? this.cam.phi || 0 : 0)) * (180 / Math.PI), !(w.speed > 0));
+    // A wind that ROUNDS to 0 mph is drawn calm (2026-12-04, the screen test-play agent: Pine Valley 2
+    // showed an arrow with "0 mph").
+    this.el.windarrow.innerHTML = windArrow((w.bearing + (this.cam ? this.cam.phi || 0 : 0)) * (180 / Math.PI), !(mph > 0));
     // AND IT IS HIDDEN ON A PUTT. `shot.js` applies no wind to `simulatePutt` at all - deliberately,
     // because wind does not move a rolling ball meaningfully and it would make the break unreadable
     // - so a wind panel over a putt is a number that cannot affect anything the player is about to
@@ -3164,6 +3167,17 @@ class GolfGame {
           const g = groundPoint(q, len, r.apex, r.landedOn);
           const u = len > 0 ? g.along / len : 0;
           ballPos = [r.landing[0] + dx * u, r.landing[1] + dy * u];
+          // ALONG THE REAL PATH (2026-12-04): the run-out curves on slopes; drawing it straight put the
+          // ball up to 2.6 yd from where the game had it, so what was SEEN crossing the hole was not what
+          // counted. `runPath` is the walk the game decided on; the same timing, measured along it.
+          const rp = r.runPath;
+          if (rp && rp.length > 1 && Math.hypot(rp[rp.length - 1][0] - end[0], rp[rp.length - 1][1] - end[1]) < 0.6) {
+            if (!this.anim.rpLen) { let L = 0; this.anim.rpLen = [0]; for (let i = 1; i < rp.length; i++) { L += Math.hypot(rp[i][0] - rp[i - 1][0], rp[i][1] - rp[i - 1][1]); this.anim.rpLen.push(L); } }
+            const cum = this.anim.rpLen; const want = Math.max(0, Math.min(1, u)) * cum[cum.length - 1];
+            let i = 1; while (i < cum.length - 1 && cum[i] < want) i++;
+            const seg = cum[i] - cum[i - 1]; const f = seg > 0 ? (want - cum[i - 1]) / seg : 1;
+            ballPos = [rp[i - 1][0] + (rp[i][0] - rp[i - 1][0]) * f, rp[i - 1][1] + (rp[i][1] - rp[i - 1][1]) * f];
+          }
           height = g.height;
         }
         // THE CAMERA LOCKS ON IN FLIGHT AND THEN TRAILS THE BALL THROUGH THE RUN-OUT.
@@ -3191,6 +3205,14 @@ class GolfGame {
         } else {
           this.cam.x += (camX - this.cam.x) * 0.055;
           this.cam.y += (camY - this.cam.y) * 0.055;
+          // A BALL RUNNING UP TO THE HOLE IS SEEN AT THE GREEN'S ZOOM (2026-12-04, the screen test-play
+          // agent): at the 95 yd view the hole is drawn ~1 yd wide and the ball 1.4, so a chip stopping
+          // 2 ft away looked IN until the camera came down after it stopped. Within 12 yd of the pin, on
+          // the green or its collar, the zoom comes down while it rolls.
+          if (Math.hypot(ballPos[0] - this.hole.pin[0], ballPos[1] - this.hole.pin[1]) < 12
+            && mustPutt(surfaceAt(this.hole, ballPos[0], ballPos[1]))) {
+            this.cam.setWidth(this.cam.widthYds + (VIEW_W_GREEN_YDS - this.cam.widthYds) * 0.12);
+          }
           this.cam.clamp();
         }
         if (el >= this.anim.dur + roll) { this.ball = [...ballPos]; this._settleShot(); this._aimCamera(false); }
@@ -3305,6 +3327,7 @@ class GolfGame {
       golferAt: this.ball,
       trace: this.anim ? null : this.trace,
       swingPose,
+      golferPutt: putting,                                 // a short stroke, not a full swing (2026-12-04)
       aimRad: this.aimRad,
       hideAim: !!this.anim || this.holed || !!this.waterBeat,
       aimDots: putting ? null : aimDots(this._activeClub(), this._lie()),

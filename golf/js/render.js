@@ -2057,7 +2057,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
     // shots every way. The aim's direction ON SCREEN goes in, and he stands where a right-hander stands.
     const aimA = st.aimRad || 0;
     const [tx, ty] = P(anchor[0] + Math.sin(aimA) * 10, anchor[1] + Math.cos(aimA) * 10);
-    drawGolfer(ctx, gx, gy, Math.max(GOLFER_MIN_PX, GOLFER_YD * cam.ppy), st.swingPose || 0, [tx - ax, ty - ay]);
+    drawGolfer(ctx, gx, gy, Math.max(GOLFER_MIN_PX, GOLFER_YD * cam.ppy), st.swingPose || 0, [tx - ax, ty - ay], !!st.golferPutt);
   }
 
   // --- the ball, and its shadow ---------------------------------------------
@@ -2242,7 +2242,7 @@ export const GOLFER_MIN_PX = 18;
  *  and the brim, hands and club are on the ball's side. The club runs from his hands to the ball at
  *  address and impact, away from the target at the top of the backswing, toward it at the finish.
  *  `pose` 0 address, 1 top of the backswing, 2 impact, 3 finish (ui.js's _frame drives it). */
-export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1]) {
+export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1], putt = false) {
   const al = Math.hypot(aim[0], aim[1]) || 1;
   const dx = aim[0] / al; const dy = aim[1] / al;             // the target, on screen (y down)
   // Golfer -> ball, on screen: the aim turned a quarter clockwise on the ground. In screen pixels
@@ -2250,8 +2250,9 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1]) {
   const fx = -dy; const fy = dx;
   const u = h / 16;                                           // one block
   // His feet, half his height from the ball; further when the ball is UP the screen from him (it would
-  // sit behind his body), so the ball is never hidden.
-  const dist = h * (0.5 + Math.max(0, -fy) * 0.55);
+  // sit behind his body), so the ball is never hidden. 0.55 left his cap on the ball on a putt going
+  // LEFT on screen (2026-12-04, the screen test-play agent, Bay Club 4): 0.8 clears it by a ball.
+  const dist = h * (0.5 + Math.max(0, -fy) * 0.8);
   const gx = bx - fx * dist; const gy = by - fy * dist;
   const sx = fx >= 0 ? 1 : -1;                                // which way he faces: toward the ball
   const R = (x0, y0, w, hh) => [gx + (sx > 0 ? x0 : -x0 - w) * u, gy + y0 * u, w * u, hh * u];
@@ -2282,12 +2283,21 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1]) {
   // skin against the white polo) to skin-coloured HANDS, a black GRIP, a steel shaft with a black edge
   // thick enough to see at the green's 22 px, and a dark iron HEAD set just behind the ball (heel to
   // toe across the line, the face looking at the target), so the ball stays in view.
-  const hands = pose === 1 ? [gx + (-dx * 2 - sx * 0.5) * u, gy - 12 * u] : pose === 3 ? [gx + (dx * 2 + sx * 0.5) * u, gy - 12.5 * u]
-    : [gx + sx * 4.4 * u, gy - 6 * u];
+  // THE CLUB POINTS AWAY FROM THE TARGET AT THE TOP AND TOWARD IT AT THE FINISH, UP OR DOWN THE SCREEN
+  // TOO (2026-12-04, the screen test-play agent): the head was always drawn ABOVE the hands in both,
+  // so a shot straight up or down the screen showed the same picture twice. A PUTT is a short stroke
+  // along the line at the ball (it finished in a full overhead swing).
   const hw = Math.max(5, 3 * u); const hh = Math.max(2.5, 1.4 * u);       // the head, its long side
-  const head = pose === 1 ? [hands[0] - dx * 7 * u, hands[1] - 5 * u - Math.abs(dy) * 2 * u]
-    : pose === 3 ? [hands[0] + dx * 6 * u, hands[1] - 6 * u - Math.abs(dy) * 2 * u]
-    : [bx - dx * (4 + hh / 2), by - dy * (4 + hh / 2)];
+  const address = [bx - dx * (4 + hh / 2), by - dy * (4 + hh / 2)];
+  const sway = putt ? (pose === 1 ? -1 : pose === 3 ? 1 : 0) * Math.max(4, 3 * u) : 0;
+  const hands = putt ? [gx + sx * 4.4 * u + dx * sway * 0.3, gy - 6 * u + dy * sway * 0.3]
+    : pose === 1 ? [gx + (-dx * 2 - sx * 0.5) * u, gy - 12 * u - dy * 1.5 * u]
+    : pose === 3 ? [gx + (dx * 2 + sx * 0.5) * u, gy - 12.5 * u + dy * 1.5 * u]
+    : [gx + sx * 4.4 * u, gy - 6 * u];
+  const head = putt ? [address[0] + dx * sway, address[1] + dy * sway]
+    : pose === 1 ? [hands[0] - (dx * 7 + sx * 5 * Math.abs(dy)) * u, hands[1] - dy * 6 * u - 4 * u]   // out behind his back
+    : pose === 3 ? [hands[0] + (dx * 6 + sx * 5 * Math.abs(dy)) * u, hands[1] + dy * 6 * u - 4 * u]   // out in front
+    : address;
   const shoulder = [gx + sx * 0.6 * u, gy - 9.2 * u];
   const line = (a, b, w, col) => {
     ctx.strokeStyle = col; ctx.lineWidth = w;
@@ -2300,7 +2310,7 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1]) {
     line(hands, head, Math.max(1.2, u * 0.75), '#c9ced4');
     line(hands, lerp(hands, head, 0.22), Math.max(1.4, u * 0.9), '#1d2126');   // the grip
     // The head: its long side across the line (along golfer -> ball) at address; flat when swung.
-    const along = pose === 1 || pose === 3 || Math.abs(fx) >= Math.abs(fy);
+    const along = swung || Math.abs(fx) >= Math.abs(fy);
     const w = along ? hw : hh; const h2 = along ? hh : hw;
     box([head[0] - w / 2 - o, head[1] - h2 / 2 - o, w + 2 * o, h2 + 2 * o], ink);
     box([head[0] - w / 2, head[1] - h2 / 2, w, h2], '#4a5058');
@@ -2312,12 +2322,13 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1]) {
     line(shoulder, hands, aw + 2 * o, ink);
     line(shoulder, hands, aw, '#e2b56a');                     // a bare arm
   };
-  if (pose === 1 || pose === 3) club();                       // behind him at the top and the finish
+  const swung = !putt && (pose === 1 || pose === 3);
+  if (swung) club();                                          // behind him at the top and the finish
   // The outline first (every block grown by `o`), then the colours.
   for (const [r] of PARTS) { const [x, y, w, hh2] = R(...r); box([x - o, y - o, w + 2 * o, hh2 + 2 * o], ink); }
   for (const [r, fill] of PARTS) box(R(...r), fill);
   arm();
-  if (pose !== 1 && pose !== 3) club();
+  if (!swung) club();
   // Hands, gripping, last: skin, so they show against the white polo.
   const g = Math.max(2, 1.9 * u);
   box([hands[0] - g / 2 - o, hands[1] - g / 2 - o, g + 2 * o, g + 2 * o], ink);

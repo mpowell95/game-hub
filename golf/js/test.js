@@ -2771,9 +2771,57 @@ console.log('\n-- 17. inside the first red dot, a putt over the hole is IN (2026
     return SH.simulatePutt({ hole: h, from, aimRad: a, power: SH.puttPowerFor(ft * 1.5, rangeFt), rangeFt });
   };
   ok('a 10 ft putt crossing the edge of the drawn hole drops', wide(10, 0.5).holed);
-  ok('...a 20 ft one on the same line does NOT (the old 0.30 catch past the first dot)', !wide(20, 0.5).holed);
+  // PAST THE GIMME a ball rolling ACROSS the drawn hole's edge at pace still needs the 0.30 ring (widening
+  // it doubles 20 ft putts: Matt's call, asked 2026-12-04); a ball DYING on the drawn hole drops (below).
+  ok('...a 20 ft one crossing the edge at pace does NOT (yet)', !wide(20, 0.5).holed);
+  ok('...and a 20 ft one rammed over the middle does NOT', !SH.simulatePutt({ hole: h, from: [h.pin[0], h.pin[1] - 20 / SH.FT_PER_YD], aimRad: 0, power: 1, rangeFt }).holed);
   ok('...and one clear of the drawn hole still misses', !wide(10, 0.75).holed);
-  ok('cupCheck still defaults to the 0.30 catch (full shots)', !SH.cupCheck(h, h.pin[0] + 0.4, h.pin[1], 0.5));
+  ok('cupCheck: a ball dying on the drawn hole drops, one beyond it does not', SH.cupCheck(h, h.pin[0] + 0.55, h.pin[1], 0.5) && !SH.cupCheck(h, h.pin[0] + 0.65, h.pin[1], 0.5));
+  const src = fs.readFileSync(new URL('./shot.js', import.meta.url), 'utf8');
+  ok('...a ball pitching on the fly keeps the 0.30 catch', /holedOnTheFly = !blocked && cupCheck\(hole, landing\[0\], landing\[1\], 0, CUP_MAX_SPEED, CUP_CAPTURE_YD\)/.test(src));
+  // A BALL THAT STOPS ON THE DRAWN HOLE IS IN, from any length and off any club (putts 16-60 ft, run-outs).
+  {
+    const bad = [];
+    for (const c of COURSES) for (const hh of c.holes.slice(0, 6)) {
+      const hole = { ...hh, pin: [...hh.pin] };
+      for (const ft of [18, 25, 40]) for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3 + 0.2; const from = [hole.pin[0] + Math.sin(a) * ft / 3, hole.pin[1] + Math.cos(a) * ft / 3];
+        const base = Math.atan2(hole.pin[0] - from[0], hole.pin[1] - from[1]);
+        for (const d of [-2, 0, 2]) for (const mul of [0.97, 1.0, 1.03]) {
+          const r = SH.simulatePutt({ hole, from, aimRad: base + d * Math.PI / 180, power: SH.puttPowerFor(ft * mul, rangeFt), rangeFt });
+          if (!r.holed && Math.hypot(r.rest[0] - hole.pin[0], r.rest[1] - hole.pin[1]) <= SH.HOLE_CATCH_YD) bad.push(`${c.id} ${hh.n} ${ft}ft`);
+        }
+        for (const yd of [3, 6, 10]) {
+          const st = [hole.pin[0] + Math.sin(a) * yd, hole.pin[1] + Math.cos(a) * yd];
+          const r = SH.rollWatchingCup(hole, st, Math.atan2(hole.pin[0] - st[0], hole.pin[1] - st[1]), yd);
+          if (!r.holed && Math.hypot(r.rest[0] - hole.pin[0], r.rest[1] - hole.pin[1]) <= SH.HOLE_CATCH_YD) bad.push(`${c.id} ${hh.n} run-out ${yd}yd`);
+        }
+      }
+    }
+    ok('[KNOWN-BUG PROBE] no putt or run-out ever STOPS on the drawn hole and stays out', bad.length === 0, bad.slice(0, 5).join('; '));
+  }
+  // WHAT THE PLAYER SEES IS WHAT COUNTS (2026-12-04, Matt: "Those agents are what should tell me there's an
+  // issue"). Every green of every course in the picker, every cup: inside the gimme, a putt whose drawn ball
+  // touches the drawn hole at any moment must be holed. Swept from 4 sides, 3 lengths, 3 lines, 2 paces.
+  {
+    let checked = 0; const bad = [];
+    for (const c of COURSES) for (const hh of c.holes) for (const pin of (hh.pins && hh.pins.length ? hh.pins : [hh.pin])) {
+      const hole = { ...hh, pin: [...pin] };
+      for (let k = 0; k < 4; k++) for (const ft of [3, 8, 14]) {
+        const a = k * Math.PI / 2 + 0.4; const yd = ft / SH.FT_PER_YD;
+        const from = [pin[0] + Math.sin(a) * yd, pin[1] + Math.cos(a) * yd];
+        const base = Math.atan2(pin[0] - from[0], pin[1] - from[1]);
+        for (const d of [-4, 0, 4]) for (const mul of [1.0, 1.6]) {
+          const r = SH.simulatePutt({ hole, from, aimRad: base + d * Math.PI / 180, power: Math.min(1, SH.puttPowerFor(ft * mul, rangeFt)), rangeFt });
+          const near = Math.min(...r.path.map((q) => Math.hypot(q[0] - pin[0], q[1] - pin[1])));
+          checked++;
+          if (near <= SH.GIMME_CATCH_YD - 1e-6 && !r.holed) bad.push(`${c.id} ${hh.n} ${ft}ft ${d}deg x${mul} (${near.toFixed(2)} yd)`);
+        }
+      }
+    }
+    ok(`[KNOWN-BUG PROBE] inside the gimme, every putt that visibly touches the hole drops (${checked} putts, every course and cup)`,
+      bad.length === 0, bad.slice(0, 5).join('; '));
+  }
 }
 
 console.log('\n-- 18. the cup holds a ball running up to CUP_PAST_FT past it (2026-09-08) --');
@@ -3919,6 +3967,9 @@ console.log('\n-- 29. MATT\'S 2026-12-03 NOTES: woods, golfer, swipe, map view -
   ok('the golfer is drawn at his real height (GOLFER_YD at the camera\'s scale, never under GOLFER_MIN_PX)', /drawGolfer\(ctx, gx, gy, Math\.max\(GOLFER_MIN_PX, GOLFER_YD \* cam\.ppy\)/.test(rnSrc));
   // 2026-12-04, Matt: "it doesn't look like he's holding a golf club at all". An arm to his hands, a grip,
   // and a dark head set behind the ball (not a white square on it).
+  ok('the golfer putts with a short stroke and swings away from / toward the target up and down the screen too',
+    /drawGolfer\(ctx, gx, gy, Math\.max\(GOLFER_MIN_PX, GOLFER_YD \* cam\.ppy\), st\.swingPose \|\| 0, \[tx - ax, ty - ay\], !!st\.golferPutt\)/.test(rnSrc)
+    && /hands\[1\] - dy \* 6 \* u - 4 \* u/.test(rnSrc) && /hands\[1\] \+ dy \* 6 \* u - 4 \* u/.test(rnSrc));
   ok('the golfer has an arm, a grip, and a dark club head behind the ball',
     /const arm = \(\) =>/.test(rnSrc) && /\/\/ the grip/.test(rnSrc) && /'#4a5058'/.test(rnSrc) && /bx - dx \* \(4 \+ hh \/ 2\)/.test(rnSrc));
   ok('a touch at the screen\'s edge cannot start the phone\'s back/forward swipe during play', /t\.clientX < EDGE_PX \|\| t\.clientX > window\.innerWidth - EDGE_PX\)\) ev\.preventDefault\(\)/.test(uiS));

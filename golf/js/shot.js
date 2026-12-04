@@ -727,9 +727,13 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
 
   const landedOn = surfaceAt(hole, landing[0], landing[1]);
   let rollYd = blocked ? 0 : carry * rollFactor(landedOn, club);
+  // THE RUN-OUT'S REAL PATH (2026-12-04): ui.js used to draw a straight line from landing to rest while
+  // the ball curved on slopes (up to 2.6 yd apart), so what was drawn crossing the hole was not what the
+  // game decided. Kept every 4th step (0.2 yd) as `runPath`; ui.js animates along it.
+  const runPath = trace || [];
 
   // A ball pitching straight into the cup is in, whatever club sent it.
-  const holedOnTheFly = !blocked && cupCheck(hole, landing[0], landing[1], 0);
+  const holedOnTheFly = !blocked && cupCheck(hole, landing[0], landing[1], 0, CUP_MAX_SPEED, CUP_CAPTURE_YD, false);
   // THE RUN-OUT FOLLOWS THE BALL, NOT THE AIM LINE (2026-09-08). `flightPoint` puts the lateral
   // miss on `p * p`, so a ball that has curved is not travelling along `aimRad` when it lands - its
   // heading is the slope of that curve at p = 1, `atan(2 * sideYd / carry)`. This did not matter
@@ -744,7 +748,7 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   }
   const rolled = holedOnTheFly
     ? { rest: [...landing], holed: true }
-    : rollWatchingCup(hole, landing, rollRad, rollYd, trace);
+    : rollWatchingCup(hole, landing, rollRad, rollYd, runPath);
   let rest = rolled.rest;
   let restOn = surfaceAt(hole, rest[0], rest[1]);
 
@@ -923,6 +927,7 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
     carry, apex, sideYd, aimRad, blocked, wind, penalty, water, oob,
     landing, landedOn, rollYd, rest, restOn,
     holed: rolled.holed,
+    runPath: [landing, ...runPath.filter((q, i) => (i & 3) === 3), ...(runPath.length ? [runPath[runPath.length - 1]] : [])],
     travelledYd: distYd(from, rest),
     flightMs: flightMs(carry) * (blocked ? p : 1),
     // The ground phase is a real, watchable part of the shot, not a jump to the rest position.
@@ -1203,6 +1208,13 @@ export const BALL_DRAW_HALF_YD = 0.25;
  *  the ball across the hole's edge on screen, and stayed out. Only inside `puttGimmeFt()`; every
  *  longer putt and every full shot keeps CUP_CAPTURE_YD. */
 export const GIMME_CATCH_YD = CUP_DRAW_YD + BALL_DRAW_HALF_YD;
+/** A BALL THAT DIES ON THE DRAWN HOLE DROPS, FROM ANY LENGTH (2026-12-04, the screen test-play agent:
+ *  22 ft putts on Bay Club 4, Pine Valley 3, and Fresh Pond 7 STOPPED on the drawn hole, "1.0 ft", and
+ *  needed another putt; Matt's rule, 2026-09: "a ball that DIES over the cup drops"). Past the gimme a
+ *  rolling ball whose drawn self touches the drawn hole drops when it is slow enough to stop within that
+ *  width (`DIE_SPEED`); faster than that it still needs the 0.30 ring (CUP_MAX_SPEED). Widening the
+ *  whole catch past 15 ft was measured (20 ft putts 23 -> 47 % on Pine Valley) and is Matt's call. */
+export const HOLE_CATCH_YD = GIMME_CATCH_YD;
 
 /** HOW FAR PAST THE HOLE A BALL MAY STILL BE RUNNING AND STILL DROP, in feet.
  *
@@ -1259,9 +1271,12 @@ export function puttGimmeFt() { return puttRangeFt() * 0.25; }
  *  `maxSpeed` is the pace it may be doing and still drop; `simulatePutt` passes `Infinity` for a
  *  putt struck from inside `puttGimmeFt()`. Every other caller gets `CUP_MAX_SPEED`, so a wood
  *  running over the hole at pace still stays out - that rule is Matt's too and is unchanged. */
-export function cupCheck(hole, x, y, speed, maxSpeed = CUP_MAX_SPEED, catchYd = CUP_CAPTURE_YD) {
-  return Math.hypot(x - hole.pin[0], y - hole.pin[1]) <= catchYd && speed <= maxSpeed;
+export function cupCheck(hole, x, y, speed, maxSpeed = CUP_MAX_SPEED, catchYd = CUP_CAPTURE_YD, die = true) {
+  const d = Math.hypot(x - hole.pin[0], y - hole.pin[1]);
+  return (d <= catchYd && speed <= maxSpeed) || (die && d <= HOLE_CATCH_YD && speed <= DIE_SPEED);
 }
+/** The pace at which a ball stops within the drawn hole's width: it dies there (see HOLE_CATCH_YD). */
+export const DIE_SPEED = Math.sqrt(2 * PUTT_DECEL * HOLE_CATCH_YD);
 
 /** REAL GROUND (2026-12-02, Matt: "Check the bounce/rollout as well. It should be realistic").
  *
@@ -1400,7 +1415,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
       dx = -gr[0] / gm; dy = -gr[1] / gm; v2 = 0.004; trickles++;
     }
     const speed = Math.sqrt(v2);
-    if (cupCheck(hole, x, y, speed)) return { rest: [x, y], holed: true };
+    if (cupCheck(hole, x, y, speed)) { if (trace) trace.push([...hole.pin]); return { rest: [...hole.pin], holed: true }; }   // into the cup, as drawn
     if (real && here !== 'green') {
       const gr = terrainGrade(hole, x, y);
       const along = -(gr[0] * dx + gr[1] * dy);             // downhill grade in the direction of travel
@@ -1576,7 +1591,8 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
   // putt is inside the cup's own radius by then, so the arrival distance would exempt all of them.
   const gimme = distYd(from, hole.pin) * FT_PER_YD <= puttGimmeFt();
   const maxSpeed = gimme ? Infinity : CUP_MAX_SPEED;
-  // ...and the ball only has to TOUCH the hole as drawn (`GIMME_CATCH_YD`, 2026-12-04).
+  // ...and inside it the ball only has to TOUCH the hole as drawn (`GIMME_CATCH_YD`, 2026-12-04); past it
+  // a ball dying on the drawn hole drops too (cupCheck's `die`).
   const catchYd = gimme ? GIMME_CATCH_YD : CUP_CAPTURE_YD;
 
   // A ball already sitting over the cup is in. Checked BEFORE the speed break below, because a
