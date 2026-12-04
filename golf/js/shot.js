@@ -1188,6 +1188,22 @@ export function avgPuttDrag(hole, from, aimRad, distanceYd) {
 export const CUP_RADIUS_YD = 0.12;
 export const CUP_CAPTURE_YD = 0.30;
 
+/** The cup as DRAWN, yards across its radius (render.js paints it at this, never under 4 px).
+ *  0.6 (v1698) read as "massive" on the green (Matt, 2026-12-03: "now when i'm putting, it looks
+ *  massive": 7 px against the 3 px ball); 0.36 is 4.2 px there, a little over the 3.5 px it catches. */
+export const CUP_DRAW_YD = 0.36;
+/** Half the ball as drawn at the putting view: render.js paints it 6 px square, and the green view
+ *  is `VIEW_W_GREEN_YDS` 34 yd across a ~400 px phone, 11.8 px a yard: 3 px = 0.25 yd. */
+export const BALL_DRAW_HALF_YD = 0.25;
+/** INSIDE THE FIRST RED DOT, A BALL THAT TOUCHES THE HOLE AS DRAWN DROPS (2026-12-04, Matt: "Putting
+ *  is messed up. We had made it so very short putts couldn't be missed. But that seems to have been
+ *  disabled"). His rule (2026-09-07) is "ANY putt within that distance that goes over the hole
+ *  counts", and the catch was still the 0.30 yd ring while the hole is DRAWN at 0.36 and the ball 3 px
+ *  either side of its centre: his 3.2 ft putt on Fresh Pond 7 (Dec 3) passed 0.38 yd from the cup,
+ *  the ball across the hole's edge on screen, and stayed out. Only inside `puttGimmeFt()`; every
+ *  longer putt and every full shot keeps CUP_CAPTURE_YD. */
+export const GIMME_CATCH_YD = CUP_DRAW_YD + BALL_DRAW_HALF_YD;
+
 /** HOW FAR PAST THE HOLE A BALL MAY STILL BE RUNNING AND STILL DROP, in feet.
  *
  *  **4.0 ft -> 8.0 ft on 2026-09-08.** Matt, from a playtest, with the screen in front of him:
@@ -1243,8 +1259,8 @@ export function puttGimmeFt() { return puttRangeFt() * 0.25; }
  *  `maxSpeed` is the pace it may be doing and still drop; `simulatePutt` passes `Infinity` for a
  *  putt struck from inside `puttGimmeFt()`. Every other caller gets `CUP_MAX_SPEED`, so a wood
  *  running over the hole at pace still stays out - that rule is Matt's too and is unchanged. */
-export function cupCheck(hole, x, y, speed, maxSpeed = CUP_MAX_SPEED) {
-  return Math.hypot(x - hole.pin[0], y - hole.pin[1]) <= CUP_CAPTURE_YD && speed <= maxSpeed;
+export function cupCheck(hole, x, y, speed, maxSpeed = CUP_MAX_SPEED, catchYd = CUP_CAPTURE_YD) {
+  return Math.hypot(x - hole.pin[0], y - hole.pin[1]) <= catchYd && speed <= maxSpeed;
 }
 
 /** REAL GROUND (2026-12-02, Matt: "Check the bounce/rollout as well. It should be realistic").
@@ -1558,7 +1574,10 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
   // within that distance that goes over the hole counts." See `puttGimmeFt` above. It is measured
   // from where the putt is STRUCK, not from where the ball happens to be as it arrives - every
   // putt is inside the cup's own radius by then, so the arrival distance would exempt all of them.
-  const maxSpeed = distYd(from, hole.pin) * FT_PER_YD <= puttGimmeFt() ? Infinity : CUP_MAX_SPEED;
+  const gimme = distYd(from, hole.pin) * FT_PER_YD <= puttGimmeFt();
+  const maxSpeed = gimme ? Infinity : CUP_MAX_SPEED;
+  // ...and the ball only has to TOUCH the hole as drawn (`GIMME_CATCH_YD`, 2026-12-04).
+  const catchYd = gimme ? GIMME_CATCH_YD : CUP_CAPTURE_YD;
 
   // A ball already sitting over the cup is in. Checked BEFORE the speed break below, because a
   // putt with exactly enough pace to reach the hole and die there would otherwise stop on the lip
@@ -1568,7 +1587,7 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
 
   while (t < MAX_T) {
     v = Math.hypot(vx, vy);
-    if (cupCheck(hole, x, y, v, maxSpeed)) { holed = true; break; }
+    if (cupCheck(hole, x, y, v, maxSpeed, catchYd)) { holed = true; break; }
     if (v <= 0.02) break;
     const g = slopeAt(hole, x, y);
     // The gradient points DOWNHILL, so the ball is pulled along it. Both components apply: a putt
@@ -1592,7 +1611,11 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
     // missed. It goes through `cupCheck` rather than repeating its arithmetic: the two used to be
     // separate copies, and a rule added to one of them (the gimme above) would have applied on
     // half the frames.
-    if (cupCheck(hole, x, y, Math.hypot(vx, vy), maxSpeed)) { holed = true; break; }
+    if (cupCheck(hole, x, y, Math.hypot(vx, vy), maxSpeed, catchYd)) { holed = true; break; }
+  }
+  // A ball caught at the hole's drawn edge runs on into the cup, so the picture ends in the hole.
+  if (holed && Math.hypot(x - hole.pin[0], y - hole.pin[1]) > CUP_CAPTURE_YD) {
+    x = hole.pin[0]; y = hole.pin[1]; path.push([x, y]);
   }
   const restOn = surfaceAt(hole, x, y);
   // A putt that runs out of bounds is stroke and distance too: back where it was struck, one on.

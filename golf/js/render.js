@@ -13,13 +13,11 @@
 import { polyOf, treesOf, greenBox, bboxOf, mulberry32, holeToWorld } from './holes.js';
 // The cup's DRAWN size comes from the physics constant, never a copy of it: the whole point of the
 // fix below is that the hole you see and the hole that captures are the same hole.
-import { CUP_CAPTURE_YD , PUTT_GAMMA } from './shot.js';
+import { CUP_CAPTURE_YD, CUP_DRAW_YD, PUTT_GAMMA } from './shot.js';
 
-/** The cup as DRAWN, yards across its radius (it catches at CUP_CAPTURE_YD; 2026-12-03). */
-// 0.6 (v1698) read as "massive" on the green (Matt, 2026-12-03: "now when i'm putting, it looks massive":
-// 7 px against the 3 px ball); 0.36 is 4.2 px there, a little over the 3.5 px it catches, and the
-// 4 px floor keeps it findable from the fairway.
-export const CUP_DRAW_YD = 0.36;
+/** The cup as DRAWN, yards across its radius: `shot.js` owns the number now (2026-12-04), because a
+ *  short putt's catch is sized from it (`GIMME_CATCH_YD`). */
+export { CUP_DRAW_YD };
 
 /** Course pixels per yard in the offscreen map. Low on purpose: this IS the pixel size. */
 export const MAP_PPY = 2.4;
@@ -2278,28 +2276,52 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1]) {
   // His shadow on the grass (the trees' sun, upper left: thrown right and down a little).
   ctx.fillStyle = 'rgba(0,0,0,0.24)';
   ctx.beginPath(); ctx.ellipse(gx + 1.2 * u, gy - 0.2 * u, 5 * u, 1.6 * u, 0, 0, Math.PI * 2); ctx.fill();
-  // Hands and club head, by pose: at the ball, or swung away from / toward the target.
+  // A CLUB IN HIS HANDS (2026-12-04, Matt: "it doesn't look like he's holding a golf club at all"):
+  // until v1720 the club was a hairline silver line from a white square floating on his white polo,
+  // with no arms, and a white head that looked like a second ball. Now an ARM from his shoulder (bare,
+  // skin against the white polo) to skin-coloured HANDS, a black GRIP, a steel shaft with a black edge
+  // thick enough to see at the green's 22 px, and a dark iron HEAD set just behind the ball (heel to
+  // toe across the line, the face looking at the target), so the ball stays in view.
   const hands = pose === 1 ? [gx + (-dx * 2 - sx * 0.5) * u, gy - 12 * u] : pose === 3 ? [gx + (dx * 2 + sx * 0.5) * u, gy - 12.5 * u]
-    : [gx + sx * 3.6 * u, gy - 6.4 * u];
+    : [gx + sx * 4.4 * u, gy - 6 * u];
+  const hw = Math.max(5, 3 * u); const hh = Math.max(2.5, 1.4 * u);       // the head, its long side
   const head = pose === 1 ? [hands[0] - dx * 7 * u, hands[1] - 5 * u - Math.abs(dy) * 2 * u]
-    : pose === 3 ? [hands[0] + dx * 6 * u, hands[1] - 6 * u - Math.abs(dy) * 2 * u] : [bx, by];
+    : pose === 3 ? [hands[0] + dx * 6 * u, hands[1] - 6 * u - Math.abs(dy) * 2 * u]
+    : [bx - dx * (4 + hh / 2), by - dy * (4 + hh / 2)];
+  const shoulder = [gx + sx * 0.6 * u, gy - 9.2 * u];
+  const line = (a, b, w, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  };
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const club = () => {
     ctx.lineCap = 'round';
-    ctx.strokeStyle = ink; ctx.lineWidth = Math.max(1.6, u * 1.3);
-    ctx.beginPath(); ctx.moveTo(hands[0], hands[1]); ctx.lineTo(head[0], head[1]); ctx.stroke();
-    ctx.strokeStyle = '#d7dbe0'; ctx.lineWidth = Math.max(0.8, u * 0.6);
-    ctx.beginPath(); ctx.moveTo(hands[0], hands[1]); ctx.lineTo(head[0], head[1]); ctx.stroke();
-    box([head[0] - 1.1 * u - o, head[1] - 0.8 * u - o, 2.2 * u + 2 * o, 1.6 * u + 2 * o], ink);
-    box([head[0] - 1.1 * u, head[1] - 0.8 * u, 2.2 * u, 1.6 * u], '#eef0f2');
+    line(hands, head, Math.max(2.6, u * 1.5), ink);
+    line(hands, head, Math.max(1.2, u * 0.75), '#c9ced4');
+    line(hands, lerp(hands, head, 0.22), Math.max(1.4, u * 0.9), '#1d2126');   // the grip
+    // The head: its long side across the line (along golfer -> ball) at address; flat when swung.
+    const along = pose === 1 || pose === 3 || Math.abs(fx) >= Math.abs(fy);
+    const w = along ? hw : hh; const h2 = along ? hh : hw;
+    box([head[0] - w / 2 - o, head[1] - h2 / 2 - o, w + 2 * o, h2 + 2 * o], ink);
+    box([head[0] - w / 2, head[1] - h2 / 2, w, h2], '#4a5058');
+    box([head[0] - w / 2, head[1] - h2 / 2, w, Math.max(1, h2 * 0.35)], '#aeb5bd');      // its lit top edge
+  };
+  const arm = () => {
+    ctx.lineCap = 'round';
+    const aw = Math.max(1.6, u * 1.8);
+    line(shoulder, hands, aw + 2 * o, ink);
+    line(shoulder, hands, aw, '#e2b56a');                     // a bare arm
   };
   if (pose === 1 || pose === 3) club();                       // behind him at the top and the finish
   // The outline first (every block grown by `o`), then the colours.
-  for (const [r] of PARTS) { const [x, y, w, hh] = R(...r); box([x - o, y - o, w + 2 * o, hh + 2 * o], ink); }
+  for (const [r] of PARTS) { const [x, y, w, hh2] = R(...r); box([x - o, y - o, w + 2 * o, hh2 + 2 * o], ink); }
   for (const [r, fill] of PARTS) box(R(...r), fill);
-  // Hands (gloved) where the club is held.
-  box([hands[0] - u - o, hands[1] - u - o, 2 * u + 2 * o, 2 * u + 2 * o], ink);
-  box([hands[0] - u, hands[1] - u, 2 * u, 2 * u], '#ffffff');
+  arm();
   if (pose !== 1 && pose !== 3) club();
+  // Hands, gripping, last: skin, so they show against the white polo.
+  const g = Math.max(2, 1.9 * u);
+  box([hands[0] - g / 2 - o, hands[1] - g / 2 - o, g + 2 * o, g + 2 * o], ink);
+  box([hands[0] - g / 2, hands[1] - g / 2, g, g], '#e2b56a');
   ctx.restore();
 }
 
