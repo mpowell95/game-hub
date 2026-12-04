@@ -32,6 +32,12 @@
 // hole a turn in the same order; the first playoff hole with different scores wins it (`why:
 // 'playoff'`). Log entries for playoff holes carry `h` = holes.length + k. After PO_MAX level playoff
 // holes it is a draw (`why: 'tie'`), a ceiling no real match reaches.
+//
+// MATCH PLAY (2026-12-04, Matt: "add a match play or stroke play option for multiplayer challenges"):
+// `mt: true` on the match (absent = stroke play, every older match). Each hole BOTH have finished is won by
+// the lower score (equal = halved). The match ends the moment one side is more holes up than holes are
+// left (`why: 'holes'`, "3&2"; "2 up" on the last hole). All square after the round = the same playoff.
+// Only with play ahead (`ah`): a document with `mt` and no `ah` is refused whole.
 import { getStatsApp } from '../../js/firebase-boot.js';
 import { readPath, watchPath } from '../../js/live-read.js';
 import { loadProfile } from '../../js/profile-store.js';
@@ -153,9 +159,27 @@ export function cleanEntry(e) {
 /** A fresh replay state: whose turn, which hole (an index past the round = a playoff hole), every
  *  finished hole's score per side, where each side's ball lies on a hole it has not finished, and
  *  once it is decided `fin` with `win` ('a' | 'b' | 'draw') and `why`. `po`: ties go to a playoff. */
-export function newPlay(po = false, ah = false) {
+export function newPlay(po = false, ah = false, mt = false) {
   return { side: 'a', h: 0, lastS: 0, sc: { a: [], b: [] }, rest: { a: {}, b: {} }, po: !!po, fin: false, win: null, why: '',
-    ah: !!ah, pos: { a: 0, b: 0 }, tp: 0 };
+    ah: !!ah, mt: !!mt && !!ah, pos: { a: 0, b: 0 }, tp: 0 };
+}
+/** MATCH PLAY's standing over the round's holes BOTH have finished: `up` = holes 'a' is up (negative =
+ *  'b' up), `done` = holes both finished, `left` = holes still to decide, `won` = holes each side won. */
+export function holesUp(sc, L) {
+  let up = 0, done = 0;
+  const won = { a: 0, b: 0 };
+  for (let i = 0; i < L; i++) {
+    const x = sc.a[i], y = sc.b[i];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    done++;
+    if (x < y) { up++; won.a++; } else if (y < x) { up--; won.b++; }
+  }
+  return { up, done, left: L - done, won };
+}
+/** "3&2" (closed out with holes left) or "2 up" (on the last hole); `es`: "3 y 2", "2 arriba". */
+export function marginText(up, left, es = false) {
+  const n = Math.abs(up | 0);
+  return left > 0 ? (es ? `${n} y ${left}` : `${n}&${left}`) : (es ? `${n} arriba` : `${n} up`);
 }
 /** PLAY AHEAD (Matt, 2026-11-15: "after you play 1 hole, give the person an option to send 1 hole or
  *  play all 3 and send them"), on matches with `ah: true` (every one from that day; absent = the old
@@ -228,9 +252,13 @@ function applyAhead(st, holes, e) {
   st.pos[side] += 1;
   st.tp += 1;
   const o = side === 'a' ? 'b' : 'a';
+  // MATCH PLAY: over the moment the side behind cannot catch up (more holes down than holes left).
+  const m = st.mt ? holesUp(st.sc, L) : null;
+  if (m && Math.abs(m.up) > m.left) { st.fin = true; st.win = m.up > 0 ? 'a' : 'b'; st.why = 'holes'; st.h = L - 1; return true; }
   if (st.pos.a >= L && st.pos.b >= L) {
     const ta = regTotal(st.sc.a, L), tb = regTotal(st.sc.b, L);
-    if (ta !== tb || !st.po) { st.fin = true; st.win = ta < tb ? 'a' : tb < ta ? 'b' : 'draw'; st.why = st.win === 'draw' ? 'tie' : 'strokes'; st.h = L - 1; }
+    if (m) { if (st.po) { st.h = L; st.side = 'a'; st.tp = 0; } else { st.fin = true; st.win = 'draw'; st.why = 'tie'; st.h = L - 1; } }   // all square
+    else if (ta !== tb || !st.po) { st.fin = true; st.win = ta < tb ? 'a' : tb < ta ? 'b' : 'draw'; st.why = st.win === 'draw' ? 'tie' : 'strokes'; st.h = L - 1; }
     else { st.h = L; st.side = 'a'; st.tp = 0; }
   } else if (st.pos[side] >= L) { st.side = o; st.tp = 0; st.h = st.pos[o]; }
   else st.h = st.pos[side];
@@ -257,7 +285,9 @@ export function validateGame(raw) {
   const log = [];
   const po = raw.po === true;
   const ah = raw.ah === true;
-  const st = newPlay(po, ah);
+  const mt = raw.mt === true;
+  if (mt && !ah) return null;                      // match play is only ever made with play ahead
+  const st = newPlay(po, ah, mt);
   for (const k of keys) {
     const e = cleanEntry(src[k]);
     if (!e) return null;
@@ -300,6 +330,7 @@ export function validateGame(raw) {
     ...(raw.lapse === true ? { lapse: true } : {}),
     ...(po ? { po: true } : {}),
     ...(ah ? { ah: true } : {}),
+    ...(mt ? { mt: true, match: holesUp(st.sc, L) } : {}),
     pass: !over && canPass(st, holes),           // may the player on turn Send now
     tp: st.tp,                                   // holes they have finished this turn
     by: asCode(raw.by),
@@ -422,12 +453,14 @@ export function markCounted(id) {
 /** The mode a finished match is recorded with (root CLAUDE.md, "Every result records its MODE"). */
 export function modeOfGame(g, side) {
   return { course: String(g.course || ''), round: String(g.round || ''), holes: Array.isArray(g.holes) ? g.holes.length : (+g.holes || 0), first: side === 'a' ? 'me' : 'them', online: 1,
-    ...(g.po ? { po: 1 } : {}), ...(g.ah ? { ah: 1 } : {}) };
+    ...(g.po ? { po: 1 } : {}), ...(g.ah ? { ah: 1 } : {}), ...(g.mt ? { mt: 1 } : {}) };
 }
 /** The per-match numbers kept with a result (root CLAUDE.md "Per-match numbers"): both totals, how many
  *  playoff holes it took, and how it ended (strokes, playoff, tie, resign, timeout). */
 export function detailOfGame(g, side) {
+  const m = g.mt && g.match ? g.match : null;
   return { strokes: g.totals[side], them: g.totals[other(side)], poh: Array.isArray(g.playoff) ? g.playoff.length : 0,
+    ...(m ? { hw: m.won[side], hl: m.won[other(side)] } : {}),
     ...(g.over && g.over.why ? { end: String(g.over.why) } : {}) };
 }
 /** Record a finished match's result on this device, once. `won`: true, false, or null for a draw.
@@ -515,7 +548,7 @@ export function privateMatch(game, why = null) {
   return {
     v: 1, id: game.id, me: sideOf(game, myCode()), a: who(game.a), b: who(game.b), first: 'a',
     sentBy: game.by && game.a && game.by === game.a.code ? 'a' : game.by ? 'b' : null,
-    course: game.course, round: game.round, holes: game.holes, po: !!game.po, ah: !!game.ah,
+    course: game.course, round: game.round, holes: game.holes, po: !!game.po, ah: !!game.ah, mt: !!game.mt,
     created: game.created || null, updated: game.updated || null, over: game.over || (why ? { why } : null),
     scores: game.scores, totals: game.totals, playoff: game.playoff || null,
     cols: 'side,hole,x,y,stroke,score(d),pass,sec',
@@ -585,6 +618,7 @@ function rowsFromIndex(val, now = decideNow()) {
       course: COURSE_RE.test(String(r.course || '')) ? String(r.course) : '', round: ROUND_RE.test(String(r.round || '')) ? String(r.round) : '',
       holes: ms(r.holes), hole: ms(r.hole), done: ms(r.done), pof: r.pof === 1,
       mine: ms(r.mine), theirs: ms(r.theirs), par: ms(r.par), mineTotal: ms(r.mineTotal), theirsTotal: ms(r.theirsTotal),
+      mt: r.mt === 1, up: Number.isFinite(+r.up) ? +r.up : 0, left: ms(r.left),
     };
   }).filter((r) => ID_RE.test(r.id) && r.with && !isVoidedMatch('golf', r.id)));
 }
@@ -691,6 +725,8 @@ function rowFor(game, side, writer) {
     hole: game.hole + 1, done: game.common.done, pof: game.hole >= game.holes.length ? 1 : 0,
     mine: game.common[side], theirs: game.common[other(side)], par: game.common.par,
     mineTotal: game.totals[side], theirsTotal: game.totals[other(side)],
+    // MATCH PLAY: holes up from this side (negative = down) and holes left to decide.
+    ...(game.mt && game.match ? { mt: 1, up: side === 'a' ? game.match.up : -game.match.up, left: game.match.left } : {}),
     md: rowMd(modeOfGame(game, side)), dt: rowMd(detailOfGame(game, side)),   // the match's mode and detail from this side (2026-11-16)
     lastBy: writer === side ? 'me' : 'them',
     ...(game.over && !ended ? { result: resultOf(game, side), why: String(game.over.why || '') } : {}),
@@ -718,7 +754,7 @@ async function repairRows(api, db, game, writer) {
  * ([{i, n, par, pin}], built by ui.js from the course). The challenger is side 'a' and plays first;
  * only their own row is written here. Returns { ok, id, game } or a failure.
  */
-export async function createGame({ them, course, round, holes, ahead = true }) {
+export async function createGame({ them, course, round, holes, ahead = true, match = false }) {
   const me = myCode();
   const to = asCode(them && them.code);
   if (!me) return fail('no-player-code');
@@ -732,7 +768,7 @@ export async function createGame({ them, course, round, holes, ahead = true }) {
   const mine = meLabel();
   const id = mintGameId();
   const doc = {
-    v: 1, id, course, round, holes: hs, lapse: true, po: true, ...(ahead ? { ah: true } : {}), by: me, created: 0, updated: 0,
+    v: 1, id, course, round, holes: hs, lapse: true, po: true, ...(ahead ? { ah: true } : {}), ...(ahead && match ? { mt: true } : {}), by: me, created: 0, updated: 0,
     a: { code: me, name: mine.name, emoji: mine.emoji },
     b: { code: to, name: String(them.name || ''), emoji: String(them.emoji || '🙂') },
     log: null, over: null,
@@ -789,7 +825,7 @@ export async function appendLog(id, base, entries) {
     if (fresh.over) return fail('already-over');
     if (lifeOf(fresh).expired) return fail('expired');
     // The rules accept them before anything is written.
-    const st = newPlay(fresh.po === true, fresh.ah === true);
+    const st = newPlay(fresh.po === true, fresh.ah === true, fresh.mt === true);
     for (const e of fresh.log.concat(todo)) if (!applyEntry(st, fresh.holes, e)) return fail('rules-refused');
     const now = stampFor(api);
     const patch = { updated: now };

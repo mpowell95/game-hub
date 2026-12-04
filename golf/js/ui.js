@@ -3976,7 +3976,7 @@ class GolfGame {
   }
 
   /** Send a new challenge: the hole list (and each hole's cup) is fixed here, from the course. */
-  async _mpSend(them, courseId, roundId) {
+  async _mpSend(them, courseId, roundId, match = false) {
     const MP = await this._loadMP();
     const c = courseById(courseId);
     if (!c || c.id !== courseId) return { ok: false, reason: 'bad-round' };
@@ -3987,8 +3987,9 @@ class GolfGame {
       const np = Array.isArray(h.pins) && h.pins.length > 1 ? h.pins.length : 0;
       return { i, n: h.n, par: h.par, pin: np ? Math.floor(Math.random() * np) : -1 };
     });
-    const res = await MP.createGame({ them, course: c.id, round: roundId, holes });
+    const res = await MP.createGame({ them, course: c.id, round: roundId, holes, match });
     if (this.destroyed || !res.ok) return res;
+    this.settings.lastFmt = match ? 'match' : 'stroke';
     this.settings.lastCourse = c.id;
     this.settings.lastRound = roundId;
     this.settings.lastMode = roundById(roundId).mode;
@@ -4192,7 +4193,7 @@ class GolfGame {
         ${this.MPUI ? this.MPUI.scorecardHTML(this._mpSeq(mp.game, this.pos).holes, [
     { name: this._myName(), scores: this.scores.map((v) => (Number.isFinite(v) ? v : null)), mine: true },
     { name: mp.them.name, scores: this._mpSeq(mp.game, this.pos).scores(otherSide) },
-  ], this.pos) : ''}
+  ], this.pos, !!mp.game.mt) : ''}
         <div class="gf-actions"><button type="button" class="gf-btn" data-role="res-ok"><span>${esc(t('mp_ok'))}</span></button></div>
       </div>`;
     this.rootEl.appendChild(el);
@@ -4257,6 +4258,12 @@ class GolfGame {
     if (!Number.isFinite(after) || after > strokes) console.error(`[golf] the challenge round did not land: ${key} reads ${after} after writing ${strokes}`);
   }
 
+  /** MATCH PLAY's standing as this phone's player sees it ({ up, left }; up < 0 = down), or null. */
+  _mpMatchFrom(g) {
+    if (!g || !g.mt || !g.match || !this.mp) return null;
+    return { up: this.mp.side === 'a' ? g.match.up : -g.match.up, left: g.match.left };
+  }
+
   /** The match's columns: the round's holes, then each playoff hole begun (`po`: 1, 2...), and
    *  `scores(side)` lined up with them. `upto` adds the playoff hole being played on this phone. */
   _mpSeq(g, upto = -1) {
@@ -4282,9 +4289,7 @@ class GolfGame {
     const endLine = !g.over ? '' : res === 'draw' ? t('mp_draw')
       : t('mp_wins', { name: String((res === 'won' ? this._myName() : mp.them.name) || '?').split(/\s+/)[0] });
     // How it ended, on its own line under the pill (one line each at 360 wide, Spanish included).
-    const endWhy = !g.over ? '' : g.over.why === 'playoff' ? t('mp_won_playoff')
-      : g.over.why === 'resign' ? t('mp_resigned_by', { name: String((res === 'won' ? mp.them.name : this._myName()) || '?').split(/\s+/)[0] })
-      : g.over.why === 'timeout' ? t('mp_timed_out') : '';
+    const endWhy = !g.over ? '' : this.MPUI.endWhyText(g.over.why, String((res === 'won' ? mp.them.name : this._myName()) || '?').split(/\s+/)[0], this._mpMatchFrom(g));
     const status = g.over ? endLine : busy ? t('mp_sending') : mine ? (inPo ? t('mp_playoff_hole', { n: this.MP.holeAt(g.holes, g.hole).n }) : t('mp_hole_of', { n: g.hole + 1, all: g.holes.length }))
       : t('mp_turn_of', { name: String(mp.them.name || '?').split(/\s+/)[0] });
     const seq = this._mpSeq(g);
@@ -4294,11 +4299,11 @@ class GolfGame {
         <h2 class="gf-mp-title"><span aria-hidden="true">${esc(mp.them.emoji)}</span> ${esc(mp.them.name)}</h2>
       </div>
       <div class="gf-mp-body">
-        <p class="gf-mp-vs">${esc(this.MPUI.roundLine(g.course, g.round))}</p>
+        <p class="gf-mp-vs">${esc(this.MPUI.roundLine(g.course, g.round) + (g.mt ? ` · ${t('mp_fmt_match')}` : ''))}</p>
         ${this.MPUI.scorecardHTML(seq.holes, [
     { name: this._myName(), scores: seq.scores(mp.side), mine: true },
     { name: mp.them.name, scores: seq.scores(otherSide) },
-  ], g.over ? -1 : g.hole)}
+  ], g.over ? -1 : g.hole, !!g.mt)}
         <p class="gf-mp-status">${esc(status)}</p>
         ${endWhy ? `<p class="gf-mp-note">${esc(endWhy)}</p>` : ''}
         ${mine ? `<button type="button" class="gf-btn gf-mp-wide is-cta" data-mp="play">${esc(g.tp >= 1 ? t('mp_next_hole') : t('mp_play'))}</button>` : ''}
@@ -4342,8 +4347,7 @@ class GolfGame {
     const me = this._myName();
     const title = res === 'draw' ? t('mp_draw') : t('mp_wins', { name: String((res === 'won' ? me : mp.them.name) || '?').split(/\s+/)[0] });
     const seq = this._mpSeq(g);
-    const why = g.over.why === 'playoff' ? t('mp_won_playoff') : g.over.why === 'timeout' ? t('mp_timed_out')
-      : g.over.why === 'resign' ? t('mp_resigned_by', { name: String((res === 'won' ? mp.them.name : me) || '?').split(/\s+/)[0] }) : '';
+    const why = this.MPUI.endWhyText(g.over.why, String((res === 'won' ? mp.them.name : me) || '?').split(/\s+/)[0], this._mpMatchFrom(g));
     const el = document.createElement('div');
     el.className = 'gf-result';
     el.innerHTML = `
@@ -4354,7 +4358,7 @@ class GolfGame {
         ${this.MPUI.scorecardHTML(seq.holes, [
     { name: me, scores: seq.scores(side), mine: true },
     { name: mp.them.name, scores: seq.scores(otherSide) },
-  ])}
+  ], -1, !!g.mt)}
         <div class="gf-actions"><button type="button" class="gf-btn" data-role="res-ok"><span>${esc(t('mp_ok'))}</span></button></div>
       </div>`;
     this.rootEl.appendChild(el);
