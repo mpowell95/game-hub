@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } f
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -410,7 +410,10 @@ class GolfGame {
     // this page is not on screen - leaving Android split-screen, unfolding a foldable, dismissing
     // the keyboard, an app-switcher animation - does not always deliver a resize this game can act
     // on, and nothing else here re-measures. See `_fit`'s underfill guard for the report.
-    this._onVis = () => { if (document.visibilityState === 'visible') this._fit(); };
+    // A SWING NEVER RUNS ON WHILE NOBODY CAN SEE IT (2026-12-04, the screen test-play agent): hiding the
+    // app, or the sideways cover, mid-backswing let the needle run out and fire at the worst accuracy,
+    // and the stroke counted. Hidden = the live swing goes back to address, no stroke (as Pause does).
+    this._onVis = () => { if (document.visibilityState === 'visible') this._fit(); else this.cancelLiveSwing(); };
     document.addEventListener('visibilitychange', this._onVis);
     this._renderSetup();
     this._fit();
@@ -739,6 +742,7 @@ class GolfGame {
     this._countOnline(onlineBox);
     const strip = el.querySelector('[data-role="strip"]');
     strip._gfMaxH = 190;
+    strip._gfFit = true;
     this.stripEl = strip;
     this._paintHoleStrip(strip, { maxH: strip._gfMaxH, keep: true });
     for (const b of el.querySelectorAll('[data-mode]')) {
@@ -1015,26 +1019,51 @@ class GolfGame {
   _sizeChStrip(strip, maxH) {
     const rows = [...strip.querySelectorAll('.gf-strip__row')];
     const GAP = 4;
-    const want = rows.map((row) => {
-      const arts = [...row.querySelectorAll('[data-hole-art]')];
-      let sum = 0;
-      for (const cv of arts) sum += parseFloat(cv.style.getPropertyValue('--gf-ar')) || 0.33;
-      return Math.min(maxH, (row.clientWidth - GAP * (arts.length - 1)) / Math.max(0.1, sum));
-    });
-    const apply = (k) => rows.forEach((row, j) => row.style.setProperty('--gf-strip-h', `${Math.max(44, Math.floor(want[j] * k))}px`));
-    let k = 1;
-    apply(k);
     const setup = strip.closest('.gf-setup');
-    if (!setup) return;
-    // Re-measured after each shrink (a row's height moves the panel's own padding and the button with it):
-    // three passes always settle it, measured at 360x724 where one pass left 2-6 px over (review 2026-11-16).
-    const total = Math.max(1, want.reduce((a, v) => a + v, 0));
-    for (let pass = 0; pass < 3; pass++) {
-      const over = setup.scrollHeight - setup.clientHeight;
-      if (over <= 0) break;
-      k = Math.max(0, k - (over + 4) / total);
+    // THE SETUP CARD MUST FIT, AND ITS PICTURES MUST STAY PICTURES (2026-12-04, test-play: on a 360x640 phone the
+    // Practice / Leaderboard row was 30 px off the screen and the holes were 10 px slivers). `_gfFit` strips: the
+    // card first tightens itself (`is-tight`: smaller gaps and padding, text and 44 px targets kept), and when the
+    // holes would still be under FIT_MIN_H tall it drops the picture strip (`is-nostrip`), keeping Par / yards.
+    const prev = strip._gfFit && setup ? strip.closest('.gf-preview') : null;
+    if (prev) strip.style.removeProperty('display');   // un-hide before `offsetParent` is read below
+    // Online showing (the strip is hidden): lay the Solo card out for the measuring only, in the same frame, so the
+    // fit never depends on which tab is up (the tabs stay where they are on both).
+    const solo = prev && !strip.offsetParent ? [...setup.children].filter((k) => !k.classList.contains('gf-tabs')) : null;
+    const offs = solo ? solo.map((k) => k.classList.contains('gf-offtab')) : null;
+    if (solo) solo.forEach((k) => k.classList.toggle('gf-offtab', k.classList.contains('gf-online')));
+    if (prev) { setup.classList.remove('is-tight', 'is-tighter'); prev.classList.remove('is-nostrip'); strip.style.removeProperty('display'); }
+    const run = () => {
+      const want = rows.map((row) => {
+        const arts = [...row.querySelectorAll('[data-hole-art]')];
+        let sum = 0;
+        for (const cv of arts) sum += parseFloat(cv.style.getPropertyValue('--gf-ar')) || 0.33;
+        return Math.min(maxH, (row.clientWidth - GAP * (arts.length - 1)) / Math.max(0.1, sum));
+      });
+      const apply = (k) => rows.forEach((row, j) => row.style.setProperty('--gf-strip-h', `${Math.max(44, Math.floor(want[j] * k))}px`));
+      let k = 1;
       apply(k);
+      if (!setup) return { over: 0, min: Infinity };
+      // Re-measured after each shrink (a row's height moves the panel's own padding and the button with it):
+      // three passes always settle it, measured at 360x724 where one pass left 2-6 px over (review 2026-11-16).
+      const total = Math.max(1, want.reduce((a, v) => a + v, 0));
+      for (let pass = 0; pass < 3; pass++) {
+        const over = setup.scrollHeight - setup.clientHeight;
+        if (over <= 0) break;
+        k = Math.max(0, k - (over + 4) / total);
+        apply(k);
+      }
+      return { over: setup.scrollHeight - setup.clientHeight, min: Math.min(...want.map((v) => Math.max(44, Math.floor(v * k)))) };
+    };
+    let r = run();
+    if (prev) {
+      const FIT_MIN_H = 90;
+      const bad = () => r.over > 0 || r.min < FIT_MIN_H;
+      if (bad()) { setup.classList.add('is-tight'); r = run(); }
+      // Hidden inline, not by a class on the layout element (tools/test-game-conventions.mjs: decoration never hides layout).
+      if (bad()) { prev.classList.add('is-nostrip'); strip.style.display = 'none'; r = run(); }
+      if (r.over > 0) setup.classList.add('is-tighter');
     }
+    if (solo) solo.forEach((k, i) => k.classList.toggle('gf-offtab', offs[i]));
   }
 
   /** The strip's rows for a list of hole indices on `course`, nine to a row. */
@@ -1186,14 +1215,15 @@ class GolfGame {
         import('./board.js'),
         import('../../js/stats-net.js'),
       ]);
-      // The server-built board's people first (2026-10-22, ~60 KB); else all of players/ as before.
-      const people = await net.readPeople();
-      const players = people ? {} : await net.readPlayersOnce();
+      // The server-built board's people (2026-10-22, ~60 KB), never all of players/ (root CLAUDE.md, Performance).
+      // No board = a failed read: the screen says "No connection" with a retry, not "nobody has played".
+      const people = await net.readPeople().catch(() => null);
       if (this.destroyed || !this.rootEl) return;
       openBoard(this.rootEl, {
-        players,
         groups: people ? people.list : null,
         meKey: people ? people.meKey : '',
+        failed: !people,
+        retry: async () => { const p = await net.readPeople().catch(() => null); return p ? { groups: p.list, meKey: p.meKey } : null; },
         courseId: this.course.id,
         mode: this.settings.lastMode || 3,
       });
@@ -1516,6 +1546,10 @@ class GolfGame {
     this.meter = this.rootEl.querySelector('[data-role="meter"]');
     this.mctx = this.meter.getContext('2d');
     this.el = {};
+    // A NEW HUD IS EMPTY, so the "unchanged, skip it" caches start empty too (2026-12-04, the screen
+    // test-play agent: the Elevation row stayed blank on a new hole whose first reading matched the
+    // last hole's, "0 ft", because the cache said it was already painted).
+    this._fbHTML = this._elevHTML = this._slopeHTML = this._swingLabelKey = null;
     for (const k of ['par', 'shot', 'tot', 'totrow', 'mode', 'holeno', 'chev', 'lie', 'lierow', 'power', 'dist', 'fb', 'elev', 'elevrow', 'slope', 'tc', 'clubart', 'clubname', 'clubyds', 'wind', 'windarrow', 'windpanel', 'swing']) {
       this.el[k] = this.rootEl.querySelector(`[data-role="${k}"]`);
     }
@@ -1759,7 +1793,11 @@ class GolfGame {
     // into one you could ignore. The tap is refused and the rings flash instead - a control that
     // quietly does nothing reads as broken, which is the exact complaint the putter's dead zone got.
     if (this.coach && this.coach.blocksSwing()) { this.coach.nudge(); return; }
-    if (this.holed) { if (!this.mp) this._renderSetup(); return; }
+    // A HOLED BALL ENDS THE SWING BUTTON'S JOB (2026-12-04, the screen test-play agent): it used to
+    // turn into "Back" the instant the ball dropped, under the finger still tapping Skip, and a second
+    // tap in the 700 ms before the card left the round before it was scored or recorded (and a later
+    // "Start over" threw the finished round away). The card's own buttons move on; this does nothing.
+    if (this.holed) return;
     // `atMs` is the input event's own timestamp when the caller has one - see the swing button's
     // binding. Everything downstream is a pure function of it, so the shot is resolved against
     // the instant the player's finger landed rather than the instant this handler ran.
@@ -2132,7 +2170,15 @@ class GolfGame {
     if (done) this._on(done, 'click', close);
     const next = el.querySelector('[data-role="res-next"]');
     if (next) {
-      this._on(next, 'click', () => { el.remove(); this.pos += 1; this._enterHole(); });
+      const goNext = () => { el.remove(); this.pos += 1; this._enterHole(); };
+      this._on(next, 'click', goNext);
+      // THE X CLOSES THE CARD, AND THE ROUND GOES ON (2026-12-04, the screen test-play agent): mid-round
+      // it used to leave the round without a word and land on setup. Leaving is the pause menu's job.
+      if (!onCard) {
+        const x = el.querySelector('[data-role="res-close"]');
+        x.replaceWith(x.cloneNode(true));
+        this._on(el.querySelector('[data-role="res-close"]'), 'click', goNext);
+      }
     }
   }
 
@@ -2163,7 +2209,7 @@ class GolfGame {
     const el = document.createElement('div');
     el.className = 'gf-result';
     el.innerHTML = `
-      <div class="gf-result__card gf-panel">
+      <div class="gf-result__card gf-panel gf-discard">
         <button type="button" class="gf-result__x" data-role="d-no" aria-label="${esc(t('quit_no'))}">&times;</button>
         <div class="gf-result__name">${esc(t('discard_title'))}</div>
         <div class="gf-result__sub">${esc(t('discard_body'))}</div>
@@ -2541,7 +2587,13 @@ class GolfGame {
     else if (a.res && a.res.blocked && a.res.blocked.wire != null && !amongTrees(this.hole, this.ball)) this._showBanner(t('blocked_wire'), t('blocked_wire_sub'));
     // A HEDGE (2026-09-24) is named like the wire: the ball stopped against it and is played from there.
     else if (a.res && a.res.blocked && a.res.blocked.hedge != null && !amongTrees(this.hole, this.ball)) this._showBanner(t('blocked_hedge'), t('blocked_hedge_sub'));
-    else if (!mustPutt(this._lie()) && (this._lie() === 'trees' || (a.res && a.res.blocked && a.res.blocked.tree) || amongTrees(this.hole, this.ball))) this._showDropPrompt();
+    // ONLY WHEN THE TREES ARE IN THE WAY (2026-12-04, the screen test-play agent): it asked on open
+    // grass 2.4 yd outside a crown (Bay Club 8), 9 yd from the pin with a clear chip (Bay Club 12), and
+    // five shots running along Bay Club 11's fairway edge. A ball with a clear full shot at the pin is
+    // not asked.
+    // A ball whose lie IS the trees is still always asked.
+    else if (!mustPutt(this._lie()) && (this._lie() === 'trees'
+      || (((a.res && a.res.blocked && a.res.blocked.tree) || amongTrees(this.hole, this.ball)) && !clearLineToPin(this.hole, this.ball, autoSelectClub)))) this._showDropPrompt();
     // THE BALL IS AT REST HERE, which is the only state worth snapshotting: `this.ball` while
     // `this.anim` runs is a point on a flight path, and a save taken then would restore the ball
     // into mid-air as if it were lying there.
@@ -2814,9 +2866,12 @@ class GolfGame {
     // IN MPH (2026-12-03 review: "wind has no unit"). The game's wind is 0-2.0 units; one unit
     // pushes a 7 iron about as far sideways as a 10 mph crosswind is usually said to, so it reads
     // as x10 mph. An approximation of the game's own scale, not a measurement.
-    this.el.wind.textContent = `${Math.round(w.speed * WIND_MPH_PER_UNIT)} ${t('mph')}`;
+    const mph = Math.round(w.speed * WIND_MPH_PER_UNIT);
+    this.el.wind.textContent = `${mph} ${t('mph')}`;
     // On a course map the screen is north up, so the hole's own directions turn by its bearing.
-    this.el.windarrow.innerHTML = windArrow((w.bearing + (this.cam ? this.cam.phi || 0 : 0)) * (180 / Math.PI), !(w.speed > 0));
+    // A wind that ROUNDS to 0 mph is drawn calm (2026-12-04, the screen test-play agent: Pine Valley 2
+    // showed an arrow with "0 mph").
+    this.el.windarrow.innerHTML = windArrow((w.bearing + (this.cam ? this.cam.phi || 0 : 0)) * (180 / Math.PI), !(mph > 0));
     // AND IT IS HIDDEN ON A PUTT. `shot.js` applies no wind to `simulatePutt` at all - deliberately,
     // because wind does not move a rolling ball meaningfully and it would make the break unreadable
     // - so a wind panel over a putt is a number that cannot affect anything the player is about to
@@ -3164,6 +3219,17 @@ class GolfGame {
           const g = groundPoint(q, len, r.apex, r.landedOn);
           const u = len > 0 ? g.along / len : 0;
           ballPos = [r.landing[0] + dx * u, r.landing[1] + dy * u];
+          // ALONG THE REAL PATH (2026-12-04): the run-out curves on slopes; drawing it straight put the
+          // ball up to 2.6 yd from where the game had it, so what was SEEN crossing the hole was not what
+          // counted. `runPath` is the walk the game decided on; the same timing, measured along it.
+          const rp = r.runPath;
+          if (rp && rp.length > 1 && Math.hypot(rp[rp.length - 1][0] - end[0], rp[rp.length - 1][1] - end[1]) < 0.6) {
+            if (!this.anim.rpLen) { let L = 0; this.anim.rpLen = [0]; for (let i = 1; i < rp.length; i++) { L += Math.hypot(rp[i][0] - rp[i - 1][0], rp[i][1] - rp[i - 1][1]); this.anim.rpLen.push(L); } }
+            const cum = this.anim.rpLen; const want = Math.max(0, Math.min(1, u)) * cum[cum.length - 1];
+            let i = 1; while (i < cum.length - 1 && cum[i] < want) i++;
+            const seg = cum[i] - cum[i - 1]; const f = seg > 0 ? (want - cum[i - 1]) / seg : 1;
+            ballPos = [rp[i - 1][0] + (rp[i][0] - rp[i - 1][0]) * f, rp[i - 1][1] + (rp[i][1] - rp[i - 1][1]) * f];
+          }
           height = g.height;
         }
         // THE CAMERA LOCKS ON IN FLIGHT AND THEN TRAILS THE BALL THROUGH THE RUN-OUT.
@@ -3191,6 +3257,14 @@ class GolfGame {
         } else {
           this.cam.x += (camX - this.cam.x) * 0.055;
           this.cam.y += (camY - this.cam.y) * 0.055;
+          // A BALL RUNNING UP TO THE HOLE IS SEEN AT THE GREEN'S ZOOM (2026-12-04, the screen test-play
+          // agent): at the 95 yd view the hole is drawn ~1 yd wide and the ball 1.4, so a chip stopping
+          // 2 ft away looked IN until the camera came down after it stopped. Within 12 yd of the pin, on
+          // the green or its collar, the zoom comes down while it rolls.
+          if (Math.hypot(ballPos[0] - this.hole.pin[0], ballPos[1] - this.hole.pin[1]) < 12
+            && mustPutt(surfaceAt(this.hole, ballPos[0], ballPos[1]))) {
+            this.cam.setWidth(this.cam.widthYds + (VIEW_W_GREEN_YDS - this.cam.widthYds) * 0.12);
+          }
           this.cam.clamp();
         }
         if (el >= this.anim.dur + roll) { this.ball = [...ballPos]; this._settleShot(); this._aimCamera(false); }
@@ -3305,6 +3379,7 @@ class GolfGame {
       golferAt: this.ball,
       trace: this.anim ? null : this.trace,
       swingPose,
+      golferPutt: putting,                                 // a short stroke, not a full swing (2026-12-04)
       aimRad: this.aimRad,
       hideAim: !!this.anim || this.holed || !!this.waterBeat,
       aimDots: putting ? null : aimDots(this._activeClub(), this._lie()),
@@ -3374,17 +3449,22 @@ class GolfGame {
   }
 
   _paintSwingLabel(now) {
-    const ph = this.swing.read(now).phase;
+    const rd = this.swing.read(now); const ph = rd.phase;
     // "skip" WHILE THE BALL MOVES (2026-12-03, Matt: yes to the review's "show skip while the ball
     // moves"): a tap there already skipped the flight; now the button says so.
-    const key = this.holed ? 'back'
+    // PAST THE TOP the next tap is the ACCURACY tap, so the button says so (2026-12-04, the screen
+    // test-play agent: it still read "Set power" while the needle came down from the top).
+    const key = this.holed ? 'swing'
       : this.anim ? 'skip'
-        : ph === PHASE.BACK ? 'swing_power'
+        : ph === PHASE.BACK && !rd.topped ? 'swing_power'
+          : ph === PHASE.BACK ? 'swing_aim'
           : ph === PHASE.DOWN ? 'swing_aim' : 'swing';
     if (this._swingLabelKey !== key) {
       this._swingLabelKey = key;
       this.el.swing.querySelector('span').textContent = t(key);
     }
+    const off = !!this.holed;
+    if (this.el.swing.disabled !== off) this.el.swing.disabled = off;
     const armed = ph === PHASE.BACK || ph === PHASE.DOWN ? '1' : '0';
     if (this._swingArmed !== armed) {
       this._swingArmed = armed;
@@ -3608,15 +3688,16 @@ class GolfGame {
 
     // --- the hub readout: how far the PREVIOUS shot travelled ----------------------------------
     if (!opts.still && this.lastShotYd != null) {
-      c.font = '600 9px system-ui, sans-serif';
-      c.fillStyle = '#a8b895';
-      c.fillText(t('last_shot_lbl'), cx, cy - 8);
-      c.font = '800 12px system-ui, sans-serif';
-      c.fillStyle = '#f2f7ea';
-      const txt = this.lastShotYd * FT_PER_YD < 90
-        ? `${(this.lastShotYd * FT_PER_YD).toFixed(1)} ${t('ft')}`
-        : `${this.lastShotYd.toFixed(1)} ${t('yds')}`;
-      c.fillText(txt, cx, cy + 6);
+      // BIG, BRIGHT AND WHOLE (2026-12-04, the screen test-play agent): it was 9 px and 12 px, the label a
+      // dim grey, and "6.0 ft" beside the ladder's "14 ft". Now 15 / 17 px near white, whole numbers.
+      c.font = '700 15px system-ui, sans-serif';
+      c.fillStyle = '#eef4e6';
+      c.fillText(t('last_lbl'), cx, cy - 9);
+      c.font = '800 17px system-ui, sans-serif';
+      c.fillStyle = '#ffffff';
+      const ftv = this.lastShotYd * FT_PER_YD;
+      const txt = ftv < 90 ? `${Math.max(1, Math.round(ftv))} ${t('ft')}` : `${Math.round(this.lastShotYd)} ${t('yds')}`;
+      c.fillText(txt, cx, cy + 10);
     }
   }
 
@@ -4473,6 +4554,14 @@ class GolfGame {
    *  fire itself and be charged a stroke for a shot they never saw. `swing.settle()` puts it back
    *  to address with no stroke and nothing lost. A ball already in the AIR is left alone: the shot
    *  is resolved either way and interrupting it is the one thing that could lose it. */
+  /** The hub covered the game (Leave?, the bug sheet, the sideways cover) or the app was hidden: a
+   *  swing in progress goes back to address with no stroke. A ball already in the air is left alone. */
+  cancelLiveSwing() {
+    if (this.destroyed || this.anim || !this.swing || this.swing.phase === PHASE.IDLE) return;
+    this.swing.reset();
+    this._paintHud();
+  }
+
   _pauseMenu() {
     if (this.pauseEl) return;
     // `reset()`, NOT `settle()`. Settle carries `LOCK_MS` (1.4 s), which is the lock after a ball
@@ -4551,7 +4640,7 @@ class GolfGame {
         return `<table class="gf-scard gf-scard--v">
           <tr class="gf-scard__head"><th>${esc(t('sc_hole'))}</th><td>${esc(t('sc_par'))}</td><td>${esc(t('sc_yds_s'))}</td><td>${esc(t('sc_score'))}</td></tr>
           ${rows.join('')}
-          <tr class="gf-scard__foot"><th>${esc(lbl)}</th><td>${total(a, b, (i) => holes[i].par)}</td><td>${Math.round(total(a, b, (i) => holes[i].cardYards))}</td><td class="gf-scard__s">${any ? got : ''}</td></tr>
+          <tr class="gf-scard__foot"><th>${esc(lbl)}</th><td>${total(a, b, (i) => holes[i].par)}</td><td>${Math.round(total(a, b, (i) => holes[i].cardYards)).toLocaleString()}</td><td class="gf-scard__s">${any ? got : ''}</td></tr>
         </table>`;
       }).join('');
       return `<div class="gf-scard__wrap gf-scard__wrap--v${groups.length > 1 ? ' is-two' : ''}">${cols}</div>${this._cardTotalHTML(idx, holes)}`;
@@ -4564,7 +4653,7 @@ class GolfGame {
       for (const i of cols) if (Number.isFinite(this.scores[i])) { got += this.scores[i]; any = true; }
       return `<table class="gf-scard" data-n="${cols.length}">
         <tr class="gf-scard__hole"><th>${esc(t('sc_hole'))}</th>${cols.map((i) => `<td${now(i)}>${holes[i].n}</td>`).join('')}<td class="gf-scard__tot">${esc(lbl)}</td></tr>
-        <tr class="gf-scard__yds"><th>${esc(t('sc_yds'))}</th>${cols.map((i) => `<td${now(i)}>${Math.round(holes[i].cardYards)}</td>`).join('')}<td class="gf-scard__tot">${Math.round(total(a, b, (i) => holes[i].cardYards))}</td></tr>
+        <tr class="gf-scard__yds"><th>${esc(t('sc_yds'))}</th>${cols.map((i) => `<td${now(i)}>${Math.round(holes[i].cardYards)}</td>`).join('')}<td class="gf-scard__tot">${Math.round(total(a, b, (i) => holes[i].cardYards)).toLocaleString()}</td></tr>
         <tr class="gf-scard__par"><th>${esc(t('sc_par'))}</th>${cols.map((i) => `<td${now(i)}>${holes[i].par}</td>`).join('')}<td class="gf-scard__tot">${total(a, b, (i) => holes[i].par)}</td></tr>
         <tr class="gf-scard__score"><th>${esc(t('sc_score'))}</th>${cols.map((i) => {
           const sc = this.scores[i]; const mark = this._scoreMark(sc, holes[i].par);
@@ -4655,4 +4744,7 @@ export function destroy() {
 export function isInProgress() { return instance ? instance.isInProgress() : false; }
 /** The hub's back (button or the phone's swipe): one online screen back, if one is up. */
 export function back() { return !!(instance && instance.back()); }
+/** The hub's "Leave?", bug sheet, or sideways cover is over the game: no swing runs on under it. */
+export function onCovered() { if (instance) instance.cancelLiveSwing(); }
+export function onSideways(on) { if (on && instance) instance.cancelLiveSwing(); }
 export default { init, destroy, isInProgress, back };
