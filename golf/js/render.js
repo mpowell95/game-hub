@@ -100,9 +100,12 @@ export const PALETTE = {
   treeCanopy: '#2c4718',
   treeRim: '#1d3110',
   path: '#6b7a63',
-  aim: '#e02424',
+  // THE DOTS ARE WHITE (2026-12-04, Matt: "fix"): red dots read as the red flag, and Matt is red/green
+  // colourblind. White squares with a near-black edge; the line still turns red past 100 %.
+  aim: '#ffffff',
+  aimEdge: '#111111',
   aimLine: '#2f6fe0',          // the line is BLUE up to the 100 % dot (Matt, 2026-09-04)
-  aimRisk: '#e02424',          // ...and RED past it. Every DOT is red, whatever the line is doing.
+  aimRisk: '#e02424',          // ...and RED past it. Every DOT is white, whatever the line is doing.
   ball: '#ffffff',
   shadow: '#3b4a2a',
   pin: '#e01b1b',
@@ -1929,6 +1932,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
   // Dot N is where the ball LANDS at 25/50/75/100 % of the club's distance from this lie; dot 5
   // marks the over-swing risk band, and the line turns red past dot 4. Their spacing is the
   // label - nothing on screen names them.
+  let ladderDots = null;
   if (!st.hideAim && ((st.aimDots && st.aimDots.length) || st.puttLine)) {
     const cos = Math.cos(st.aimRad);
     const sin = Math.sin(st.aimRad);
@@ -1969,15 +1973,18 @@ export function drawFrame(ctx, map, hole, cam, st) {
       [lx, ly] = at(fullAt); ctx.moveTo(lx, ly);
       [lx, ly] = at(endAt); ctx.lineTo(lx, ly); ctx.stroke();
     }
-    // EVERY dot is red, on either side of 100 %.
-    for (const d of dots) {
-      const [dx, dy] = at(d.at);
-      const sz = d.risk ? 5 : 7;
-      ctx.fillStyle = '#5c0d0d';
-      ctx.fillRect(Math.round(dx) - sz / 2 - 1, Math.round(dy) - sz / 2 - 1, sz + 2, sz + 2);
-      ctx.fillStyle = pal.aim;
-      ctx.fillRect(Math.round(dx) - sz / 2, Math.round(dy) - sz / 2, sz, sz);
-    }
+    // EVERY dot is white, on either side of 100 %. They are painted AFTER the cup (below), so a dot
+    // that falls on the hole (a 15 ft putt's first dot) is seen on top of it, not hidden under it.
+    ladderDots = () => {
+      for (const d of dots) {
+        const [dx, dy] = at(d.at);
+        const sz = d.risk ? 5 : 7;
+        ctx.fillStyle = pal.aimEdge || '#111111';
+        ctx.fillRect(Math.round(dx) - sz / 2 - 1, Math.round(dy) - sz / 2 - 1, sz + 2, sz + 2);
+        ctx.fillStyle = pal.aim;
+        ctx.fillRect(Math.round(dx) - sz / 2, Math.round(dy) - sz / 2, sz, sz);
+      }
+    };
   }
 
   // --- the green's slope read -----------------------------------------------
@@ -2034,6 +2041,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
   ctx.lineWidth = Math.max(0.75, Math.min(1.5, cupR * 0.25));
   ctx.beginPath(); ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.stroke();
+  if (ladderDots) ladderDots();
 
   // --- the golfer -----------------------------------------------------------
   // A small pixel figure stands at the ball: white cap with a black outline, skin-tone face, grey
@@ -2101,7 +2109,19 @@ export function drawFrame(ctx, map, hole, cam, st) {
   // moves to the drop zone."* It is a separate flag from `holed` because the two mean different
   // things to everything else that reads `holed` (the golfer, the aim line, the result card).
   if (!st.holed && !st.hideBall) {
-    const [bx0, by0] = P(st.ball[0], st.ball[1]);
+    let [bx0, by0] = P(st.ball[0], st.ball[1]);
+    // A BALL AT REST THAT DID NOT DROP IS NEVER DRAWN IN THE HOLE (2026-12-04, Matt: "wow, MUST fix").
+    // Zoomed out the cup is floored at 4 px and the ball is 6 px, so a ball 2 ft away covered the
+    // drawn hole. At rest it is drawn just clear of the cup's edge, on its own side; the camera then
+    // comes down to the green's zoom, where it sits where it really is.
+    if (st.ballRest) {
+      const ox = bx0 - px; const oy = by0 - py; const od = Math.hypot(ox, oy);
+      const clear = cupR + 3 + 1;
+      if (od < clear) {
+        const ux = od > 0.01 ? ox / od : 0; const uy = od > 0.01 ? oy / od : 1;
+        bx0 = px + ux * clear; by0 = py + uy * clear;
+      }
+    }
     const bx = Math.round(bx0);
     const by = Math.round(by0);
     const lift = Math.round((st.height || 0) * cam.ppy * 0.55);

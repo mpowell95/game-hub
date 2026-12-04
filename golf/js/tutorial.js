@@ -193,7 +193,7 @@ const SLICE_SVG = `<svg class="gf-tut__slice" viewBox="0 0 400 150" aria-hidden=
   </g>
 </svg>`;
 
-/** THE RED DOTS ARE THE METER'S OWN NUMBERS, ON THE GROUND (2026-09-09).
+/** THE DOTS ARE THE METER'S OWN NUMBERS, ON THE GROUND (2026-09-09; white since 2026-12-04, they were red).
  *
  *  Matt, relaying Ana's first round: *"she had no idea that the 25/50/75/100 corresponded to red
  *  dots on the blue aim line."* Nothing in the game said so. The dial has four numbered ticks and
@@ -213,11 +213,11 @@ const DOTS_SVG = `<svg class="gf-tut__dots" viewBox="0 0 150 190" aria-hidden="t
   <line x1="46" y1="176" x2="46" y2="44" stroke="#5ec8f5" stroke-width="6" stroke-linecap="round"/>
   <line x1="46" y1="44" x2="46" y2="16" stroke="#e0532f" stroke-width="6" stroke-linecap="round"/>
   <circle cx="46" cy="176" r="8" fill="#fff" stroke="#000" stroke-width="3"/>
-  <g stroke="#5c0d0d" stroke-width="3">
-    <rect x="39" y="137" width="14" height="14" fill="#e0532f"/>
-    <rect x="39" y="104" width="14" height="14" fill="#e0532f"/>
-    <rect x="39" y="71" width="14" height="14" fill="#e0532f"/>
-    <rect x="39" y="38" width="14" height="14" fill="#e0532f"/>
+  <g stroke="#111111" stroke-width="3">
+    <rect x="39" y="137" width="14" height="14" fill="#ffffff"/>
+    <rect x="39" y="104" width="14" height="14" fill="#ffffff"/>
+    <rect x="39" y="71" width="14" height="14" fill="#ffffff"/>
+    <rect x="39" y="38" width="14" height="14" fill="#ffffff"/>
   </g>
   <g font-family="inherit" font-weight="800" font-size="20" fill="#fff"
      stroke="#000" stroke-width="5" paint-order="stroke">
