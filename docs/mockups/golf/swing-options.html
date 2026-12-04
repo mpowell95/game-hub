@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Golf swing options</title>
+<style>
+  :root { --bg:#0f141a; --panel:#1b232c; --line:#2e3742; --text:#f4f7fa; --sub:#dde4ec; --gold:#ffce3a;
+          --now:#F2B705; --a:#6aa8f0; --b:#ff7a52; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { max-width: 440px; margin: 0 auto; padding: 14px 12px 28px; user-select: none; }
+  h1 { font-size: 24px; margin: 2px 4px 12px; }
+  .panel { background: var(--panel); border-radius: 16px; padding: 12px; margin-bottom: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips + .chips { margin-top: 8px; }
+  .chip { border: 2px solid var(--line); background: #232c36; color: var(--text); border-radius: 999px;
+    padding: 7px 13px; font: 600 16px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+  .chip.on { border-color: var(--gold); font-weight: 800; box-shadow: 0 0 0 1px var(--gold) inset; }
+  .meterwrap { display: flex; flex-direction: column; align-items: center; }
+  canvas { display: block; touch-action: none; }
+  .ctl { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center; width: 100%; margin-top: 6px; }
+  .ctl .val { font-size: 18px; font-weight: 700; }
+  .ctl .btns { display: flex; gap: 8px; }
+  .step { width: 48px; height: 44px; border-radius: 12px; border: 2px solid var(--line); background: #232c36;
+    color: var(--text); font: 800 22px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+  .opts { display: flex; gap: 8px; margin-top: 10px; }
+  .opts .chip { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 6px 4px; text-align: right; font-size: 17px; }
+  th:first-child, td:first-child { text-align: left; color: var(--sub); font-weight: 600; font-size: 15px; }
+  thead th { font-size: 17px; }
+  tbody tr + tr td { border-top: 1px solid var(--line); }
+  td.big { font-weight: 800; }
+  .band { display: inline-block; padding: 1px 8px; border-radius: 6px; font-weight: 800; font-size: 15px; color: #0b0f07; }
+  .b-g { background: #3fd14a; } .b-o { background: #f07c03; } .b-r { background: #e8140c; color: #fff; }
+  svg.sh { width: 16px; height: 16px; vertical-align: -2px; }
+</style>
+</head>
+<body>
+<h1>Swing options</h1>
+
+<div class="panel">
+  <div class="chips" id="clubs"></div>
+  <div class="chips" id="lies"></div>
+</div>
+
+<div class="panel meterwrap">
+  <canvas id="meter"></canvas>
+  <div class="ctl">
+    <div class="val" id="powVal"></div>
+    <div class="btns"><button class="step" data-s="pow-">−</button><button class="step" data-s="pow+">+</button></div>
+    <div class="val" id="accVal"></div>
+    <div class="btns"><button class="step" data-s="acc+">‹</button><button class="step" data-s="acc-">›</button></div>
+  </div>
+  <div class="opts" id="opts"></div>
+</div>
+
+<div class="panel" id="fpanel">
+  <canvas id="flight"></canvas>
+  <canvas id="zoom" style="margin-top:10px"></canvas>
+</div>
+
+<div class="panel">
+  <table>
+    <thead><tr><th></th><th id="h0"></th><th id="h1"></th><th id="h2"></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+
+<script>
+// ---- the game's numbers (golf/js/swing.js, clubs.js, shot.js), copied ----
+const SWING_MAX = 1.206, BAR_HALF = 0.137, ARC_A0_DEG = 90, ARC_DEG_PER_UNIT = 208, BLOCK_FROM = 1.076;
+const DOWN_MS = 1080, OVER_ZONE_LOSS = 0.64, OVER_MIN = 0.10, OVER_SWING_MAX_MUL = 2.0;
+const BLOCK_KEEPS_DIST = 0.372, GREEN_DIST_LOSS = 0.09;
+const GREEN_FLOOR = { woods: 0.16, irons: 0.21, wedges: 0.26 };
+const CLUBS = [
+  { id: 'driver', name: 'Driver', carry: 215, loft: 0.30, tier: 'woods' },
+  { id: '3wood', name: '3 wood', carry: 195, loft: 0.36, tier: 'woods' },
+  { id: '5iron', name: '5 iron', carry: 148, loft: 0.60, tier: 'irons' },
+  { id: '7iron', name: '7 iron', carry: 130, loft: 0.70, tier: 'irons' },
+  { id: '9iron', name: '9 iron', carry: 110, loft: 0.80, tier: 'irons' },
+  { id: 'pwedge', name: 'PW', carry: 95, loft: 0.86, tier: 'wedges' },
+];
+const LIES = [
+  { id: 'tee', name: 'Tee', power: 1.00, zone: 1.00, roll: 0.0645 },
+  { id: 'fairway', name: 'Fairway', power: 1.00, zone: 1.00, roll: 0.0645 },
+  { id: 'lightRough', name: 'First cut', power: 0.92, zone: 0.22, roll: 0.054 },
+  { id: 'heavyRough', name: 'Rough', power: 0.82, zone: 0.17, roll: 0.054 },
+  { id: 'fairwayBunker', name: 'Bunker', power: 0.88, zone: 0.19, roll: 0.030 },
+];
+// The three options: green band size per club type, and the curve (degrees) at the green edge,
+// the orange edge, and a full miss.
+const OPTS = [
+  { key: 'now', name: 'Now', col: '#F2B705', shape: 'circle', dash: [],
+    zone: { woods: 0.62, irons: 0.80, wedges: 1.00 }, deg: [1.5, 4, 8] },
+  { key: 'a', name: 'A', col: '#6aa8f0', shape: 'tri', dash: [10, 7],
+    zone: { woods: 0.45, irons: 0.60, wedges: 0.80 }, deg: [3, 6, 12] },
+  { key: 'b', name: 'B', col: '#ff7a52', shape: 'square', dash: [3, 5],
+    zone: { woods: 0.35, irons: 0.50, wedges: 0.65 }, deg: [4, 8, 14] },
+];
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DEG = Math.PI / 180;
+const overZone = (p) => 1 - OVER_ZONE_LOSS * clamp((p - 1) / (SWING_MAX - 1), 0, 1);
+const payingPower = (p) => (p <= 1 ? p : 1 + (p - 1) * BLOCK_KEEPS_DIST);
+
+function bandsFor(lie, club, opt, power) {
+  const base = Math.max(GREEN_FLOOR[club.tier], 0.545 * lie.zone * opt.zone[club.tier]);
+  const over = overZone(power);
+  const green = over < 1 ? Math.max(OVER_MIN, base * over) : base;
+  const orange = green + (1 - green) * (0.30 + 0.10 * lie.zone);
+  return { green, orange, red: 1 };
+}
+
+function strike(lie, club, opt, power, acc) {
+  const off = Math.min(1, Math.abs(acc) / BAR_HALF);
+  const side = acc > 0 ? -1 : 1;                       // stopped early = left, late = right
+  const b = bandsFor(lie, club, opt, power);
+  const [d1, d2, d3] = opt.deg;
+  let deg, dist, band;
+  if (off <= b.green) { deg = (off / b.green) * d1; dist = 1 - GREEN_DIST_LOSS * (off / b.green); band = 'g'; }
+  else if (off <= b.orange) { const q = (off - b.green) / (b.orange - b.green); deg = d1 + q * (d2 - d1); dist = 0.91 - 0.08 * q; band = 'o'; }
+  else { const q = (off - b.orange) / (b.red - b.orange); deg = d2 + q * (d3 - d2); dist = 0.83 - 0.23 * q; band = 'r'; }
+  if (power > 1) deg *= 1 + (OVER_SWING_MAX_MUL - 1) * clamp((power - 1) / (SWING_MAX - 1), 0, 1);
+  deg *= side;
+  const carry = club.carry * payingPower(power) * lie.power * dist;
+  const sideYd = Math.tan(deg * DEG) * carry;
+  const roll = carry * lie.roll * (1.6 - 1.2 * club.loft);
+  const head = Math.atan2(2 * sideYd, carry);
+  const restX = sideYd + Math.sin(head) * roll, restY = carry + Math.cos(head) * roll;
+  return { b, band, deg, carry, sideYd, roll, restX, restY, total: Math.hypot(restX, restY) };
+}
+
+// ---- state ----
+let LAST = null;
+const S = { club: CLUBS[0], lie: LIES[0], opt: 0, power: 1.0, acc: 15 / DOWN_MS };
+
+// ---- chips ----
+function chips(el, list, get, set) {
+  el.innerHTML = '';
+  for (const it of list) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (get() === it ? ' on' : '');
+    b.textContent = it.name;
+    b.onclick = () => { set(it); render(); };
+    el.appendChild(b);
+  }
+}
+const shapeSVG = (o) => {
+  const f = o.col;
+  if (o.shape === 'circle') return `<svg class="sh" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="${f}"/></svg>`;
+  if (o.shape === 'tri') return `<svg class="sh" viewBox="0 0 16 16"><path d="M8 1.5 15 14.5H1z" fill="${f}"/></svg>`;
+  return `<svg class="sh" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="${f}"/></svg>`;
+};
+function optChips() {
+  const el = document.getElementById('opts'); el.innerHTML = '';
+  OPTS.forEach((o, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (S.opt === i ? ' on' : '');
+    b.innerHTML = shapeSVG(o) + o.name;
+    b.onclick = () => { S.opt = i; render(); };
+    el.appendChild(b);
+  });
+}
+
+// ---- the meter (the game's drawing, scaled up) ----
+const mc = document.getElementById('meter');
+const MW = 330, MH = 300, CX = 165, CY = 150, OUT_R = 112, BANDW = 40, IN_R = OUT_R - BANDW;
+const A0 = ARC_A0_DEG * DEG, DPU = ARC_DEG_PER_UNIT * DEG;
+const ang = (v) => A0 + v * DPU;
+function sizeCanvas(c, w, h) {
+  const r = window.devicePixelRatio || 1;
+  c.width = Math.round(w * r); c.height = Math.round(h * r);
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); return x;
+}
+const mx = sizeCanvas(mc, MW, MH);
+function drawMeter() {
+  const c = mx; c.clearRect(0, 0, MW, MH);
+  const polar = (r, a) => [CX + Math.cos(a) * r, CY + Math.sin(a) * r];
+  const seg = (r0, r1, f, t) => { c.beginPath(); c.arc(CX, CY, r1, ang(f), ang(t)); c.arc(CX, CY, r0, ang(t), ang(f), true); c.closePath(); };
+  const arc = (f, t, fill, r0 = IN_R, r1 = OUT_R) => { seg(r0, r1, f, t); c.fillStyle = fill; c.fill(); };
+  const stripes = (col) => { c.save(); c.clip(); c.strokeStyle = col; c.lineWidth = 4; c.beginPath();
+    for (let k = -MH; k < MW + MH; k += 12) { c.moveTo(k, MH); c.lineTo(k + MH, 0); } c.stroke(); c.restore(); };
+  arc(BAR_HALF, SWING_MAX, '#0b0f07', IN_R - 5, OUT_R + 5);
+  arc(BAR_HALF, SWING_MAX, '#ffffff', IN_R - 3, OUT_R + 3);
+  arc(BAR_HALF, SWING_MAX, '#2e3742');
+  arc(BLOCK_FROM, SWING_MAX, '#f07c03');
+  arc(BLOCK_FROM + 0.03, SWING_MAX, '#e8140c');
+  seg(IN_R, OUT_R, BLOCK_FROM, SWING_MAX); stripes('rgba(255,255,255,0.22)');
+  arc(0.985, 1.004, '#22e83a');
+  for (const v of [0.25, 0.5, 0.75]) {
+    const [x0, y0] = polar(IN_R, ang(v)), [x1, y1] = polar(OUT_R, ang(v));
+    c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  }
+  c.font = '800 20px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const v of [0.25, 0.5, 0.75, 1]) {
+    const [lx, ly] = polar(OUT_R + 22, ang(v));
+    c.lineWidth = 5; c.strokeStyle = '#0b0f07'; c.lineJoin = 'round'; c.strokeText(String(v * 100), lx, ly);
+    c.fillStyle = '#fff'; c.fillText(String(v * 100), lx, ly);
+  }
+  // accuracy bar, in the chosen option's bands
+  const b = bandsFor(S.lie, S.club, OPTS[S.opt], S.power);
+  arc(-BAR_HALF, BAR_HALF, '#0b0f07', IN_R - 5, OUT_R + 5);
+  arc(-BAR_HALF, BAR_HALF, '#ffffff', IN_R - 3, OUT_R + 3);
+  arc(-BAR_HALF, BAR_HALF, '#e8140c');
+  seg(IN_R, OUT_R, -BAR_HALF, BAR_HALF); stripes('rgba(255,255,255,0.18)');
+  arc(-b.orange * BAR_HALF, b.orange * BAR_HALF, '#f07c03');
+  arc(-b.green * BAR_HALF, b.green * BAR_HALF, '#3fd14a');
+  arc(-b.green * BAR_HALF * 0.45, b.green * BAR_HALF * 0.45, '#7ff07f');
+  { const [x0, y0] = polar(IN_R, A0), [x1, y1] = polar(OUT_R, A0);
+    c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
+  // power click: gold notch with a grab dot
+  { const a = ang(S.power), [x0, y0] = polar(IN_R - 6, a), [x1, y1] = polar(OUT_R + 6, a);
+    c.lineCap = 'round'; c.lineWidth = 12; c.strokeStyle = '#0b0f07'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.lineWidth = 7; c.strokeStyle = '#ffce3a'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    const [gx, gy] = polar(IN_R - 20, a); c.beginPath(); c.arc(gx, gy, 11, 0, 7); c.fillStyle = '#ffce3a'; c.fill();
+    c.lineWidth = 3; c.strokeStyle = '#0b0f07'; c.stroke(); }
+  // accuracy click: white needle with a grab dot
+  { const a = ang(S.acc), [x0, y0] = polar(IN_R - 6, a), [x1, y1] = polar(OUT_R + 6, a);
+    c.lineWidth = 11; c.strokeStyle = '#0b0f07'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.lineWidth = 6; c.strokeStyle = '#ffffff'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    const [gx, gy] = polar(IN_R - 20, a); c.beginPath(); c.arc(gx, gy, 11, 0, 7); c.fillStyle = '#ffffff'; c.fill();
+    c.lineWidth = 3; c.strokeStyle = '#0b0f07'; c.stroke(); c.lineCap = 'butt'; }
+  // centre: club and lie
+  c.fillStyle = '#fff'; c.font = '800 22px system-ui, sans-serif'; c.fillText(S.club.name, CX, CY - 12);
+  c.fillStyle = '#dde4ec'; c.font = '600 17px system-ui, sans-serif'; c.fillText(S.lie.name, CX, CY + 16);
+}
+
+// drag: the nearer click moves
+let dragging = null;
+function vAt(ev) {
+  const r = mc.getBoundingClientRect();
+  const x = ev.clientX - r.left - CX, y = ev.clientY - r.top - CY;
+  let d = Math.atan2(y, x) / DEG;                      // screen degrees, 90 = straight down
+  let v = (((d - ARC_A0_DEG) % 360) + 360) % 360 / ARC_DEG_PER_UNIT;
+  const full = 360 / ARC_DEG_PER_UNIT;
+  if (v > (SWING_MAX + full) / 2) v -= full;
+  return v;
+}
+mc.addEventListener('pointerdown', (ev) => {
+  const v = vAt(ev);
+  dragging = Math.abs(v - S.acc) <= Math.abs(v - S.power) ? 'acc' : 'pow';
+  mc.setPointerCapture(ev.pointerId); move(v); ev.preventDefault();
+});
+mc.addEventListener('pointermove', (ev) => { if (dragging) move(vAt(ev)); });
+const stop = () => { dragging = null; };
+mc.addEventListener('pointerup', stop); mc.addEventListener('pointercancel', stop);
+function move(v) {
+  if (dragging === 'acc') S.acc = clamp(v, -BAR_HALF, BAR_HALF);
+  else S.power = clamp(v, 0.15, SWING_MAX);
+  render();
+}
+document.querySelectorAll('.step').forEach((b) => b.addEventListener('click', () => {
+  const s = b.dataset.s;
+  if (s === 'pow-') S.power = clamp(Math.round(S.power * 100 - 1) / 100, 0.15, SWING_MAX);
+  if (s === 'pow+') S.power = clamp(Math.round(S.power * 100 + 1) / 100, 0.15, SWING_MAX);
+  // 5 ms steps of the downswing
+  const ms = Math.round(S.acc * DOWN_MS / 5) * 5;
+  if (s === 'acc+') S.acc = clamp((ms + 5) / DOWN_MS, -BAR_HALF, BAR_HALF);
+  if (s === 'acc-') S.acc = clamp((ms - 5) / DOWN_MS, -BAR_HALF, BAR_HALF);
+  render();
+}));
+
+// ---- the flight, from above, at true scale ----
+const fc = document.getElementById('flight');
+const FW = Math.min(392, document.getElementById('fpanel').clientWidth - 24), FH = 420, ZH = 230;
+const fx = sizeCanvas(fc, FW, FH);
+const zx = sizeCanvas(document.getElementById('zoom'), FW, ZH);
+function drawFlight(res) {
+  const far = Math.max(60, ...res.map((r) => r.restY), ...res.map((r) => r.carry)) + 15;
+  const wide = Math.max(30, ...res.map((r) => Math.abs(r.restX)), ...res.map((r) => Math.abs(r.sideYd))) * 1.25;
+  const k = Math.min((FH - 44) / far, (FW / 2 - 8) / wide);
+  view(fx, FH, k, 0, FH - 26, far, true);
+  // the landing area, closer: from the shortest landing to the longest finish
+  const lo = Math.min(...res.map((r) => r.carry)) - 12, hi = Math.max(...res.map((r) => r.restY)) + 8;
+  const wideZ = Math.max(22, ...res.map((r) => Math.abs(r.restX)) ) * 1.2;
+  const kz = Math.min((ZH - 20) / (hi - lo), (FW / 2 - 8) / wideZ);
+  view(zx, ZH, kz, lo, ZH - 10, hi, false);
+}
+function view(c, H, k, y0, base, far, full) {
+  c.clearRect(0, 0, FW, H);
+  const res = LAST;
+  const X = (x) => FW / 2 + x * k, Y = (y) => base - (y - y0) * k;
+  c.fillStyle = '#2f6b2a'; c.fillRect(0, 0, FW, H);                    // rough
+  const fwHalf = 16;                                                     // a 32 yd fairway
+  c.fillStyle = '#4c9a3c'; c.fillRect(X(-fwHalf), 0, fwHalf * 2 * k, H);
+  c.fillStyle = 'rgba(255,255,255,0.10)';
+  for (let x = X(-fwHalf); x < X(fwHalf); x += 18) c.fillRect(x, 0, 9, H);
+  // aim line
+  c.setLineDash([6, 6]); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(0), 0); c.stroke(); c.setLineDash([]);
+  // yard lines
+  c.font = '700 15px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+  const step = full ? (far > 160 ? 50 : 25) : (far - y0 > 25 ? 10 : 5);
+  for (let y = Math.ceil((y0 + 0.01) / step) * step; y < far; y += step) {
+    c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, Y(y)); c.lineTo(FW, Y(y)); c.stroke();
+    c.lineWidth = 4; c.strokeStyle = '#0b0f07'; c.strokeText(String(y), 6, Y(y) - 10);
+    c.fillStyle = '#fff'; c.fillText(String(y), 6, Y(y) - 10);
+  }
+  if (full) { c.fillStyle = '#fff'; c.beginPath(); c.arc(X(0), Y(0), 5, 0, 7); c.fill(); }
+  else { c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2; c.strokeRect(1, 1, FW - 2, H - 2); }
+  // paths: the chosen option drawn last, on top
+  const order = [0, 1, 2].filter((i) => i !== S.opt).concat(S.opt);
+  for (const i of order) {
+    const o = OPTS[i], r = res[i];
+    c.setLineDash(o.dash); c.lineCap = 'round';
+    const path = () => {
+      c.beginPath(); c.moveTo(X(0), Y(0));
+      for (let p = 0.02; p <= 1.0001; p += 0.02) c.lineTo(X(r.sideYd * p * p), Y(r.carry * p));
+      c.lineTo(X(r.restX), Y(r.restY));
+    };
+    path(); c.lineWidth = i === S.opt ? 7 : 5; c.strokeStyle = 'rgba(0,0,0,0.55)'; c.stroke();
+    path(); c.lineWidth = i === S.opt ? 4 : 2.5; c.strokeStyle = o.col; c.stroke();
+    c.setLineDash([]);
+    // landing: small ring; rest: the option's shape
+    c.lineWidth = 2; c.strokeStyle = o.col;
+    c.beginPath(); c.arc(X(r.sideYd), Y(r.carry), full ? 4 : 6, 0, 7); c.stroke();
+    mark(c, o, X(r.restX), Y(r.restY), (i === S.opt ? 9 : 7) * (full ? 1 : 1.3));
+  }
+}
+function mark(c, o, x, y, s) {
+  c.beginPath();
+  if (o.shape === 'circle') c.arc(x, y, s, 0, 7);
+  else if (o.shape === 'tri') { c.moveTo(x, y - s * 1.15); c.lineTo(x + s, y + s * 0.75); c.lineTo(x - s, y + s * 0.75); c.closePath(); }
+  else c.rect(x - s * 0.85, y - s * 0.85, s * 1.7, s * 1.7);
+  c.fillStyle = o.col; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#0b0f07'; c.stroke();
+}
+
+// ---- table ----
+const lr = (yd) => (Math.abs(yd) < 0.5 ? '0' : `${Math.abs(yd).toFixed(Math.abs(yd) < 10 ? 1 : 0)} ${yd < 0 ? 'L' : 'R'}`);
+function table(res) {
+  OPTS.forEach((o, i) => { document.getElementById('h' + i).innerHTML = shapeSVG(o) + ' ' + o.name; });
+  const BN = { g: ['b-g', 'Green'], o: ['b-o', 'Orange'], r: ['b-r', 'Red'] };
+  const row = (label, f, cls = '') => `<tr><td>${label}</td>${res.map((r, i) => `<td class="${cls}">${f(r, i)}</td>`).join('')}</tr>`;
+  document.getElementById('rows').innerHTML = [
+    row('Green', (r) => `±${Math.round(r.b.green * BAR_HALF * DOWN_MS)} ms`),
+    row('Band', (r) => `<span class="band ${BN[r.band][0]}">${BN[r.band][1]}</span>`),
+    row('Curve', (r) => `${Math.abs(r.deg).toFixed(1)}°`),
+    row('Offline', (r) => lr(r.restX) + (Math.abs(r.restX) >= 0.5 ? '' : ' yd'), 'big'),
+    row('Carry', (r) => Math.round(r.carry)),
+    row('Total', (r) => Math.round(r.total), 'big'),
+  ].join('');
+}
+
+function render() {
+  chips(document.getElementById('clubs'), CLUBS, () => S.club, (c) => { S.club = c; });
+  chips(document.getElementById('lies'), LIES, () => S.lie, (l) => { S.lie = l; });
+  optChips();
+  const ms = Math.round(S.acc * DOWN_MS);
+  document.getElementById('powVal').textContent = `Power ${Math.round(S.power * 100)}%`;
+  document.getElementById('accVal').textContent = ms === 0 ? 'Dead centre' : `${Math.abs(ms)} ms ${ms > 0 ? 'early' : 'late'}`;
+  const res = OPTS.map((o) => strike(S.lie, S.club, o, S.power, S.acc));
+  LAST = res; drawMeter(); drawFlight(res); table(res);
+}
+render();
+</script>
+</body>
+</html>
