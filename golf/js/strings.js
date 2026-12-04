@@ -300,6 +300,7 @@ export const STRINGS = {
     a11y_swing: 'Swing',
     a11y_view: 'Course view',
     last_shot_lbl: 'Last shot',
+    last_lbl: 'Last',
     // The drop prompt (golf-reference-spec.md 21.2). The banner names the trouble; the modal is
     // only ever shown where the player has a real choice.
     in_water: 'In the water',
@@ -670,6 +671,7 @@ export const STRINGS = {
     a11y_swing: 'Golpear',
     a11y_view: 'Vista del campo',
     last_shot_lbl: 'Último golpe',
+    last_lbl: 'Último',
     in_water: 'En el agua',
     in_trees: 'Entre los árboles',
     blocked_wire: 'Golpeó el cable',

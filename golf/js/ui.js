@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } f
 import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR } from './clubs.js';
 import { Swing, PHASE, bandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -2541,7 +2541,13 @@ class GolfGame {
     else if (a.res && a.res.blocked && a.res.blocked.wire != null && !amongTrees(this.hole, this.ball)) this._showBanner(t('blocked_wire'), t('blocked_wire_sub'));
     // A HEDGE (2026-09-24) is named like the wire: the ball stopped against it and is played from there.
     else if (a.res && a.res.blocked && a.res.blocked.hedge != null && !amongTrees(this.hole, this.ball)) this._showBanner(t('blocked_hedge'), t('blocked_hedge_sub'));
-    else if (!mustPutt(this._lie()) && (this._lie() === 'trees' || (a.res && a.res.blocked && a.res.blocked.tree) || amongTrees(this.hole, this.ball))) this._showDropPrompt();
+    // ONLY WHEN THE TREES ARE IN THE WAY (2026-12-04, the screen test-play agent): it asked on open
+    // grass 2.4 yd outside a crown (Bay Club 8), 9 yd from the pin with a clear chip (Bay Club 12), and
+    // five shots running along Bay Club 11's fairway edge. A ball with a clear full shot at the pin is
+    // not asked.
+    // A ball whose lie IS the trees is still always asked.
+    else if (!mustPutt(this._lie()) && (this._lie() === 'trees'
+      || (((a.res && a.res.blocked && a.res.blocked.tree) || amongTrees(this.hole, this.ball)) && !clearLineToPin(this.hole, this.ball, autoSelectClub)))) this._showDropPrompt();
     // THE BALL IS AT REST HERE, which is the only state worth snapshotting: `this.ball` while
     // `this.anim` runs is a point on a flight path, and a save taken then would restore the ball
     // into mid-air as if it were lying there.
@@ -3397,12 +3403,15 @@ class GolfGame {
   }
 
   _paintSwingLabel(now) {
-    const ph = this.swing.read(now).phase;
+    const rd = this.swing.read(now); const ph = rd.phase;
     // "skip" WHILE THE BALL MOVES (2026-12-03, Matt: yes to the review's "show skip while the ball
     // moves"): a tap there already skipped the flight; now the button says so.
+    // PAST THE TOP the next tap is the ACCURACY tap, so the button says so (2026-12-04, the screen
+    // test-play agent: it still read "Set power" while the needle came down from the top).
     const key = this.holed ? 'back'
       : this.anim ? 'skip'
-        : ph === PHASE.BACK ? 'swing_power'
+        : ph === PHASE.BACK && !rd.topped ? 'swing_power'
+          : ph === PHASE.BACK ? 'swing_aim'
           : ph === PHASE.DOWN ? 'swing_aim' : 'swing';
     if (this._swingLabelKey !== key) {
       this._swingLabelKey = key;
@@ -3631,15 +3640,16 @@ class GolfGame {
 
     // --- the hub readout: how far the PREVIOUS shot travelled ----------------------------------
     if (!opts.still && this.lastShotYd != null) {
-      c.font = '600 9px system-ui, sans-serif';
-      c.fillStyle = '#a8b895';
-      c.fillText(t('last_shot_lbl'), cx, cy - 8);
-      c.font = '800 12px system-ui, sans-serif';
-      c.fillStyle = '#f2f7ea';
-      const txt = this.lastShotYd * FT_PER_YD < 90
-        ? `${(this.lastShotYd * FT_PER_YD).toFixed(1)} ${t('ft')}`
-        : `${this.lastShotYd.toFixed(1)} ${t('yds')}`;
-      c.fillText(txt, cx, cy + 6);
+      // BIG, BRIGHT AND WHOLE (2026-12-04, the screen test-play agent): it was 9 px and 12 px, the label a
+      // dim grey, and "6.0 ft" beside the ladder's "14 ft". Now 15 / 17 px near white, whole numbers.
+      c.font = '700 15px system-ui, sans-serif';
+      c.fillStyle = '#eef4e6';
+      c.fillText(t('last_lbl'), cx, cy - 9);
+      c.font = '800 17px system-ui, sans-serif';
+      c.fillStyle = '#ffffff';
+      const ftv = this.lastShotYd * FT_PER_YD;
+      const txt = ftv < 90 ? `${Math.max(1, Math.round(ftv))} ${t('ft')}` : `${Math.round(this.lastShotYd)} ${t('yds')}`;
+      c.fillText(txt, cx, cy + 10);
     }
   }
 

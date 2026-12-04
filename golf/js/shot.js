@@ -1469,6 +1469,9 @@ export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
       if (isWater(hole, x, y)) return { rest: [x, y], holed: false };
     }
   }
+  // WHERE IT STOPPED IS ASKED TOO (2026-12-04): the loop asks the cup before each step, so a ball whose
+  // LAST step (or a stop on the green) ended on the drawn hole was never asked and lay on it, out.
+  if (cupCheck(hole, x, y, 0)) { if (trace) trace.push([...hole.pin]); return { rest: [...hole.pin], holed: true }; }
   return { rest: [x, y], holed: false };
 }
 

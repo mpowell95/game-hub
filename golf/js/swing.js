@@ -564,7 +564,7 @@ export class Swing {
   read(now) {
     if (this.phase === PHASE.BACK) {
       const b = backswingAt(now - this.t0, this.tempo);
-      return { pos: b.pos, power: b.power, phase: this.phase, expired: b.pos < -BAR_HALF };
+      return { pos: b.pos, power: b.power, phase: this.phase, expired: b.pos < -BAR_HALF, topped: b.topped };
     }
     if (this.phase === PHASE.DOWN) {
       const pos = downswingAt(now - this.t0, this.power, this.tempo);

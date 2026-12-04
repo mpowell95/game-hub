@@ -539,8 +539,8 @@
 }
 .gf-root .gf-drop__card { width: 100%; max-width: 320px; text-align: center; padding: 18px 16px 16px; }
 .gf-root .gf-drop__name { font-size: 26px; font-weight: 800; text-shadow: var(--gf-shadow); }
-.gf-root .gf-drop__q { font-size: 14px; margin-top: 8px; line-height: 1.35; }
-.gf-root .gf-drop__cost { font-size: 12px; color: var(--gf-dim); margin-top: 6px; }
+.gf-root .gf-drop__q { font-size: 17px; margin-top: 8px; line-height: 1.4; color: #f4f8ef; }
+.gf-root .gf-drop__cost { font-size: 15px; color: #e8efe0; margin-top: 6px; }
 .gf-root .gf-drop__actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .gf-root .gf-drop__actions .gf-btn { width: 100%; }
 
