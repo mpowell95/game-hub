@@ -215,6 +215,12 @@ const WINDUP_MS = 850;
  *  A tap skips it, same as the flight. */
 const INTRO_HOLD_MS = 1000;
 const INTRO_MOVE_MS = 2600;
+// AFTER EVERY SHOT TOO (2026-12-04, Matt: "It shows the ball stop rolling, then shows your guys there. But
+// the camera should again move to the new landing zone automatically"): once the ball is at rest the
+// camera eases to the golfer as before (POST_LOOK_WAIT_MS), holds on him (POST_LOOK_HOLD_MS), then makes
+// the same move as the opening flyover to the next shot's 100 % dot. Not on a putt or near the pin.
+const POST_LOOK_WAIT_MS = 500;
+const POST_LOOK_HOLD_MS = 700;
 // The meter's logical drawing box, in CSS pixels. The canvas itself is backed at devicePixelRatio
 // so the 3px band outline and the 13px tick numbers stay crisp on a phone.
 /** THE LESSON'S CARETS, in CSS px. `CARET_GAP` is how far the apex stands off the thing it names
@@ -1437,6 +1443,7 @@ class GolfGame {
   /** Cut the opening flyover short. Any tap on the course does this, and so does any control that
    *  starts a shot - a player who is already aiming has stopped watching. */
   _endIntro(arrived) {
+    this.lookAt = 0;
     if (!this.intro) return;
     const to = arrived && !this.coach ? this.intro.to : null;
     this.intro = null;
@@ -1451,6 +1458,8 @@ class GolfGame {
 
   /** Where the opening flyover ends: the 100 % dot of the aim ladder (`aimDots`, the club's carry
    *  along the aim), the same spot render.js draws it. The green only when there is no ladder. */
+  _queueLook(waitMs = POST_LOOK_WAIT_MS) { this.lookAt = performance.now() + waitMs; }
+
   _introLanding() {
     const dots = this._putting() ? [] : aimDots(this._activeClub(), this._lie());
     const full = dots.find((d) => !d.risk && Math.abs(d.at - this._activeClub().carry) < 1e-6) || dots.filter((d) => !d.risk).pop();
@@ -1729,7 +1738,7 @@ class GolfGame {
       // the press never moved - so a TAP still skips the flight (the reference's own worst flaw is
       // that it cannot be skipped) and a DRAG looks around instead.
       skipOnTap = !!this.anim;
-      if (this.intro) this._endIntro();
+      this._endIntro();
       this.dragging = true; moved = 0; this.returning = false;
       startX = ev.clientX; startY = ev.clientY;
       baseX = this.previewDx; baseY = this.previewDy;
@@ -1768,7 +1777,7 @@ class GolfGame {
   /** `k` is how far into a press-and-hold's acceleration this step is, 0 for a single tap. */
   _nudgeAim(dir, k = 0) {
     if (this.anim || this.swing.phase !== PHASE.IDLE) return;
-    if (this.intro) this._endIntro();
+    this._endIntro();
     const base = this._bearingToPin();
     const step = AIM_STEP_DEG + (AIM_STEP_HOLD_DEG - AIM_STEP_DEG) * Math.max(0, Math.min(1, k));
     let next = this.aimRad + dir * step * DEG;
@@ -1799,7 +1808,7 @@ class GolfGame {
 
   _stepClub(dir) {
     if (this.anim || this.swing.phase !== PHASE.IDLE) return;
-    if (this.intro) this._endIntro();
+    this._endIntro();
     this.club = stepClub(this._activeClub(), dir, this._lie());   // on the green: putter <-> power putter
     this._syncTempo();
     this._coach('club');
@@ -1809,7 +1818,7 @@ class GolfGame {
   // ---------------------------------------------------------------- the swing ----
   _tap(atMs) {
     if (this.anim) { this._skipAnim(); return; }
-    if (this.intro) this._endIntro();
+    this._endIntro();
     // THE LESSON CAN HOLD THE SWING. Matt: *"you shouldn't be able to swing without first tapping
     // the aim arrows."* The aim and club steps refused to advance on anything else, but the player
     // could still swing straight past them, which made a lesson that teaches by USING a control
@@ -2626,6 +2635,7 @@ class GolfGame {
     // `this.anim` runs is a point on a flight path, and a save taken then would restore the ball
     // into mid-air as if it were lying there.
     this._saveRound();
+    this._queueLook();            // then look at the next shot's landing zone (the frame skips it under a drop prompt)
   }
 
   /** THE BALL GOES IN, AND STAYS GONE UNTIL IT IS DROPPED.
@@ -2681,6 +2691,7 @@ class GolfGame {
       // The input lock is re-armed here, not when the ball went in: `swing.settle` runs LOCK_MS
       // from the moment it is called, and this beat is longer than that on its own.
       this.swing.settle(now);
+      this._queueLook();          // the ball is down at the drop: look at the next shot's landing zone
     }
   }
 
@@ -2770,7 +2781,7 @@ class GolfGame {
     this.rootEl.appendChild(el);
     this.dropEl = el;
     const close = () => { if (this.dropEl) { this.dropEl.remove(); this.dropEl = null; } };
-    this._on(el.querySelector('[data-role="drop-play"]'), 'click', close);
+    this._on(el.querySelector('[data-role="drop-play"]'), 'click', () => { close(); this._queueLook(); });
     // RE-HIT +1 (2026-12-03, Matt: "add a 'rehit +1' option to try another shot from your previous
     // location for a 1 stroke penalty"): stroke and distance, back to where the last shot was struck.
     const rehit = el.querySelector('[data-role="drop-rehit"]');
@@ -2802,6 +2813,7 @@ class GolfGame {
       this._saveRound();          // the drop moved the ball and cost a stroke: both are state
     }
     close();
+    if (to) this._queueLook();
   }
 
   // ---------------------------------------------------------------- painting ----
@@ -3179,6 +3191,17 @@ class GolfGame {
     let height = 0;
     let ballPos = this.ball;
 
+    // THE LOOK AFTER A SHOT: the same move as the opening flyover, once the ball is at rest and the
+    // camera has reached the golfer. Dropped if anything else is going on by then.
+    if (this.lookAt && now >= this.lookAt) {
+      this.lookAt = 0;
+      const nearPin = this.ball && this.hole && distYd(this.ball, this.hole.pin) < NEAR_PIN_ZOOM_YD;
+      if (!this.anim && !this.waterBeat && !this.dropEl && !this.coach && !this.holed && !this.dragging
+        && !this.previewDx && !this.previewDy && this.swing.phase === PHASE.IDLE && !this._putting() && !this._mustPutt() && !nearPin) {
+        this.intro = { t0: 0, hold: POST_LOOK_HOLD_MS };
+      }
+    }
+
     // THE OPENING FLYOVER, before anything else can move the camera. It owns cam.x/cam.y outright
     // while it runs, so `_aimCamera` is skipped below rather than being allowed to fight it.
     if (this.intro) {
@@ -3199,7 +3222,7 @@ class GolfGame {
         this.intro.from = [this.cam.x, this.cam.y];
       }
       const el = now - this.intro.t0;
-      const q = Math.min(1, Math.max(0, el - INTRO_HOLD_MS) / INTRO_MOVE_MS);
+      const q = Math.min(1, Math.max(0, el - (this.intro.hold ?? INTRO_HOLD_MS)) / INTRO_MOVE_MS);
       const e = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;   // ease in AND out
       this.cam.x = this.intro.from[0] + (this.intro.to[0] - this.intro.from[0]) * e;
       this.cam.y = this.intro.from[1] + (this.intro.to[1] - this.intro.from[1]) * e;
