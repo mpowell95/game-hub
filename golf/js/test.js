@@ -4121,7 +4121,7 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
       && id(400, 'longRough') === '7iron' && id(400, 'fescue') === 'pwedge' && id(400, 'fairwayBunker') === '5iron' && id(400, 'trees') === '6iron'
       && id(400, 'swamp') === 'pwedge');
     ok('...a greenside bunker is always the sand wedge, and a short shot still takes the shortest club that reaches',
-      id(10, 'greensideBunker') === 'swedge' && id(60, 'greensideBunker') === 'swedge' && id(100, 'fairway') === 'pwedge' && id(139, 'fairway') === '6iron');
+      id(10, 'greensideBunker') === 'swedge' && id(60, 'greensideBunker') === 'swedge' && id(90, 'fairway') === 'pwedge' && id(100, 'fairway') === '9iron' && id(139, 'fairway') === '6iron');
     // 5. The aim never starts into a tree.
     {
       let blocked = 0; let fixed = 0;
