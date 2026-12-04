@@ -3401,7 +3401,10 @@ class GolfGame {
       // ...and NOT during the water beat: `this.ball` is the splash point for most of it, so the
       // golfer would be drawn standing in the lake, and after the drop he must not appear until
       // the ball he is standing over does.
-      golfer: !this.holed && !this.waterBeat && !(putting && !this.anim),
+      // HE STAYS WHILE A PUTT IS LINED UP TOO (2026-12-04, Matt: "i do not like how the golfer disappears
+      // when putting"): he stands BESIDE the ball now (render.js drawGolfer, half his height and more off
+      // the line), not on it, so the ball, the line and the cup stay in view.
+      golfer: !this.holed && !this.waterBeat,
       golferAt: this.ball,
       ballRest: !this.anim && !this.waterBeat,
       trace: this.anim ? null : this.trace,

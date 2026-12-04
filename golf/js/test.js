@@ -1603,7 +1603,7 @@ console.log('\n-- 12c. THE GOLFER STANDS STILL, AND THE VIEW DOES NOT SLIDE --')
     /st\.golferAt \|\| st\.ball/.test(rn) && /golferAt: this\.ball/.test(ui),
     'ui passes the address position and render.js draws the anchor, never the live ball');
   ok('...and the sprite is not hidden the moment the ball is away',
-    /golfer: !this\.holed/.test(ui) && !/golfer: !this\.anim/.test(ui),
+    /golfer: !this\.holed && !this\.waterBeat,/.test(ui) && !/golfer: !this\.anim/.test(ui),
     'the reference keeps drawing him as the camera pans off; ours used to blink out after 260 ms');
 
   // [KNOWN-BUG PROBE] Matt: "when I first press Swing, the entire screen moves to show the
@@ -2774,13 +2774,18 @@ console.log('\n-- 17. inside the first red dot, a putt over the hole is IN (2026
 // 0.30, so a ball could be SEEN rolling over the hole and stay out. His Fresh Pond 7, 3.2 ft: it passed
 // 0.38 yd from the pin. Inside the gimme the catch is now the drawn cup plus half the drawn ball.
 {
-  ok('inside the gimme the catch is the drawn cup + half the drawn ball',
-    Math.abs(SH.GIMME_CATCH_YD - (SH.CUP_DRAW_YD + SH.BALL_DRAW_HALF_YD)) < 1e-9 && SH.GIMME_CATCH_YD > SH.CUP_DRAW_YD);
+  // ...and later the same day (Matt: "the circle of the ball and the circle of the hole *barely* touch, and it
+  // goes in"): the ball's CENTRE must cross the drawn hole; a graze lips out.
+  ok('inside the gimme the catch is the drawn hole: the ball\'s centre must cross it',
+    Math.abs(SH.GIMME_CATCH_YD - SH.CUP_DRAW_YD) < 1e-9 && Math.abs(SH.HOLE_CATCH_YD - SH.CUP_DRAW_YD) < 1e-9);
   const C = COURSES.find((c) => c.id === 'freshpond');
   const h7 = { ...C.holes[6], pin: [...C.holes[6].pins[2]] };
   const fp = SH.simulatePutt({ hole: h7, from: [4.6, 350], aimRad: (34.5 + 3.553) * Math.PI / 180, power: 0.168, rangeFt: SH.puttRangeFt() });
-  ok("[KNOWN-BUG PROBE] Matt's Fresh Pond 7 putt (3.2 ft, over the drawn hole) now drops", fp.holed);
-  ok('...and a holed ball ends IN the cup', fp.holed && Math.hypot(fp.rest[0] - h7.pin[0], fp.rest[1] - h7.pin[1]) < 1e-6);
+  // His Fresh Pond 7 putt of Dec 3 passed 0.38 yd from the pin, its centre just outside the drawn hole: a
+  // lip-out under the later rule.
+  ok("Matt's Fresh Pond 7 putt (3.2 ft, centre 0.38 yd from the pin) lips out under the centre rule", !fp.holed && SH.lippedOut(fp.path, h7.pin) === false);
+  const fp2 = SH.simulatePutt({ hole: h7, from: [4.6, 350], aimRad: (34.5 + 1.5) * Math.PI / 180, power: 0.168, rangeFt: SH.puttRangeFt() });
+  ok('...the same putt 2 deg straighter drops, and ends IN the cup', fp2.holed && Math.hypot(fp2.rest[0] - h7.pin[0], fp2.rest[1] - h7.pin[1]) < 1e-6);
   const h = RED_MESA.holes[0];
   const rangeFt = SH.puttRangeFt();
   // A 10 ft putt aimed to pass 0.5 yd from the cup's centre: in now (it crosses the drawn hole).
@@ -2789,13 +2794,14 @@ console.log('\n-- 17. inside the first red dot, a putt over the hole is IN (2026
     const a = Math.atan2(offYd, ft / SH.FT_PER_YD);
     return SH.simulatePutt({ hole: h, from, aimRad: a, power: SH.puttPowerFor(ft * 1.5, rangeFt), rangeFt });
   };
-  ok('a 10 ft putt crossing the edge of the drawn hole drops', wide(10, 0.5).holed);
+  ok('a 10 ft putt whose centre crosses the drawn hole drops', wide(10, 0.3).holed);
+  ok('...one that only GRAZES it (edges touching) stays out', !wide(10, 0.5).holed);
   // PAST THE GIMME a ball rolling ACROSS the drawn hole's edge at pace still needs the 0.30 ring (widening
   // it doubles 20 ft putts: Matt's call, asked 2026-12-04); a ball DYING on the drawn hole drops (below).
   ok('...a 20 ft one crossing the edge at pace does NOT (yet)', !wide(20, 0.5).holed);
   ok('...and a 20 ft one rammed over the middle does NOT', !SH.simulatePutt({ hole: h, from: [h.pin[0], h.pin[1] - 20 / SH.FT_PER_YD], aimRad: 0, power: 1, rangeFt }).holed);
   ok('...and one clear of the drawn hole still misses', !wide(10, 0.75).holed);
-  ok('cupCheck: a ball dying on the drawn hole drops, one beyond it does not', SH.cupCheck(h, h.pin[0] + 0.55, h.pin[1], 0.5) && !SH.cupCheck(h, h.pin[0] + 0.65, h.pin[1], 0.5));
+  ok('cupCheck: a ball dying with its centre on the drawn hole drops, one grazing it does not', SH.cupCheck(h, h.pin[0] + 0.33, h.pin[1], 0.5) && !SH.cupCheck(h, h.pin[0] + 0.45, h.pin[1], 0.5));
   const src = fs.readFileSync(new URL('./shot.js', import.meta.url), 'utf8');
   ok('...a ball pitching on the fly keeps the 0.30 catch', /holedOnTheFly = !blocked && cupCheck\(hole, landing\[0\], landing\[1\], 0, CUP_MAX_SPEED, CUP_CAPTURE_YD, false\)/.test(src));
   // A BALL THAT STOPS ON THE DRAWN HOLE IS IN, from any length and off any club (putts 16-60 ft, run-outs).
