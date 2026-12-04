@@ -50,7 +50,7 @@ const OPTIONS = {
 // Games a win can come from online (an mp.js room; js/hub.js LIVE_MP_GAMES lists only some of them). Connect 4,
 // Dominoes, Uno, Parchís and Monopoly Deal have no online play, so their online value can never be earned.
 const ONLINE = new Set(['airhockey', 'battlearena', 'battleship', 'boggle', 'chinchon', 'cuppong', 'darts', 'dotsboxes', 'eightball',
-  'escoba', 'filler', 'flicksoccer', 'hoops4', 'mancala', 'tictactoe', 'yahtzee']);
+  'escoba', 'filler', 'flicksoccer', 'hoops4', 'mancala', 'shoveoff', 'tictactoe', 'yahtzee']);
 // A table of 2 or 3 computers: each computer's own points added up (js/lb-points.js tableSum, lb-rules `table`).
 const TABLE = new Set(['chinchon', 'escoba', 'parchis']);
 const TABLE_EX = [1, 3];   // the example under the table: Easy + Hard
@@ -100,7 +100,8 @@ const levelCells = (id, o = {}) => {
 export function sheetModel(id) {
   if (!POINT_GAMES.includes(id)) return [];
   const cards = [];
-  if (id === 'yahtzee') cards.push({ kind: 'cpu', rows: [{ tier: 0, pts: pointsForWin(id, 'normal'), cap: false, win: true }] });
+  if (pointsTable(id).onlineOnly) { /* online only (Knockout): no computer card, computer games are practice */ }
+  else if (id === 'yahtzee') cards.push({ kind: 'cpu', rows: [{ tier: 0, pts: pointsForWin(id, 'normal'), cap: false, win: true }] });
   else if (COUNTS[id]) for (const n of COUNTS[id].n) cards.push({ kind: 'count', n, rows: levelCells(id, { mode: COUNTS[id].mode(n) }) });
   else if (OPTIONS[id]) for (const o of OPTIONS[id]) cards.push({ kind: 'opt', key: o.k, rows: levelCells(id, o) });
   else cards.push({ kind: 'cpu', rows: levelCells(id) });
@@ -164,6 +165,12 @@ export function pointsSheetHTML(id) {
     table = pointsTableHTML({
       sup: t('lbpt_h_' + id), cols: opts.map((o) => t('lbpt_k_' + o.key)),
       rows: opts[0].rows.map((r, i) => ({ ic: r.tier, label: lvLabel(r), vals: opts.map((o) => ({ v: o.rows[i].pts, cap: o.rows[i].cap })) })),
+      online: onlineRow,
+    });
+  } else if (!cpu) {   // online only (Knockout, 2026-12-04): games vs the computer are practice
+    table = pointsTableHTML({
+      left: t('lbpt_diff'), cols: [t('lbpt_per_win')],
+      rows: [{ ic: 0, label: t('lbps_vs_cpu'), vals: [{ v: t('lbps_practice'), txt: true }] }],
       online: onlineRow,
     });
   } else {

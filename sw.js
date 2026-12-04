@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1723;
-const CACHE = 'game-hub-v1728';
+const CACHE = 'game-hub-v1729';
 
 const ASSETS = [
   './',
@@ -886,8 +886,8 @@ const REST_MANIFEST = {
   './js/layout.js': '1d8dc93ca3',
   './js/back-stack.js': 'e9ee5ac036',
   './js/lb-rules.js': 'ca0cc0911e',
-  './js/lb-points.js': 'c4c47b04cd',
-  './js/lb-points-sheet.js': '0827e7f7ab',
+  './js/lb-points.js': 'b55af9f2d1',
+  './js/lb-points-sheet.js': '9ed01a5f23',
   './js/lb-rank-sheet.js': 'd61f717bd5',
   './js/puzzle-points.js': 'b474d8114f',
   './js/points-toast.js': '36d5459a36',
@@ -895,7 +895,7 @@ const REST_MANIFEST = {
   './js/tabbar-fix.js': 'ee9e1bf920',
   './js/desk-preview.js': 'c230b735be',
   './js/viewport.js': '756ba19ed9',
-  './js/strings.js': 'c519685098',
+  './js/strings.js': '14b73969a9',
   './js/profile-store.js': '33523b1fdd',
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
@@ -943,7 +943,7 @@ const REST_MANIFEST = {
   './js/server-time.js': '3c47cee4a4',
   './js/challenge-clock.js': 'dea6da61f2',
   './js/live-leave.js': 'bf8180c9e6',
-  './js/stats-corrections.js': 'ec4a8d89d2',
+  './js/stats-corrections.js': 'a033217896',
   './js/bee-fairplay.js': 'ceeb60c335',
   './js/bee-board.js': '4f8c4124f7',
   './js/install-state.js': '697e4dc90b',
@@ -951,8 +951,8 @@ const REST_MANIFEST = {
   './js/game-art.js': 'd9a1ab181c',
   './js/hidden-players.js': 'acb66a6163',
   './js/automation.js': '788dc38547',
-  './js/leaderboard-ui.js': 'df1f1b9ccc',
-  './js/leaderboard2-ui.js': 'f76951b049',
+  './js/leaderboard-ui.js': '5ce81e6a1c',
+  './js/leaderboard2-ui.js': '93897fe1a0',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
   './js/leaderboard-rank.js': '2ca604b6e7',
