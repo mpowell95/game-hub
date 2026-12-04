@@ -3476,6 +3476,24 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   ok('level par prints as E, not 0', BD.toParText(0) === 'E');
   ok('...and the sign is always shown', BD.toParText(3) === '+3' && BD.toParText(-2) === '-2');
 
+  // A TIE GOES TO THE BETTER AVERAGE (2026-12-04, Matt 2026-11-06: "all ties across the gamehub should be treated
+  // this way"): the average strokes at THIS round (byMode ls/ln), else the all-time strokes a hole, else tied;
+  // never fewer plays. Only a pair equal on both shares a rank.
+  {
+    const G = (name, key, best, avgAtRound, holes, strokes) => ({ name, key, games: { golf: {
+      gf: { bestRoundByCourse: { pinevalley3: best }, holes, strokes },
+      byMode: avgAtRound == null ? {} : { 'round=pinevalley3|holes=3': { pinevalley: { ln: 4, ls: avgAtRound * 4 } } } } } });
+    const tie = BD.boardRows(null, 'pinevalley3', '', [
+      G('Bo', 'b', 12, 15, 30, 130), G('Cy', 'c', 12, 13, 30, 130), G('Di', 'd', 12, 13, 30, 130), G('Al', 'a', 11, 20, 30, 140)]);
+    ok('a tie goes to the better average at this round, not to the name',
+      tie.map((r) => r.name).join(',') === 'Al,Cy,Di,Bo', tie.map((r) => r.name).join(','));
+    ok('...equal on both is still tied, the next rank skips', tie.map((r) => r.rank).join(',') === '1,2,2,4');
+    const fewer = BD.boardRows(null, 'pinevalley3', '', [G('Few', 'f', 12, null, 3, 30), G('Many', 'm', 12, null, 90, 900)]);
+    ok('...never fewer plays: no average on either = tied', fewer.length === 2 && fewer[0].rank === 1 && fewer[1].rank === 1);
+    const allTime = BD.boardRows(null, 'pinevalley3', '', [G('Zed', 'z', 12, null, 30, 150), G('Amy', 'y', 12, null, 30, 120)]);
+    ok('...the all-time strokes a hole decides it when the round has no saved average', allTime[0].name === 'Amy' && allTime[1].rank === 2);
+  }
+
   const src = fs.readFileSync(new URL('./board.js', import.meta.url), 'utf8');
   // ONE AGGREGATION. A second answer to "who has played what" would drift from the hub board's.
   ok('it reads the people the way the hub board does',
@@ -3489,7 +3507,8 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
     && !/data-mode=/.test(src) && !/data-round=/.test(src));
   // The list is the ONLY thing that scrolls, and it contains its own scroll: no game may scroll.
   ok('the list contains its own scroll', /\.gf-board__list[^}]*overscroll-behavior: contain/.test(src));
-  ok('the chip rows contain theirs too', /\.gf-board__row[^}]*overscroll-behavior: contain/.test(src));
+  // The chip rows WRAP (2026-12-04: a scrolling row hid the 6th round off the right edge of a 402 px phone).
+  ok('the chip rows wrap instead of running off the edge', /\.gf-board__row \{[^}]*flex-wrap: wrap/.test(src));
   // It is opaque: at 94 % the setup screen's own "Best:" figures showed through a screen that is
   // itself a list of scores.
   ok('the overlay is opaque', /\.gf-board \{[^}]*background: #0c1207/.test(src));
@@ -3499,6 +3518,12 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // deleted by the next person who meets it.
   ok('golf owns its own level-par string',
     /t\('board_even'\)/.test(src) && !/t\('lb_golf_even'\)/.test(src));
+
+  // A FAILED READ IS NOT "NOBODY PLAYED" (2026-12-04), and the board never falls back to reading all of players/.
+  ok('a failed read says so and offers Retry', /board_offline/.test(src) && /b-retry/.test(src));
+  const uiB = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+  ok('...and golf never reads all of players/ for it', !/readPlayersOnce/.test(uiB.slice(uiB.indexOf('async _openBoard'), uiB.indexOf('async _openBoard') + 1500)));
+  ok('the board names the course', /course_\$\{course\.id\}/.test(src));
 
   const ui = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
   ok('the setup screen offers it', /data-role="board"/.test(ui) && /this\._openBoard\(\)/.test(ui));

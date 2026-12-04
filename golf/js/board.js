@@ -64,6 +64,36 @@ export function toParText(v) {
  * (`buildIdentity(...).keyFor(...)`), which is how every other screen in this app answers "which of
  * these rows is me" - a group carries a device COUNT, not a list of device ids.
  */
+/** A person's AVERAGE strokes on this board's round, LOWER = better, from every score saved per mode
+ *  (byMode `ls`/`ln`, saved from 2026-11-06, the bucket whose mode names this round key); null when none is saved.
+ *  Project rule (Matt, 2026-11-06: "all ties across the gamehub should be treated this way"): a tie goes to the
+ *  better AVERAGE game, never to fewer plays. Same maths as js/leaderboard-ui.js `cmpAvgGame` (golf). */
+export function roundAvg(g, key) {
+  const bm = ((((g && g.games) || {}).golf || {}).byMode) || {};
+  let sum = 0; let n = 0;
+  for (const mk of Object.keys(bm)) {
+    if (!mk.split('|').includes('round=' + key)) continue;
+    for (const dk of Object.keys(bm[mk] || {})) {
+      const b = bm[mk][dk] || {};
+      if (+b.ln > 0) { sum += +b.ls || 0; n += +b.ln; }
+    }
+  }
+  return n > 0 ? sum / n : null;
+}
+/** The all-time strokes a hole, lower = better, or null when no hole is counted. */
+export function allTimeAvg(g) {
+  const f = (((g && g.games) || {}).golf || {}).gf || {};
+  return (f.holes | 0) > 0 ? (f.strokes | 0) / f.holes : null;
+}
+/** Negative = `a` ranks higher. The average at this round when both have one, else the all-time strokes a hole
+ *  when both have one, else 0 (tied: fewer plays never decides it). */
+export function tieByAvg(a, b, key) {
+  const x = roundAvg(a, key); const y = roundAvg(b, key);
+  if (x != null && y != null) return x - y;
+  const p = allTimeAvg(a); const q = allTimeAvg(b);
+  return p == null || q == null ? 0 : p - q;
+}
+
 export function boardRows(players, key, meKey, groups = null) {
   if (!hasPar(key)) return [];
   const rows = [];
@@ -72,18 +102,18 @@ export function boardRows(players, key, meKey, groups = null) {
     if (isHiddenName(g.name)) continue;
     const v = golfBestAt(g, key);
     if (!Number.isFinite(v)) continue;                    // never played this round: not a zero
-    rows.push({ name: (g.name || '').trim(), toPar: v, key: g.key });
+    rows.push({ name: (g.name || '').trim(), toPar: v, key: g.key, g });
   }
-  // LOWER WINS, and a tie is a tie - the rank is the position of the first row with this score, so
-  // two players on -1 are both 1st and the next is 3rd. Names settle the print order inside a tie
-  // so the list does not reshuffle itself between renders.
-  rows.sort((a, b) => a.toPar - b.toPar || a.name.localeCompare(b.name));
-  let rank = 0; let prev = null;
+  // LOWER WINS. A tie on the score goes to the better AVERAGE (`tieByAvg`); only a pair equal on both is tied, and
+  // the rank is the position of the first row of that pair, so two tied on -1 are both 1st and the next is 3rd.
+  // Names settle the print order inside a true tie so the list does not reshuffle between renders.
+  const cmp = (a, b) => a.toPar - b.toPar || tieByAvg(a.g, b.g, key);
+  rows.sort((a, b) => cmp(a, b) || a.name.localeCompare(b.name));
   rows.forEach((r, i) => {
-    if (prev === null || r.toPar !== prev) { rank = i + 1; prev = r.toPar; }
-    r.rank = rank;
+    r.rank = i > 0 && cmp(rows[i - 1], r) === 0 ? rows[i - 1].rank : i + 1;
     r.isMe = !!(meKey && r.key === meKey);
   });
+  for (const r of rows) delete r.g;
   return rows;
 }
 
@@ -96,14 +126,19 @@ function ensureCss() {
      buttons and their own "Best:" figures - which on a screen that is itself a list of scores is
      not a texture, it is a second set of numbers. */
   .gf-board { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column;
-              background: #0c1207; padding: 10px 10px 0; overflow: hidden; }
+              background: #0c1207; box-sizing: border-box; overflow: hidden;
+              /* BELOW THE HUB'S "< Hub" PILL AND THE SAFE AREA (2026-12-04): the pill's own height is measured into
+                 --gf-top-pad (ui.js _fitInsets); standalone there is no pill, only the safe area. */
+              padding: calc(10px + max(var(--gf-top-pad, 0px), var(--gh-st, env(safe-area-inset-top)))) 10px 0; }
   .gf-board__top { display: flex; align-items: center; gap: 8px; flex: none; }
-  .gf-board__h { flex: 1; min-width: 0; font-size: 18px; font-weight: 800; color: var(--gf-ink); }
+  .gf-board__hw { flex: 1; min-width: 0; }
+  .gf-board__h { font-size: 20px; font-weight: 800; color: var(--gf-ink); }
+  .gf-board__sub2 { font-size: 15px; font-weight: 600; color: #e9f1dd; }
+  .gf-board__top .gf-btn { min-height: 44px; min-width: 64px; font-size: 17px; }
   .gf-board__picks { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
-  .gf-board__row { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior: contain;
-                   scrollbar-width: none; }
-  .gf-board__row::-webkit-scrollbar { display: none; }
-  .gf-board__row .gf-chip { flex: 0 0 auto; min-height: 38px; padding: 4px 12px; }
+  /* The chips WRAP (a 402 px phone showed 5 of 6 rounds and the rest hid off the right edge). */
+  .gf-board__row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .gf-board__row .gf-chip { flex: 0 0 auto; min-height: 44px; padding: 4px 12px; font-size: 17px; }
   /* THE LIST IS THE ONLY THING THAT SCROLLS, and it contains its own scroll: the game may not
      scroll (root CLAUDE.md), and a flick that reached the end of an uncontained list would pan
      whatever is behind it. */
@@ -112,14 +147,15 @@ function ensureCss() {
   .gf-board__r { display: flex; align-items: center; gap: 10px; padding: 9px 10px; margin-bottom: 6px;
                  background: rgba(255, 255, 255, .07); border: 1px solid rgba(0, 0, 0, .5); }
   .gf-board__r.is-me { background: rgba(255, 206, 58, .16); border-color: #8a6a00; }
-  .gf-board__n { flex: none; width: 26px; font-size: 15px; font-weight: 800; color: #b9c4a8;
+  .gf-board__n { flex: none; width: 26px; font-size: 17px; font-weight: 800; color: #e9f1dd;
                  font-variant-numeric: tabular-nums; }
-  .gf-board__who { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: var(--gf-ink);
+  .gf-board__who { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; color: var(--gf-ink);
                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gf-board__v { flex: none; font-size: 18px; font-weight: 900; color: #ffce3a;
                  font-variant-numeric: tabular-nums; }
   .gf-board__sub { flex: none; font-size: 12px; font-weight: 700; color: #b9c4a8; }
-  .gf-board__empty { padding: 18px 6px; font-size: 15px; color: #b9c4a8; text-align: center; }
+  .gf-board__empty { padding: 18px 6px; font-size: 17px; color: #e9f1dd; text-align: center; }
+  .gf-board__empty .gf-btn { margin-top: 12px; min-height: 44px; padding: 6px 22px; font-size: 17px; }
   `;
   document.head.appendChild(el);
 }
@@ -136,9 +172,10 @@ export function openBoard(root, opts = {}) {
   const modes = modesForCourse(course);
   let mode = modes.includes(opts.mode) ? opts.mode : modes[0];
   let round = null;
-  const groups = Array.isArray(opts.groups) ? opts.groups : null;
+  let groups = Array.isArray(opts.groups) ? opts.groups : null;
+  let failed = !!opts.failed;                // the read failed (no connection): not the same as "nobody played"
   let meKey = groups ? String(opts.meKey || '') : '';
-  if (!groups) { try { meKey = buildIdentity(players).keyFor(loadProfile() || {}, statsId()); } catch { meKey = ''; } }
+  if (!groups && !failed) { try { meKey = buildIdentity(players).keyFor(loadProfile() || {}, statsId()); } catch { meKey = ''; } }
 
   const host = document.createElement('div');
   host.className = 'gf-board';
@@ -149,11 +186,12 @@ export function openBoard(root, opts = {}) {
     const rounds = roundsForCourse(course, mode);
     if (!round || !rounds.some((r) => r.id === round)) round = rounds.length ? rounds[0].id : null;
     const key = round ? roundKey(course, round) : null;
-    const rows = key ? boardRows(players, key, meKey, groups) : [];
+    const rows = key && !failed ? boardRows(players, key, meKey, groups) : [];
     const r = ROUNDS.find((x) => x.id === round);
     host.innerHTML = `
       <div class="gf-board__top">
-        <div class="gf-board__h">${esc(t('board_title'))}</div>
+        <div class="gf-board__hw"><div class="gf-board__h">${esc(t('board_title'))}</div>
+          <div class="gf-board__sub2">${esc(t(`course_${course.id}`))}${r ? ` · ${esc(roundRange(r))} · ${esc(t('round_meta', { par: roundPar(course, r.id) }))}` : ''}</div></div>
         <button type="button" class="gf-btn gf-btn--sm" data-role="b-close"><span>${esc(t('back'))}</span></button>
       </div>
       <div class="gf-board__picks">
@@ -172,12 +210,21 @@ export function openBoard(root, opts = {}) {
           <span class="gf-board__who">${esc(row.name || t('board_unnamed'))}</span>
           <span class="gf-board__v">${esc(toParText(row.toPar))}</span>
         </div>`).join('')
-    : `<div class="gf-board__empty">${esc(key && hasPar(key) ? t('board_empty') : t('board_nopar'))}</div>`}
+    : failed
+      ? `<div class="gf-board__empty">${esc(t('board_offline'))}<br><button type="button" class="gf-btn" data-role="b-retry"><span>${esc(t('board_retry'))}</span></button></div>`
+      : `<div class="gf-board__empty">${esc(key && hasPar(key) ? t('board_empty') : t('board_nopar'))}</div>`}
       </div>`;
-    // The par is named under the length chips rather than on every row: it is one number for the
-    // whole list, and repeating it beside nine scores is the clutter this screen exists to avoid.
-    const h = host.querySelector('.gf-board__h');
-    if (h && r) h.textContent = `${t('board_title')} · ${roundRange(r)} · ${t('round_meta', { par: roundPar(course, r.id) })}`;
+    // The course, the round and its par sit once under the title (not on every row).
+    const rt = host.querySelector('[data-role="b-retry"]');
+    if (rt) {
+      rt.addEventListener('click', async () => {
+        rt.disabled = true;
+        let res = null;
+        try { res = opts.retry ? await opts.retry() : null; } catch { res = null; }
+        if (res && Array.isArray(res.groups)) { groups = res.groups; meKey = String(res.meKey || ''); failed = false; }
+        paint();
+      });
+    }
 
     host.querySelector('[data-role="b-close"]').addEventListener('click', close);
     // `data-bmode` / `data-bround`, NOT `data-mode` / `data-round`. The setup screen owns those two
