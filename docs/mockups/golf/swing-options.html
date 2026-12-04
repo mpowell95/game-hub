@@ -105,6 +105,9 @@ const B_ZONE = OPTS[1].zone;
 
 // THE COURSE, YARDS OFF THE CENTRE LINE (a driver from the tee at 100 %, where the ball stops)
 const FAIRWAY = 16, FIRST_CUT = 23, ROUGH_END = 48, RED_END = 75;
+// FULLY MAXED (driver from the tee, 121 %): orange is the long rough, red starts past the rough
+// (trees, water, OB: a drop), so a maxed swing is either straight, in the rough, or in trouble.
+const MAX_YD = [FAIRWAY, 40, ROUGH_END + 2, 95];
 // New: bar edges -> those yards. Light green = fairway, green = first cut, orange = rough and
 // long rough, red = beyond. Turned into DEGREES once, so every club misses by the same angle.
 const RED_KEEPS = 0.75;   // distance at a full miss; 1.00 through the whole orange
@@ -140,10 +143,12 @@ function flyFor(lie, club, power, deg, dist) {
   return { carry, sideYd, roll, restX, restY, total: Math.hypot(restX, restY) };
 }
 // degrees that put a driver from the tee, 100 %, full distance, that many yards off line
-const degForYd = (yd) => { let lo = 0, hi = 45;
-  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; (flyFor(LIES[0], CLUBS[0], 1, m, 1).restX < yd ? lo = m : hi = m); }
+// degrees that put a driver from the tee, full distance, that many yards off line at that power
+const degForYd = (yd, power) => { let lo = 0, hi = 60;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; (flyFor(LIES[0], CLUBS[0], power, m, 1).restX < yd ? lo = m : hi = m); }
   return (lo + hi) / 2; };
-const NEW_DEG = [degForYd(FAIRWAY), degForYd(FIRST_CUT), degForYd(ROUGH_END), degForYd(RED_END)];
+const NEW_DEG = [FAIRWAY, FIRST_CUT, ROUGH_END, RED_END].map((y) => degForYd(y, 1));
+const NEW_DEG_MAX = MAX_YD.map((y) => degForYd(y, SWING_MAX));
 
 function strike(lie, club, opt, power, acc) {
   const off = Math.min(1, Math.abs(acc) / BAR_HALF);
@@ -151,7 +156,8 @@ function strike(lie, club, opt, power, acc) {
   const b = bandsFor(lie, club, opt, power);
   let deg, dist, band;
   if (opt.course) {
-    const [d1, d2, d3, d4] = NEW_DEG;
+    const t = overDepth(power);   // 100 % -> fully maxed, edge by edge
+    const [d1, d2, d3, d4] = NEW_DEG.map((d, i) => d + (NEW_DEG_MAX[i] - d) * t);
     if (off <= b.light) { deg = (off / b.light) * d1; dist = 1; band = 'l'; }
     else if (off <= b.green) { const q = (off - b.light) / (b.green - b.light); deg = d1 + q * (d2 - d1); dist = 1; band = 'g'; }
     else if (off <= b.orange) { const q = (off - b.green) / (b.orange - b.green); deg = d2 + q * (d3 - d2); dist = 1; band = 'o'; }
@@ -162,11 +168,7 @@ function strike(lie, club, opt, power, acc) {
     else if (off <= b.orange) { const q = (off - b.green) / (b.orange - b.green); deg = d1 + q * (d2 - d1); dist = 0.91 - 0.08 * q; band = 'o'; }
     else { const q = (off - b.orange) / (b.red - b.orange); deg = d2 + q * (d3 - d2); dist = 0.83 - 0.23 * q; band = 'r'; }
   }
-  if (opt.course) {
-    // Over 100 %: slides toward Option B's direction, all the way to B's at full over-swing.
-    // The distance stays New's (no loss until the red).
-    if (power > 1) { const d = overDepth(power); deg = (1 - d) * deg + d * Math.abs(strike(lie, club, OPTS[1], power, acc).deg); }
-  } else if (power > 1) deg *= 1 + (OVER_SWING_MAX_MUL - 1) * overDepth(power);
+  if (!opt.course && power > 1) deg *= 1 + (OVER_SWING_MAX_MUL - 1) * overDepth(power);
   deg *= side;
   return { b, band, deg, ...flyFor(lie, club, power, deg, dist) };
 }
@@ -323,7 +325,7 @@ function view(c, H, k, y0, base, far, full) {
   const res = LAST;
   const X = (x) => FW / 2 + x * k, Y = (y) => base - (y - y0) * k;
   // lanes, the game's grass rule: first cut to 7 yd off the fairway, rough to 18, long rough to 32, then fescue
-  const LANES = [[999, '#9a8a4e'], [ROUGH_END, '#24521f'], [FAIRWAY + 18, '#2f6b2a'], [FIRST_CUT, '#3c8233'], [FAIRWAY, '#56a845']];
+  const LANES = [[999, '#173117'], [ROUGH_END, '#24521f'], [FAIRWAY + 18, '#2f6b2a'], [FIRST_CUT, '#3c8233'], [FAIRWAY, '#56a845']];
   for (const [h, col] of LANES) { c.fillStyle = col; c.fillRect(X(-h), 0, 2 * h * k, H); }
   c.fillStyle = 'rgba(255,255,255,0.10)';
   for (let x = X(-FAIRWAY); x < X(FAIRWAY); x += 18) c.fillRect(x, 0, 9, H);
@@ -341,7 +343,7 @@ function view(c, H, k, y0, base, far, full) {
   if (!full) {
     c.font = '700 15px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const names = [[0, FAIRWAY * 2, 'Fairway'], [(FAIRWAY + FIRST_CUT) / 2, FIRST_CUT - FAIRWAY, 'Cut'],
-      [(FIRST_CUT + FAIRWAY + 18) / 2, FAIRWAY + 18 - FIRST_CUT, 'Rough'], [(FAIRWAY + 18 + ROUGH_END) / 2, ROUGH_END - FAIRWAY - 18, 'Long']];
+      [(FIRST_CUT + FAIRWAY + 18) / 2, FAIRWAY + 18 - FIRST_CUT, 'Rough'], [(FAIRWAY + 18 + ROUGH_END) / 2, ROUGH_END - FAIRWAY - 18, 'Long'], [ROUGH_END + 14, 28, 'Trouble']];
     for (const [x, w, n] of names) { const px = X(x);
       if (w * k < c.measureText(n).width + 6 || px + c.measureText(n).width / 2 > FW - 4) continue;
       c.lineWidth = 4; c.strokeStyle = '#0b0f07'; c.strokeText(n, px, 14); c.fillStyle = '#fff'; c.fillText(n, px, 14); }
