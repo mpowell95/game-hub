@@ -274,7 +274,62 @@ export function bandsFor(zone = 1, clubZone = 1, floor = 0, over = 1) {
   return { green, orange: green + rest * orangeShare, red: 1 };
 }
 
-/** The mishit. Returns { deg, distanceMul }.
+/** THE COURSE-MAP SWING, every full shot (2026-12-04, Matt: "build it" on
+ *  docs/mockups/golf/swing-options.html, option New). Matt: *"Center green = center fairway. Edge of
+ *  green (but still in green) = edge of fairway ... where green and dark green meet = where the
+ *  fairway and the edge of the first cut, and so on"*, and for a full over-swing: *"anything that
+ *  touches the red is past the rough ... The inside edge of orange should be as close to that as
+ *  possible. basically, if you fully max something out, you're either going to need to take a drop
+ *  or you'll be somewhere in the rough"*. Distance: *"Start reducing distance when it hits the red ...
+ *  orange should still go really far, just wildly out of control."*
+ *
+ *  THE BAR HAS FOUR BANDS: light green (the middle `LIGHT_SHARE` of green, drawn since 2026-09),
+ *  green, orange, red. Their edges are set in YARDS OFF LINE for a driver from the tee, where the
+ *  ball STOPS (`FULL_EDGE_YD` at 100 %, `FULL_EDGE_YD_MAX` fully maxed: the course's own grass
+ *  rule, fairway 16, first cut to 23, rough to 34, long rough to 48, then trouble), and turned
+ *  into ANGLES once (`FULL_DEG`, `FULL_DEG_MAX`; `test.js` re-derives them from the yards with the
+ *  real flight and roll), so a shorter club misses by the same angle and fewer yards. Linear inside
+ *  each band; over 100 % every edge slides from its 100 % angle to its maxed one by `overDepth`.
+ *  Below 100 % the angles are the 100 % ones.
+ *
+ *  The GREEN WINDOW is today's at 100 % (`bandsFor`'s base, floors and all) and slides to Option
+ *  B's maxed window at the top of the arc (`ZONE_MAXED`, x (1 - OVER_ZONE_LOSS), `OVER_MIN` under
+ *  it). Orange's share is unchanged (keyed on the lie).
+ *
+ *  Putts keep the classic model (`classicMishit`, `bandsFor`): nothing here touches them. */
+export const LIGHT_SHARE = 0.45;
+export const FULL_EDGE_YD = [16, 23, 48, 75];
+export const FULL_EDGE_YD_MAX = [16, 40, 50, 95];
+export const FULL_DEG = [3.675, 5.281, 10.995, 17.066];
+export const FULL_DEG_MAX = [3.414, 8.522, 10.640, 19.971];
+/** Distance kept at a full red miss; light green, green and orange keep all of it. */
+export const RED_KEEPS_DIST = 0.75;
+
+export function fullBandsFor(zone = 1, clubZone = 1, floor = 0, power = 1, maxZone = clubZone) {
+  const base = Math.max(floor, 0.545 * zone * clubZone);
+  const top = Math.max(OVER_MIN, Math.max(floor, 0.545 * zone * maxZone) * (1 - OVER_ZONE_LOSS));
+  const green = base + (Math.min(base, top) - base) * overDepth(power);
+  const orangeShare = 0.30 + 0.10 * Math.min(1, Math.max(0, zone));
+  return { light: green * LIGHT_SHARE, green, orange: green + (1 - green) * orangeShare, red: 1 };
+}
+
+/** A full shot's miss. Returns { deg (signed: left of centre pulls left), distanceMul, band }. */
+export function mishit(barPos, power, zone = 1, clubZone = 1, floor = 0, maxZone = clubZone) {
+  const signed = (barPos - 0.5) * 2;                 // -1 left .. +1 right
+  const off = Math.min(1, Math.abs(signed));
+  const b = fullBandsFor(zone, clubZone, floor, power, maxZone);
+  const t = overDepth(power);
+  const [d1, d2, d3, d4] = FULL_DEG.map((d, i) => d + (FULL_DEG_MAX[i] - d) * t);
+  const q = (lo, hi) => (off - lo) / Math.max(1e-6, hi - lo);
+  let deg; let distanceMul = 1; let band;
+  if (off <= b.light) { deg = q(0, b.light) * d1; band = 'light'; }
+  else if (off <= b.green) { deg = d1 + q(b.light, b.green) * (d2 - d1); band = 'green'; }
+  else if (off <= b.orange) { deg = d2 + q(b.green, b.orange) * (d3 - d2); band = 'orange'; }
+  else { const r = q(b.orange, b.red); deg = d3 + r * (d4 - d3); distanceMul = 1 - (1 - RED_KEEPS_DIST) * r; band = 'red'; }
+  return { deg: deg * Math.sign(signed || 1), distanceMul, band };
+}
+
+/** THE CLASSIC MISHIT (until 2026-12-04 every shot's; now the PUTTS' only, via `puttMishit`).
  *
  *  Marker LEFT of centre pulls the ball left; right pushes it right. Over-100 % power multiplies
  *  the resulting angle, which is what makes over-swinging risky and matches the tutorial's own
@@ -406,7 +461,7 @@ export function puttMishit(barPos, zone = 1, club = null) {
   const power = !!(club && club.id === 'powerputter');
   const lineMul = power ? POWER_PUTT_LINE_MUL : 1;
   const paceMul = power ? POWER_PUTT_PACE_MUL : 1;
-  const m = mishit(barPos, 1, zone, 1, 0);
+  const m = classicMishit(barPos, 1, zone, 1, 0);
   const signed = (barPos - 0.5) * 2;
   const off = Math.min(1, Math.abs(signed));
   // `m.deg` IS ALREADY SIGNED. `mishit` returns `deg * Math.sign(signed)`, so multiplying by the
@@ -419,7 +474,7 @@ export function puttMishit(barPos, zone = 1, club = null) {
   return { deg: m.deg * PUTT_LINE_K * lineMul, paceMul: 1 - PUTT_PACE * paceMul * off * Math.sign(signed || 1) };
 }
 
-export function mishit(barPos, power, zone = 1, clubZone = 1, floor = 0) {
+export function classicMishit(barPos, power, zone = 1, clubZone = 1, floor = 0) {
   const signed = (barPos - 0.5) * 2;                 // -1 left .. +1 right
   const off = Math.min(1, Math.abs(signed));
   // THE SAME `floor` THE METER IS PAINTED WITH. `_drawMeter` and this function must be handed

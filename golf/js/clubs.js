@@ -425,6 +425,13 @@ export function swingZone(club) {
  *  bad lie is still about avoiding red - it just has a target you can see while you do it. */
 export const GREEN_FLOOR = { woods: 0.16, irons: 0.21, wedges: 0.26, putter: 0.26 };
 
+/** THE GREEN WINDOW AT A FULL OVER-SWING (2026-12-04, Matt: "build it" on
+ *  docs/mockups/golf/swing-options.html, option New; "if the top of the swing is fully maxed out,
+ *  i like option B"). Option B's club difficulty, used ONLY at the top of the arc: swing.js
+ *  `fullBandsFor` slides the green window from today's at 100 % to this one's at 120.6 %. */
+export const ZONE_MAXED = { woods: 0.35, irons: 0.50, wedges: 0.65, putter: 1.00 };
+export function maxedZone(club) { return ZONE_MAXED[clubTier(club)] || 1; }
+
 /** Auto-pick a club for the shot in hand (§10.2: the game offers one after every shot, and the
  *  player overrides with ^ / v). On the green it is always the putter - no other club is offered,
  *  because no other club is the right answer.
