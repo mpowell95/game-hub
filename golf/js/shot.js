@@ -1294,7 +1294,11 @@ export const BALL_DRAW_HALF_YD = 0.25;
  *  either side of its centre: his 3.2 ft putt on Fresh Pond 7 (Dec 3) passed 0.38 yd from the cup,
  *  the ball across the hole's edge on screen, and stayed out. Only inside `puttGimmeFt()`; every
  *  longer putt and every full shot keeps CUP_CAPTURE_YD. */
-export const GIMME_CATCH_YD = CUP_DRAW_YD + BALL_DRAW_HALF_YD;
+// ...BUT THE BALL'S CENTRE MUST CROSS THE DRAWN HOLE (2026-12-04, later, Matt: "the ball is dropping in the
+// hole too easily. I'll have an ok putt where the circle of the ball and the circle of the hole *barely*
+// touch, and it goes in"). Was the drawn cup + half the drawn ball (0.61): a ball whose edge grazed the
+// hole dropped. Now at least half the ball is over the hole, as a real ball falls; a graze lips out.
+export const GIMME_CATCH_YD = CUP_DRAW_YD;
 /** A BALL THAT DIES ON THE DRAWN HOLE DROPS, FROM ANY LENGTH (2026-12-04, the screen test-play agent:
  *  22 ft putts on Bay Club 4, Pine Valley 3, and Fresh Pond 7 STOPPED on the drawn hole, "1.0 ft", and
  *  needed another putt; Matt's rule, 2026-09: "a ball that DIES over the cup drops"). Past the gimme a
