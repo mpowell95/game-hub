@@ -1978,8 +1978,22 @@ console.log('\n-- 14. EVERY hole on BOTH courses can actually be finished --');
     {
       const wedge = CLUBS.slice().sort((a, b) => a.carry - b.carry).find((c) => c.carry >= 70);
       const r = SH.resolveShot({ hole: hb, from: [0, 150], aimRad: Math.atan2(40, 50), club: wedge, power: 0.8, mishitDeg: 0 });
-      ok('a ball that stops out of bounds is STROKE AND DISTANCE: back where it was struck, one on',
-        r.oob && r.penalty === 1 && r.rest[0] === 0 && r.rest[1] === 150 && surfaceAt(hb, r.oob.at[0], r.oob.at[1]) === 'oob');
+      // RED STAKES (2026-12-04, Matt: "If you play it where it lies, that's no penalty. We'll play
+      // everything as red stakes"). Was stroke and distance.
+      ok('a ball that stops out of bounds STAYS THERE with no stroke (red stakes), and knows where it went in',
+        r.oob && !r.penalty && distYd(r.rest, r.oob.at) < 1e-9 && surfaceAt(hb, r.rest[0], r.rest[1]) === 'oob'
+        && r.oob.entry && surfaceAt(hb, r.oob.entry[0], r.oob.entry[1]) !== 'oob' && r.oob.entry[0] <= 25.5);
+      const od = SH.oobDropSpot(hb, r.oob, [0, 150], autoSelectClub);
+      ok('...Drop +1 lands in bounds and dry, near where it went in',
+        od && !['oob', 'water', 'trees'].includes(surfaceAt(hb, od.rest[0], od.rest[1])) && distYd(od.rest, r.oob.entry) <= 20.5);
+      const pob = SH.simulatePutt({ hole: hb, from: [20, 150], aimRad: Math.PI / 2, power: 1, rangeFt: 60 });
+      ok('...a putt that runs out of bounds stays there too, no stroke',
+        pob.oob && !pob.penalty && surfaceAt(hb, pob.rest[0], pob.rest[1]) === 'oob' && surfaceAt(hb, pob.oob.entry[0], pob.oob.entry[1]) !== 'oob');
+      const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+      ok('...played from, it is the trees\' lie and club, and the screen asks Play it / Drop +1 / Re-hit +1 under "Red stakes"',
+        LIES.oob.power === LIES.trees.power && LIES.oob.zone === LIES.trees.zone && autoSelectClub(400, 'oob').id === '6iron'
+        && /a\.res\.oob\) this\._showDropPrompt\(a\.res\.oob\)/.test(uiSrc) && /oobDropSpot\(this\.hole, oob,/.test(uiSrc)
+        && STRINGS.en.lie_oob === 'Red stakes' && STRINGS.es.lie_oob === 'Estacas rojas');
       const drv = CLUBS.find((c) => c.id === 'driver');
       const over = SH.resolveShot({ hole: hb, from: [0, 20], aimRad: 0, club: drv, power: 1, mishitDeg: 0 });
       ok('a high ball clears a hedge', !over.blocked && over.rest[1] > 60);
@@ -4124,7 +4138,7 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
       id(10, 'greensideBunker') === 'swedge' && id(60, 'greensideBunker') === 'swedge' && id(90, 'fairway') === 'pwedge' && id(100, 'fairway') === '9iron' && id(139, 'fairway') === '6iron');
     // 5. The aim never starts into a tree.
     {
-      let blocked = 0; let fixed = 0;
+      let blocked = 0; let fixed = 0; let fairway = 0;
       for (const c of COURSES) for (const hh of c.holes) {
         for (const at of [hh.tee, ...(hh.route || []).filter((_, i) => i % 3 === 1)]) {
           const lie = H.surfaceAt(hh, at[0], at[1]);
@@ -4134,10 +4148,23 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
           const d = H.distYd(at, hh.pin);
           const short = (a) => { const r = SH.resolveShot({ hole: hh, from: at, aimRad: a, club: cl, power: 1, mishitDeg: 0 }); return r.blocked && r.blocked.tree && r.blocked.p * r.carry < Math.min(d, r.carry) - 2; };
           if (!short(pinA)) continue;
-          blocked++; if (!short(SH.startAim(hh, at, cl))) fixed++;
+          blocked++;
+          const a = SH.startAim(hh, at, cl);
+          if (!short(a)) fixed++;
+          // NO CLEAR LINE: BACK TO THE FAIRWAY (2026-12-04, Matt: "for those 3, the default aim should be
+          // back to the fairway"): aimed off the pin, at fairway this club reaches past no tree.
+          else if (Math.abs(a - pinA) > 1e-9) {
+            const reach = cl.carry * CL.lieOf(lie).power;
+            for (let s2 = 10; s2 <= reach; s2 += 5) {
+              if (H.surfaceAt(hh, at[0] + Math.sin(a) * s2, at[1] + Math.cos(a) * s2) !== 'fairway') continue;
+              const r = SH.resolveShot({ hole: hh, from: at, aimRad: a, club: cl, power: Math.min(1, s2 / reach), mishitDeg: 0 });
+              if (!r.water && !r.oob && !(r.blocked && r.blocked.tree && r.blocked.p * r.carry < s2 - 2)) { fairway++; break; }
+            }
+          }
         }
       }
       ok(`the aim starts on a clear line when the pin line hits a tree (${fixed} of ${blocked})`, blocked === 0 || fixed >= blocked * 0.9);
+      ok(`...and with no clear line, it starts back to the fairway (${fairway} of ${blocked - fixed})`, fixed + fairway === blocked);
     }
     // 6. The water prompt waits for the player.
     ok('the water prompt has no timer', !/WATER_ASK_MS/.test(uiT) && !/_takeWaterDrop\('before'\);\s*\n\s*return;/.test(uiT));
