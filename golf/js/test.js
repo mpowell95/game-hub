@@ -3989,7 +3989,9 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
   ok('the tiles around the TEE are painted before the hole shows (the flyover starts on the golfer, 2026-12-04), the rest in the background from the middle of the hole', /m\.ensureBox\(\{ minX: te - 110/.test(uiSrc) && /m\.fillIn\(\[me, mn\]\)/.test(uiSrc));
   // THE FLYOVER RUNS TEE TO GREEN (2026-12-04, Matt: "Show the golfer, then move the camera to the landing zone").
-  ok('the flyover starts on the golfer (the address view) and ends on the green, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
+  ok('[KNOWN-BUG PROBE] the flyover ends on the LANDING ZONE (the 100 % dot), not the green (v1727 flew to the green; Matt: "I wanted the landing zone")',
+    /const land = this\._introLanding\(\);\s*this\.cam\.x = land\[0\];/.test(uiSrc) && !/this\.cam\.x = this\.hole\.pin\[0\];\s*this\.cam\.y = this\.hole\.pin\[1\];\s*this\.cam\.clamp\(\);\s*this\.intro\.to/.test(uiSrc));
+  ok('the flyover starts on the golfer (the address view) and ends on the landing zone, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
   ok('...a tap or control during the move goes straight home (no arrived flag)', (uiSrc.match(/this\._endIntro\(\);/g) || []).length >= 4);
   // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf
   // player's phone gets the scorecard, never the 456 KB course, until Bay Club is picked or played.

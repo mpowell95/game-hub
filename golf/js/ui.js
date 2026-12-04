@@ -1441,12 +1441,21 @@ class GolfGame {
     const to = arrived && !this.coach ? this.intro.to : null;
     this.intro = null;
     this._aimCamera(true);
-    // Arrived on the green: keep looking at it, as a free look the player left there.
+    // Arrived on the landing zone: keep looking at it, as a free look the player left there.
     if (to && this.cam) {
       this.previewDx = to[0] - this.cam.x; this.previewDy = to[1] - this.cam.y;
       this.returning = false;
       this._clampPreview();
     }
+  }
+
+  /** Where the opening flyover ends: the 100 % dot of the aim ladder (`aimDots`, the club's carry
+   *  along the aim), the same spot render.js draws it. The green only when there is no ladder. */
+  _introLanding() {
+    const dots = this._putting() ? [] : aimDots(this._activeClub(), this._lie());
+    const full = dots.find((d) => !d.risk && Math.abs(d.at - this._activeClub().carry) < 1e-6) || dots.filter((d) => !d.risk).pop();
+    if (!full) return [this.hole.pin[0], this.hole.pin[1]];
+    return [this.ball[0] + Math.sin(this.aimRad) * full.at, this.ball[1] + Math.cos(this.aimRad) * full.at];
   }
 
   _bearingToPin() {
@@ -3175,10 +3184,14 @@ class GolfGame {
     if (this.intro) {
       if (!this.intro.t0) {
         this.intro.t0 = now;
-        // Where it ends: the green, at the play view's width.
+        // Where it ends: THE LANDING ZONE, the aim ladder's 100 % dot (the 4th white dot) centred,
+        // at the play view's width (2026-12-04, Matt: "I wanted the landing zone. The 100% power,
+        // 4th white dot, should be centered when the camera movement is finished. You don't need
+        // to show the green or entire hole"). v1727 flew to the green: built wrong.
         this.cam.setWidth(VIEW_W_YDS);
-        this.cam.x = this.hole.pin[0];
-        this.cam.y = this.hole.pin[1];
+        const land = this._introLanding();
+        this.cam.x = land[0];
+        this.cam.y = land[1];
         this.cam.clamp();
         this.intro.to = [this.cam.x, this.cam.y];
         // Where it starts: the address view itself, so the first frame IS the golfer as he will play.
