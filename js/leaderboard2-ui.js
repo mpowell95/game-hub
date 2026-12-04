@@ -12,7 +12,7 @@
 // exactly as the old board does), the same hidden-row filter. Nothing here writes anything.
 // Rows carry an index into an in-memory list, never a player code (tools/test-no-codes.mjs).
 import { aggregatePlayers, buildIdentity, SOLO } from './players-agg.js';
-import { withRestoredRecords, withRestoredBoard } from './stats-corrections.js';   // Matt's deleted records, admin devices only (2026-11-03)
+import { withRestoredRecords, withRestoredBoard, onlineOnlyBoard } from './stats-corrections.js';   // Matt's deleted records, admin devices only (2026-11-03)
 import { isHiddenName, HIDDEN_DEVICE_PREFIX } from './hidden-players.js';
 import { corrections, isAdminDevice } from './admin-config.js';
 import { watchPlayers, watchBoard, readPlayersForMe } from './stats-net.js';
@@ -1314,7 +1314,8 @@ export async function openLeaderboard2(opts = {}) {
     const sid = statsId(), code = String((loadProfile() || {}).playerId || '').toUpperCase();
     const off = await watchBoard((b0) => {
       const b = withRestoredBoard(b0, { aggregatePlayers, buildIdentity });   // everyone since 2026-11-04 (Matt: "Yes, obviously")
-      _people = b.list.filter((g) => !isHiddenName(g && g.name));
+      const onl = onlineOnlyBoard(b.list);   // Knockout: online only, computer games are practice (2026-12-04)
+      _people = onl.filter((g) => !isHiddenName(g && g.name));
       const mine = b.list.find((g) => (b.idsByKey.get(g.key) || []).includes(sid)) || (code ? b.list.find((g) => g.playerId === code) : null);
       _meKey = mine ? mine.key : '';
       _fromBoard = true;
@@ -1326,7 +1327,7 @@ export async function openLeaderboard2(opts = {}) {
         const all = withRestoredRecords(all0);
         const recs = {};
         for (const id of Object.keys(all || {})) if (!HIDDEN_DEVICE_PREFIX.some((p) => id.startsWith(p))) recs[id] = all[id];
-        _people = aggregatePlayers(recs, corrections()).filter((g) => !isHiddenName(g && g.name));
+        _people = onlineOnlyBoard(aggregatePlayers(recs, corrections())).filter((g) => !isHiddenName(g && g.name));
         try { _meKey = buildIdentity(recs).keyFor(loadProfile() || {}, statsId()); } catch { /* keep */ }
         _connected = true; onData();
       });

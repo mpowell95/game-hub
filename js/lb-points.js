@@ -10,7 +10,7 @@
 // PURE and READ-TIME ONLY (THE LAW): reads one person's aggregated game record (players-agg's shape:
 // total / byDiff / byMode / tt), stores nothing. No DOM, no storage, no network.
 import { tierOf } from './difficulty-tiers.js';
-import { assumedRecord, fullLevelWins, fullLevelRaw } from './stats-corrections.js';
+import { assumedRecord, fullLevelWins, fullLevelRaw, onlineOnlyGame } from './stats-corrections.js';
 
 export const CAP = 20;
 // lv: points per win at tiers 1-4 (Easy, Medium, Hard, Expert); cap: the tiers in the 20-point group;
@@ -65,6 +65,8 @@ const P = {
   airhockey: { lv: [1, 2, 5], on: 3 },
   // Battle Arena (Matt, 2026-11-23, picked "1 / 3 / 6, online 3"): Easy in the 20-point group (won ~86% in testing).
   battlearena: { lv: [1, 3, 6], cap: [1], on: 3 },
+  // Knockout (2026-12-04, Matt: "make it multiplayer only. computer plays are practice"): online wins only, 3 each.
+  shoveoff: { lv: [0, 0, 0], on: 3, onlineOnly: true },
 };
 const DB_PTS = { medium: [1, 4, 8], large: [2, 6, 10] };   // Dots and Boxes; Small = its `lv`
 /** Dots and Boxes: Medium, small board, the computer went first (saved mode `went`, else the `first` setting). */
@@ -151,6 +153,7 @@ function ttSplit(gm, byT) {
  *  level only. `code` = that person's player code, for ASSUMED_MODES (js/stats-corrections.js). Returns
  *  { pts, wins } (wins = the wins those points came from). */
 export function gamePoints(gm, id, tier = null, code = null) {
+  if (pointsTable(id).onlineOnly) gm = onlineOnlyGame(gm);   // computer games are practice: worth nothing
   // FULL_LEVEL (js/stats-corrections.js, 2026-11-08): a game SHOWN at the level picked keeps the points of the level it
   // was RECORDED at (each game's sheet). Everything: priced on the record as recorded, so no total ever changes. At a
   // level: what is still recorded there, plus each moved group that SHOWS there at exactly what it was worth below.
@@ -248,6 +251,7 @@ export function pointsForWin(id, diff, mode) {
     for (const k of Object.keys(mode)) m[k] = String(mode[k]);
     return spec.on * Math.max(1, Math.floor(spec.opp(m)) || 1);
   }
+  if (spec.onlineOnly) return 0;   // practice (Knockout vs the computer)
   const t = tierOf(diff);
   if (!t) return 1;
   if (id === 'tictactoe' && mode && mode.v === 'ultimate') return spec.ult[Math.min(t, 3) - 1];

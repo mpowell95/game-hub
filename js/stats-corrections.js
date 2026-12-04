@@ -834,4 +834,41 @@ export function withRestoredBoard(board, agg) {
   return { ...board, list, idsByKey };
 }
 
-export default { VOIDED_MATCHES, isVoidedMatch, voidedResultFor, voidedCodesFor, correctVoidedResults, correctionFor, correctBoard, correctSkeeballRecord, correctStats, snapshotOf, correctHoldemLedger, holdemSnapshotOf, voidIntegrityGame, RESTORED_RECORDS, withRestoredRecords, withRestoredBoard };
+/** ONLINE-ONLY boards (Matt, 2026-12-04, Knockout: "make it multiplayer only. computer plays are practice"): on every
+ *  LEADERBOARD a game listed here counts only its online results (byDiff 'mp'); games against the computer are practice
+ *  and count for nothing there. Read time only: nothing stored changes, and My Stats still shows every game played.
+ *  `list` = the people list both leaderboards read (server board or aggregatePlayers); returns a new list. */
+export const ONLINE_ONLY = new Set(['shoveoff']);
+export function onlineOnlyGame(gm) {
+  if (!gm || !gm.byDiff) return gm;
+  const mp = gm.byDiff.mp || { played: 0, won: 0, lost: 0 };
+  const total = { played: mp.played | 0, won: mp.won | 0, lost: mp.lost | 0 };
+  const byMode = {};
+  for (const [k, ds] of Object.entries(gm.byMode || {})) if (ds && ds.mp) byMode[k] = { mp: ds.mp };
+  // Kept: the challenge ledger (mpIds) and h2h; dropped: per-level buckets, detail sums (they mix both kinds).
+  const out = { ...gm, total, byDiff: gm.byDiff.mp ? { mp: { ...gm.byDiff.mp } } : {}, byMode };
+  delete out.dt; delete out.fl;
+  return out;
+}
+export function onlineOnlyBoard(list) {
+  if (!Array.isArray(list)) return list;
+  return list.map((g) => {
+    if (!g || !g.games) return g;
+    let changed = false, dp = 0, dw = 0, dl = 0;
+    const games = { ...g.games };
+    for (const id of ONLINE_ONLY) {
+      const gm = games[id];
+      if (!gm || !gm.total) continue;
+      const o = onlineOnlyGame(gm);
+      dp += (gm.total.played | 0) - o.total.played; dw += (gm.total.won | 0) - o.total.won; dl += (gm.total.lost | 0) - o.total.lost;
+      games[id] = o; changed = true;
+    }
+    if (!changed) return g;
+    const row = { ...g, games };
+    if (g.comp) row.comp = { played: Math.max(0, (g.comp.played | 0) - dp), won: Math.max(0, (g.comp.won | 0) - dw), lost: Math.max(0, (g.comp.lost | 0) - dl) };
+    if (Number.isFinite(g.totalPlays)) row.totalPlays = Math.max(0, g.totalPlays - dp);
+    return row;
+  });
+}
+
+export default { VOIDED_MATCHES, isVoidedMatch, voidedResultFor, voidedCodesFor, correctVoidedResults, correctionFor, correctBoard, correctSkeeballRecord, correctStats, snapshotOf, correctHoldemLedger, holdemSnapshotOf, voidIntegrityGame, RESTORED_RECORDS, withRestoredRecords, withRestoredBoard, ONLINE_ONLY, onlineOnlyGame, onlineOnlyBoard };

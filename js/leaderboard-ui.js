@@ -50,7 +50,7 @@
 
 import { isHiddenName, HIDDEN_DEVICE_PREFIX } from './hidden-players.js';
 import { aggregatePlayers, buildIdentity, SOLO } from './players-agg.js';
-import { withRestoredRecords, withRestoredBoard } from './stats-corrections.js';   // Matt's deleted records, admin devices only (2026-11-03)
+import { withRestoredRecords, withRestoredBoard, onlineOnlyBoard } from './stats-corrections.js';   // Matt's deleted records, admin devices only (2026-11-03)
 import { corrections, isAdminDevice } from './admin-config.js';
 import { watchPlayers, watchBoard } from './stats-net.js';
 import { beeBoard, watchBeeBoard, beeTotals } from './bee-board.js';
@@ -1312,6 +1312,8 @@ function compareAllWins(a, b, id) {
  *
  *  Deliberately WITHOUT the plays/recency tie-breaks `sortRows` adds after it: those decide which
  *  of two equally-ranked rows is drawn first, and a rank badge must call that pair TIED. */
+/** The board with ONLINE_ONLY games (Knockout) counting online results only (js/stats-corrections.js, 2026-12-04). */
+function onlineBoard(b) { return b && b.list ? { ...b, list: onlineOnlyBoard(b.list) } : b; }
 function boardMetricCmp(id) {
   // EVERY TIE: the better AVERAGE game ranks higher (Matt, 2026-11-06: "whoever has the highest average points
   // per win"; golf: "their typical game is way better"). A board of TOTALS (points, wins, medals): the same total
@@ -2902,7 +2904,7 @@ function currentBody() {
   // Admin score corrections (js/stats-corrections.js) are applied inside the aggregation, per
   // device record. The board is the one screen where a score thrown on a broken machine does the
   // most damage, so it reads them like every other surface.
-  const list = aggregatePlayers(recs, corrections()).filter((g) => !isHiddenRow(g));
+  const list = onlineOnlyBoard(aggregatePlayers(recs, corrections())).filter((g) => !isHiddenRow(g));   // Knockout: online only (2026-12-04)
   try { _meKey = buildIdentity(recs).keyFor(loadProfile() || {}, statsId()); } catch { /* keep */ }
   return bodyFor(list);
 }
@@ -3269,7 +3271,7 @@ export async function openLeaderboard(opts = {}) {
     // yet, or unreadable: the whole players/ node, as it always was.
     _beeBy = 'points'; _beeLang = 'all';
     _beeOff = watchBeeBoard(() => { if (_host && _connected) rerender({ fromData: true }); });
-    const offBoard = await watchBoard((b) => { _board = withRestoredBoard(b, { aggregatePlayers, buildIdentity }); _connected = true; rerender({ fromData: true }); });
+    const offBoard = await watchBoard((b) => { _board = onlineBoard(withRestoredBoard(b, { aggregatePlayers, buildIdentity })); _connected = true; rerender({ fromData: true }); });
     if (offBoard) _unsub = offBoard;
     else _unsub = await watchPlayers((all) => { _board = null; _all = withRestoredRecords(all || {}); _connected = true; rerender({ fromData: true }); });
     if (!_host) { if (typeof _unsub === 'function') _unsub(); return; }
