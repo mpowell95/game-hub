@@ -1372,7 +1372,7 @@ const REST_MANIFEST = {
   './golf/js/club-art.js': 'b501cf9342',
   './golf/js/clubs.js': '2f4e879a7f',
   './golf/js/swing.js': 'f63fe04720',
-  './golf/js/shot.js': 'b245360e9f',
+  './golf/js/shot.js': 'b3361541bf',
   './golf/js/render.js': 'a7ab84aa24',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': 'd963ba045c',
