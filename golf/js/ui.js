@@ -251,8 +251,15 @@ const SETTLE_CARD_MS = 700;
 // The camera move itself is not timed here: `_aimCamera(false)` already eases toward wherever
 // `this.ball` is at 0.18 a frame, which covers the gap in about 300 ms, so the reveal simply waits
 // for the ball to be near the middle of the frame rather than racing a second clock against it.
-const WATER_HOLD_MS = 250;
-const WATER_RIPPLE_MS = 700;
+// IT SINKS, AND YOU SEE IT GO (2026-12-05, Matt: "It should sink in the water. But it's gotta show me that it
+// actually went in"). The camera comes in on the ball (WATER_VIEW_W_YDS across, centred on it); the ball sits in
+// the water WATER_HOLD_MS, sinks over WATER_SINK_MS (smaller and fading into the water, the rings spreading),
+// and the rings run on WATER_AFTER_MS before the question. Was 250 ms visible then gone, about a second in all.
+const WATER_HOLD_MS = 700;
+const WATER_SINK_MS = 900;
+const WATER_AFTER_MS = 450;
+const WATER_RIPPLE_MS = WATER_SINK_MS + WATER_AFTER_MS;
+const WATER_VIEW_W_YDS = 40;
 const WATER_REVEAL_MS = 220;
 const WATER_MOVE_MS = 450;
 /** THE WATER PROMPT WAITS FOR THE PLAYER (2026-12-04, Matt: "yes"). It used to take "before the
@@ -2677,7 +2684,8 @@ class GolfGame {
     if (!b) return;
     const el = now - b.t0;
     if (b.phase === 'splash') {
-      b.hidden = el >= WATER_HOLD_MS;
+      b.sink = Math.max(0, Math.min(1, (el - WATER_HOLD_MS) / WATER_SINK_MS));
+      b.hidden = el >= WATER_HOLD_MS + WATER_SINK_MS;
       b.ripple = Math.max(0, Math.min(1, (el - WATER_HOLD_MS) / WATER_RIPPLE_MS));
       if (el >= WATER_HOLD_MS + WATER_RIPPLE_MS) {
         b.phase = 'ask';
@@ -3103,7 +3111,9 @@ class GolfGame {
     // ...and a ball within NEAR_PIN_ZOOM_YD of the pin on any ground (2026-12-04): at the 95 yd view a
     // ball 2 ft from the hole is drawn sitting in it.
     const nearPin = this.ball && this.hole && distYd(this.ball, this.hole.pin) < NEAR_PIN_ZOOM_YD;
-    const wantW = (this._mustPutt() || nearPin) ? VIEW_W_GREEN_YDS : VIEW_W_YDS;
+    // In the water the camera comes in on the ball, centred, so its going in is plain to see.
+    const wet = !!(this.waterBeat && (this.waterBeat.phase === 'splash' || this.waterBeat.phase === 'ask'));
+    const wantW = wet ? WATER_VIEW_W_YDS : (this._mustPutt() || nearPin) ? VIEW_W_GREEN_YDS : VIEW_W_YDS;
     this.cam.setWidth(snap ? wantW : this.cam.widthYds + (wantW - this.cam.widthYds) * 0.18);
     // The ball sits LOW in the frame so the player sees up the hole toward the green. 0.5 puts it
     // about a quarter of the way up the screen, which is what makes the aim ladder's far dots
@@ -3116,8 +3126,8 @@ class GolfGame {
     // ON A COURSE MAP (world.js) "up the hole" may be across the screen - hole 3 at Bay Club plays
     // east, so its tee sits at the LEFT - and the offset is measured along the hole, as far as the
     // screen reaches that way (`reach`; on an unturned hole that is exactly halfH).
-    const want = this._ahead(this.ball, this._mustPutt() ? 0.12 : 0.5);
-    const c = this._keepBallAndCupClear(want);
+    const want = wet ? [...this.ball] : this._ahead(this.ball, this._mustPutt() ? 0.12 : 0.5);
+    const c = wet ? want : this._keepBallAndCupClear(want);
     // Across the screen the camera snaps to the ball (as it always has); up the screen it eases.
     const R = this.cam.right(); const U = this.cam.up();
     const turned = !!this.cam.phi;
@@ -3429,7 +3439,7 @@ class GolfGame {
       // and stop the instant the prompt goes up.
       hideBall: !!(this.waterBeat && this.waterBeat.hidden),
       splash: (this.waterBeat && this.waterBeat.phase === 'splash')
-        ? { at: this.waterBeat.w.splash, p: this.waterBeat.ripple || 0 }
+        ? { at: this.waterBeat.w.splash, p: this.waterBeat.ripple || 0, sink: this.waterBeat.sink || 0 }
         : null,
       // THE GOLFER STANDS WHERE THE BALL WAS, NOT WHERE THE BALL IS. Matt: "when i swing, then
       // the cartoon golfer animation swing thing happens, the little guy runs forward. it's very
