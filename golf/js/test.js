@@ -978,6 +978,12 @@ console.log('\n-- 9b. THE WIND --');
     ok('the play screen gives each hole a new seed, saved, and the challenge\'s own on a match',
       /hole\.windSeed = this\.windSeed;/.test(uiW) && /windSeed: this\.windSeed/.test(uiW) && /this\._resumeWindSeed = hm\.w > 0 \? hm\.w : 0;/.test(uiW)
       && /w: 1 \+ Math\.floor\(Math\.random\(\) \* \(WIND_SEED_MAX - 1\)\)/.test(uiW) && /this\.tutorialRun \? 0/.test(uiW));
+    // FAST TAPS ON THE ARROWS (same day, Matt: "I have to click the arrow a bunch of times in a row. And sometimes my phone
+    // acts like I've selected text"): the hold buttons take a non-passive touchstart, and the bottom corners block the gesture.
+    ok('the aim and club arrows are driven by a non-passive touchstart, the pointer path skipping touch',
+      /this\._on\(el, 'touchstart', \(ev\) => \{ if \(!timer\) start\(ev\); else ev\.preventDefault\(\); \}, \{ passive: false \}\);/.test(uiW)
+      && /this\._on\(el, 'pointerdown', \(ev\) => \{ if \(ev\.pointerType === 'touch'\) return; start\(ev\); \}\);/.test(uiW)
+      && /for \(const k of \['bl', 'br'\]\) \{\s*const box = [^\n]*\n\s*if \(box\) this\._on\(box, 'touchstart', \(ev\) => \{ if \(ev\.cancelable\) ev\.preventDefault\(\); \}, \{ passive: false \}\);/.test(uiW));
     // ...and the camera stops at the green (same day, Matt: "When I am able to hit the green, stop the camera movement there").
     ok('the landing look ends on the pin when the full shot reaches the green',
       /if \(full\.at >= this\._distToPin\(\)\) return \[this\.hole\.pin\[0\], this\.hole\.pin\[1\]\];/.test(uiW)

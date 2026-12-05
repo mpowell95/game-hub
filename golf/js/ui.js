@@ -1669,7 +1669,14 @@ class GolfGame {
         fn(0);
         timer = setTimeout(tick, HOLD_DELAY_MS);
       };
-      this._on(el, 'pointerdown', start);
+      // FAST TAPS ON THE ARROWS (2026-12-05, Matt: "Sometimes when I'm aiming left or right, I have to click the arrow
+      // a bunch of times in a row. And sometimes my phone acts like I've selected text"): the arrows took only pointer
+      // events, so two quick taps were iOS's select-a-word gesture (a lost tap, then the Copy bar). They now take the
+      // Swing button's fix: a NON-PASSIVE touchstart that preventDefaults drives them, and the pointer path skips touch.
+      this._on(el, 'touchstart', (ev) => { if (!timer) start(ev); else ev.preventDefault(); }, { passive: false });
+      this._on(el, 'touchend', stop);
+      this._on(el, 'touchcancel', stop);
+      this._on(el, 'pointerdown', (ev) => { if (ev.pointerType === 'touch') return; start(ev); });
       this._on(el, 'pointerup', stop);
       this._on(el, 'pointercancel', stop);
       this._on(el, 'pointerleave', stop);
@@ -1729,6 +1736,13 @@ class GolfGame {
     });
     this._on(sw, 'pointerup', (ev) => { ev.preventDefault(); sw.removeAttribute('data-down'); });
     this._on(sw, 'pointercancel', swEnd);
+
+    // ...and the rest of the two bottom corners (the Aim label, the club tile, the meter, the gaps between buttons): a
+    // quick double tap there is the same select-a-word gesture (2026-12-05). None of it has a tap of its own.
+    for (const k of ['bl', 'br']) {
+      const box = this.rootEl.querySelector('.gf-' + k);
+      if (box) this._on(box, 'touchstart', (ev) => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });
+    }
 
     // Layer 4: nothing inside the game is ever selectable, whichever gesture path got there.
     this._on(this.rootEl, 'selectstart', (ev) => ev.preventDefault());
