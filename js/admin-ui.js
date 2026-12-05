@@ -50,7 +50,9 @@ import {
   setSkeeballCorrection, corrections, resolveHoldemCorrection, setHoldemCorrection,
   resolveOnlineAllowed, onlineOverride, setOnlineAllowed, resolveBeeUndone, setBeeUndone,
   setIntegrityVoided, resolveReviewed, setReviewed, resolveAdjust, setAdjust, setAdjustMode,
-  resolveSigninAsk, setSigninAsk, setPlayVoided, resolvePlayDecision, resolveWatch, setWatch } from './admin-config.js';
+  resolveSigninAsk, setSigninAsk, setPlayVoided, resolvePlayDecision, resolveWatch, setWatch,
+  courseTestingOverride, resolveCourseAllowed, courseAllowList, setCourseAllowed } from './admin-config.js';
+import { COURSE_ADMIN_ONLY_BY_DEFAULT } from '../golf/js/progress.js';
 import { correctionFor, snapshotOf, holdemSnapshotOf, VOIDED_MATCHES, FULL_LEVEL_GAMES } from './stats-corrections.js';
 import { hitText, gameName, isVoided, activeVoids, HAND_VOIDS, PAIR_NODES, pairCodes, onlinePairs, isClearedPair, setIntegrityText } from './integrity-view.js';   // 2026-11-25: the checks are private; this page only shows
 import { flagStands } from './bee-fairplay.js';
@@ -773,6 +775,7 @@ function renderView(cfg, v) {
     case 'game': return gamePage(cfg, v.hub);
     case 'who': return whoPage(cfg, v.hub);
     case 'machine': return machinePage(cfg, v.board);
+    case 'course': return coursePage(cfg, v.id);
     case 'players': return playersPage(cfg, v.sid);
     case 'gplayer': return gamePlayerPage(cfg, v.sid, v.key);
     case 'person': return personPage(cfg, v.key);
@@ -853,6 +856,15 @@ function gamePage(cfg, hubId) {
       return row({ title: (b.name), value: modeLabel(mode), go: () => push({ k: 'machine', board: b.id }) });
     }));
   }
+  if (hubId === 'golf') {
+    const ids = golfTestCourses(cfg);
+    if (ids.length) {
+      body += gh(tx('adm_courses_admin', 'Admin-only courses'), ids.length) + grp(ids.map((id) => {
+        const n = courseAllowList(cfg, id).length;
+        return row({ title: golfCourseName(id), value: n ? String(n) : '', go: () => push({ k: 'course', id }) });
+      }));
+    }
+  }
   if (!sid) return { title: titleText(g), body };
   if (loading()) return { title: titleText(g), body: body + waitBody() };
   const flagged = flaggedRows(cfg, sid);
@@ -884,18 +896,39 @@ function playersPage(cfg, sid) {
   return { title: `${titleOfStats(sid)}: ${title}`, body: grp(players.map((p) => playerInGameRow(cfg, p, sid)), true) };
 }
 
-/** The Testers group of a hidden game: picked people, Edit to remove, Add testers to pick. */
-function testersHTML(cfg, g) {
-  const codes = gameAllowList(cfg, g.id);
+/** The Testers group of a hidden game (or, with `course`, of an admin-only golf course): picked
+ *  people, Edit to remove, Add testers to pick. */
+function testersHTML(cfg, g, course = null) {
+  const codes = course ? courseAllowList(cfg, course) : gameAllowList(cfg, g.id);
   const people = codesSeen();
+  const off = (c) => (course ? setCourseAllowed(course, c, false) : setGameAllowed(g.id, c, false));
   const rows = codes.map((c) => {
     const p = people.get(c) || { name: c, emoji: '' };
     return row({ icon: whoHTML(p.emoji), title: (p.name), value: '', acts: [`<span class="adm-code">${esc(c)}</span>`],
-      extra: _edit ? `<button type="button" class="adm-rm" ${act(() => save(() => setGameAllowed(g.id, c, false)))} aria-label="${esc(tx('adm_remove', 'Remove'))}">${I.minus}</button>` : '' });
+      extra: _edit ? `<button type="button" class="adm-rm" ${act(() => save(() => off(c)))} aria-label="${esc(tx('adm_remove', 'Remove'))}">${I.minus}</button>` : '' });
   });
-  rows.push(row({ icon: `<span class="adm-pl">${I.plus}</span>`, titleHTML: `<span class="adm-link">${esc(tx('adm_add_testers', 'Add testers'))}</span>`, go: () => { _filters.delete('#adm-pick'); _sheet = { k: 'pick', hub: g.id }; render(); } }));
+  rows.push(row({ icon: `<span class="adm-pl">${I.plus}</span>`, titleHTML: `<span class="adm-link">${esc(tx('adm_add_testers', 'Add testers'))}</span>`, go: () => { _filters.delete('#adm-pick'); _sheet = { k: 'pick', hub: g.id, course }; render(); } }));
   const edit = codes.length ? `<button type="button" class="adm-ga" ${act(() => { _edit = !_edit; render(); })}>${esc(_edit ? tx('adm_done', 'Done') : tx('adm_edit', 'Edit'))}</button>` : '';
   return gh(tx('adm_testers', 'Testers'), codes.length, edit) + grp(rows);
+}
+
+// GOLF COURSE TESTERS (2026-12-05, Matt: "I can't add anyone as a fresh pond tester. I want to challenge
+// Joe"). An admin-only course = in golf's COURSE_ADMIN_ONLY_BY_DEFAULT with no override, or overridden
+// to testing. A tester sees it in golf and in a challenge with someone who may play it.
+const GOLF_COURSE_NAMES = { pinevalley: 'Pine Valley', bayclub: 'Bay Club', freshpond: 'Fresh Pond' };
+const golfCourseName = (id) => GOLF_COURSE_NAMES[id] || id;
+function golfTestCourses(cfg) {
+  const ids = new Set(Object.keys(COURSE_ADMIN_ONLY_BY_DEFAULT).filter((id) => COURSE_ADMIN_ONLY_BY_DEFAULT[id] === true));
+  const courses = (cfg && cfg.golf && cfg.golf.courses) || {};
+  for (const id of Object.keys(courses)) ids.add(id);
+  return [...ids].filter((id) => {
+    const o = courseTestingOverride(cfg, id);
+    return o == null ? COURSE_ADMIN_ONLY_BY_DEFAULT[id] === true : o === true;
+  }).sort((a, b) => golfCourseName(a).localeCompare(golfCourseName(b)));
+}
+function coursePage(cfg, id) {
+  const g = hubGame('golf');
+  return { title: golfCourseName(id), body: g ? testersHTML(cfg, g, id) : '' };
 }
 
 function whoPage(cfg, hubId) {
@@ -1670,10 +1703,12 @@ function renderSheet(cfg) {
   const close = act(() => { _sheet = null; render(); });
   if (_sheet.k === 'pick') {
     const g = hubGame(_sheet.hub);
+    const course = _sheet.course || null;
     const people = codedPeople();
     const rows = people.map((p) => {
-      const on = resolveGameAllowed(cfg, g.id, p.playerId);
-      return row({ icon: whoHTML(p.emoji), title: p.name, check: on, q: `${p.name} ${p.playerId}`, tap: () => save(() => setGameAllowed(g.id, p.playerId, !on)) });
+      const on = course ? resolveCourseAllowed(cfg, course, p.playerId) : resolveGameAllowed(cfg, g.id, p.playerId);
+      return row({ icon: whoHTML(p.emoji), title: p.name, check: on, q: `${p.name} ${p.playerId}`,
+        tap: () => save(() => (course ? setCourseAllowed(course, p.playerId, !on) : setGameAllowed(g.id, p.playerId, !on))) });
     });
     return `<div class="adm-dim" ${close}></div><div class="adm-sheet tall" role="dialog" aria-label="${esc(tx('adm_add_testers', 'Add testers'))}">
       <div class="adm-sh"><span style="width:44px"></span><b>${esc(tx('adm_add_testers', 'Add testers'))}</b><button type="button" ${close}>${esc(tx('adm_done', 'Done'))}</button></div>

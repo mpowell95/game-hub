@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1730;
-const CACHE = 'game-hub-v1732';
+const CACHE = 'game-hub-v1733';
 
 const ASSETS = [
   './',
@@ -895,7 +895,7 @@ const REST_MANIFEST = {
   './js/tabbar-fix.js': 'ee9e1bf920',
   './js/desk-preview.js': 'c230b735be',
   './js/viewport.js': '756ba19ed9',
-  './js/strings.js': '14b73969a9',
+  './js/strings.js': '249e974067',
   './js/profile-store.js': '33523b1fdd',
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
@@ -927,10 +927,10 @@ const REST_MANIFEST = {
   './js/mp-records.js': '8c1ff025c7',
   './js/push.js': '3f1ced184d',
   './js/career-store.js': 'a815a02653',
-  './js/admin-config.js': '70abc15a77',
+  './js/admin-config.js': '6db1c962e8',
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'a09855fed8',
-  './js/admin-ui.js': '2fa35f46ac',
+  './js/admin-ui.js': '20ce4481f1',
   './js/play-log-queue.js': '0598563eb1',
   './js/play-log.js': 'f304f3e524',
   './js/seams.js': '4c27ccaeae',
@@ -1364,7 +1364,7 @@ const REST_MANIFEST = {
   './golf/': '0e376208dc',
   './golf/index.html': '0e376208dc',
   './golf/css/golf.css': '4f1f67dea5',
-  './golf/js/ui.js': '26619bd379',
+  './golf/js/ui.js': '64f453214d',
   './golf/js/strings.js': 'eef5956b26',
   './golf/js/holes.js': 'cf6e4f491c',
   './golf/js/world.js': '435c232ce1',
@@ -1381,7 +1381,7 @@ const REST_MANIFEST = {
   './golf/js/progress.js': 'a582061af8',
   './golf/js/tutorial.js': '93dd1f2456',
   './golf/js/mp.js': '5c95f9a23e',
-  './golf/js/mp-ui.js': 'bab06de2ca',
+  './golf/js/mp-ui.js': 'd54984890c',
   './golf/js/alert.js': '266a8282ad',
   './golf/courses/pinevalley.js': 'aabb5248b9',
   './golf/courses/bayclub.js': '28382ef84c',

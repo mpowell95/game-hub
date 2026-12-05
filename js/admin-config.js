@@ -320,6 +320,27 @@ export function courseTestingOverride(cfg, courseId) {
   return row && typeof row.testing === 'boolean' ? row.testing : null;
 }
 
+/**
+ * COURSE TESTERS (2026-12-05, Matt: "How do I test multiplayer then? I can't add anyone as a fresh pond
+ * tester. I want to challenge Joe"). `golf/courses/<id>/allow` = PLAYER CODE -> true, the games' allow
+ * list for one admin-only course: that player sees it in golf and in a challenge to or from them.
+ * It only ever ADDS a player; it never hides a course from anyone.
+ */
+export function resolveCourseAllowed(cfg, courseId, code) {
+  const c = typeof code === 'string' ? code.trim().toUpperCase() : '';
+  if (!c) return false;
+  const row = normalizeConfig(cfg).golf.courses[courseId];
+  const allow = row && row.allow && typeof row.allow === 'object' ? row.allow : null;
+  return !!(allow && allow[c] === true);
+}
+
+/** Every player code allowed on this course, A-Z. */
+export function courseAllowList(cfg, courseId) {
+  const row = normalizeConfig(cfg).golf.courses[courseId];
+  const allow = row && row.allow && typeof row.allow === 'object' ? row.allow : {};
+  return Object.keys(allow).filter((c) => allow[c] === true).sort();
+}
+
 /** The one answer ui.js's setup screen works from: 'open' | 'unlockable' | 'testing'. Same
  *  testing-wins-over-open rule as resolveBoardMode, for the same reason. */
 export function resolveCourseMode(cfg, courseId) {
@@ -648,6 +669,15 @@ export function setGameAllowed(id, code, on) {
   if (!/^[A-Z0-9]{3,12}$/.test(c)) return Promise.resolve(fail(`not a player code: ${code}`));
   return writeNode(`games/${id}/allow`, { [c]: on ? true : null },
     (cfg) => resolveGameAllowed(cfg, id, c) === !!on, { stamp: false });
+}
+
+/** Let one player (by code) see an admin-only golf course, or take that back. Verified by fresh re-read. */
+export function setCourseAllowed(courseId, code, on) {
+  const c = typeof code === 'string' ? code.trim().toUpperCase() : '';
+  if (!/^[A-Z0-9]{3,12}$/.test(c)) return Promise.resolve(fail(`not a player code: ${code}`));
+  if (!/^[a-z0-9]{2,24}$/.test(String(courseId || ''))) return Promise.resolve(fail(`not a course: ${courseId}`));
+  return writeNode(`golf/courses/${courseId}/allow`, { [c]: on ? true : null },
+    (cfg) => resolveCourseAllowed(cfg, courseId, c) === !!on, { stamp: false });
 }
 
 export function setGameLive(id, live) {
