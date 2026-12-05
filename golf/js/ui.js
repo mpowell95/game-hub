@@ -76,7 +76,7 @@ import TUTORIAL_COURSE from '../courses/tutorial.js';
 import { Coach } from './tutorial.js';
 import { gfOf, roundState, modeUnlocked, tutorialDone, practisableHoles, ladderProgress, ALL_UNLOCKED,
   courseOpenByDefault, courseAdminOnlyByDefault } from './progress.js';
-import { isCourseReleased, courseTestingOverride, readCachedConfig, isAdminDevice } from '../../js/admin-config.js';
+import { isCourseReleased, courseTestingOverride, readCachedConfig, isAdminDevice, resolveCourseAllowed } from '../../js/admin-config.js';
 import { isDevProfile } from '../../js/challenge/hooks.js';
 import { backStack } from '../../js/back-stack.js';
 
@@ -823,16 +823,28 @@ class GolfGame {
    *  how a game ends up shipped hidden by accident, and this is that failure in miniature. The
    *  OVERRIDE reader returns null when nothing is set, so an absent config changes nothing. */
   _courseTesting(courseId) {
-    // An explicit override always wins; with none set, a course listed in
-    // COURSE_ADMIN_ONLY_BY_DEFAULT (progress.js) is hidden, and every other course is not.
+    // Admin only, unless THIS player is one of its testers (Admin > Golf > the course).
+    return this._courseAdminOnly(courseId) && !this._courseTester(courseId, this._myCode());
+  }
+
+  /** Admin only for everyone (testers aside). An explicit override always wins; with none set, a course
+   *  listed in COURSE_ADMIN_ONLY_BY_DEFAULT (progress.js) is hidden, and every other course is not. */
+  _courseAdminOnly(courseId) {
     const o = courseTestingOverride(readCachedConfig(), courseId);
     return o == null ? courseAdminOnlyByDefault(courseId) : o === true;
   }
 
+  /** Is `code` on this course's tester list (`golf/courses/<id>/allow`)? */
+  _courseTester(courseId, code) {
+    try { return resolveCourseAllowed(readCachedConfig(), courseId, code); } catch { return false; }
+  }
+
+  _myCode() { try { const p = loadProfile(); return (p && p.playerId) || ''; } catch { return ''; } }
+
   _courseOpen(courseId) {
     if (this._isDev()) return true;
     if (courseId === 'custom') return true;   // a Course Creator preview, on this page load only
-    if (this._courseTesting(courseId)) return false;
+    if (this._courseAdminOnly(courseId)) return this._courseTester(courseId, this._myCode());   // a tester plays it
     return courseOpenByDefault(courseId) || isCourseReleased(courseId);
   }
 

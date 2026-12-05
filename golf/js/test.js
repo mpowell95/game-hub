@@ -3993,6 +3993,10 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     /const land = this\._introLanding\(\);\s*this\.cam\.x = land\[0\];/.test(uiSrc) && !/this\.cam\.x = this\.hole\.pin\[0\];\s*this\.cam\.y = this\.hole\.pin\[1\];\s*this\.cam\.clamp\(\);\s*this\.intro\.to/.test(uiSrc));
   ok('after every shot at rest (and after a drop) the camera shows the golfer, then makes the same move to the next 100 % dot; never on a putt or near the pin (Matt: "the camera should again move to the new landing zone automatically")',
     (uiSrc.match(/this\._queueLook\(\)/g) || []).length >= 4 && /this\.intro = \{ t0: 0, hold: POST_LOOK_HOLD_MS \}/.test(uiSrc) && /!this\._putting\(\) && !this\._mustPutt\(\) && !nearPin/.test(uiSrc) && /_endIntro\(arrived\) \{\s*this\.lookAt = 0;/.test(uiSrc));
+  { const mpUiSrc = fs.readFileSync(new URL('./mp-ui.js', import.meta.url), 'utf8');
+    ok('an admin-only course is offered in a challenge ONLY to one of its testers (2026-12-05, Matt: "I want to challenge Joe")',
+      /!ui\._courseAdminOnly\(c\.id\)\s*\|\| \(\(ui\._isDev\(\) \|\| !ui\._courseTesting\(c\.id\)\) && ui\._courseTester\(c\.id, them && them\.code\)\)/.test(mpUiSrc)
+      && /if \(this\._courseAdminOnly\(courseId\)\) return this\._courseTester\(courseId, this\._myCode\(\)\);/.test(uiSrc)); }
   ok('the flyover starts on the golfer (the address view) and ends on the landing zone, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
   ok('...a tap or control during the move goes straight home (no arrived flag)', (uiSrc.match(/this\._endIntro\(\);/g) || []).length >= 4);
   // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf

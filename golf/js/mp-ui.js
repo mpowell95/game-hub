@@ -261,8 +261,11 @@ export function challengeTo(ui, MP, them) { confirm(ui, MP, them); }
  */
 function confirm(ui, MP, them, sel = null, back = null) {
   // every course (Matt, 2026-11-15: challenges offer them all), except one still admin only (Bay Club,
-  // 2026-12-02): an opponent who cannot see it must never be sent it.
-  const open = COURSES.filter((c) => !ui._courseTesting(c.id));
+  // 2026-12-02): an opponent who cannot see it must never be sent it. An admin-only course IS offered
+  // when the opponent is one of its testers and this phone may play it (2026-12-05, Matt: "I want to
+  // challenge Joe"; Admin > Golf > the course > Testers).
+  const open = COURSES.filter((c) => !ui._courseAdminOnly(c.id)
+    || ((ui._isDev() || !ui._courseTesting(c.id)) && ui._courseTester(c.id, them && them.code)));
   if (!open.length) return;
   const s = sel || {};
   const course = open.find((c) => c.id === (s.course || ui.settings.lastCourse)) || open[0];
