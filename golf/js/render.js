@@ -2129,8 +2129,20 @@ export function drawFrame(ctx, map, hole, cam, st) {
       ctx.fillStyle = pal.shadow;
       ctx.fillRect(bx - 2, by - 2, 4, 4);
     }
-    ctx.fillStyle = pal.ball;
-    ctx.fillRect(bx - 3, by - lift - 3, 6, 6);
+    // SINKING (2026-12-05, Matt: "It should sink in the water. But it's gotta show me that it actually went
+    // in"): through `st.splash.sink` 0..1 the ball gets smaller and fades into the water, a dark ring at its rim.
+    const sink = st.splash ? Math.max(0, Math.min(1, st.splash.sink || 0)) : 0;
+    if (sink > 0) {
+      const sz = Math.max(1, 6 * (1 - sink * 0.85));
+      ctx.save();
+      ctx.globalAlpha = 1 - sink;
+      ctx.fillStyle = pal.ball;
+      ctx.fillRect(bx - sz / 2, by - sz / 2, sz, sz);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = pal.ball;
+      ctx.fillRect(bx - 3, by - lift - 3, 6, 6);
+    }
   }
 
   ctx.restore();
