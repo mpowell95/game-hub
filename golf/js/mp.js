@@ -12,8 +12,8 @@
 //
 // THE MATCH: a course id, a round id (golf/js/rounds.js, e.g. 'quick3', 'back9'), and the hole list
 // fixed at creation: `holes = [{ i, n, par, pin }]` (`i` the hole's index on the course, `pin` the cup
-// chosen for it, -1 when the hole has one cup), so both players play the same cups. Wind is already
-// fixed per hole (shot.js windFor). The pars ride on the match so this file needs no course data
+// chosen for it, -1 when the hole has one cup), so both players play the same cups, and `w` the hole's wind
+// seed (2026-12-05, shot.js windFor; absent on older matches = the old fixed wind), so both play the same wind. The pars ride on the match so this file needs no course data
 // (the launcher's alert check imports it, and the courses are ~60 KB).
 //
 // ONE HOLE PER TURN: the challenger ('a') plays hole 1, then the other ('b') plays hole 1, then 'a'
@@ -135,7 +135,10 @@ export function cleanHoles(raw) {
     if (!Number.isInteger(n) || n < 1 || n > 18) return null;
     if (!Number.isInteger(par) || par < 3 || par > 5) return null;
     if (!Number.isInteger(pin) || pin < -1 || pin > 9) return null;
-    out.push({ i, n, par, pin });
+    // `w`: the hole's wind seed (2026-12-05; shot.js windFor). Absent on older matches = the old fixed wind.
+    const w = h.w == null ? 0 : +h.w;
+    if (!Number.isInteger(w) || w < 0 || w > 99999) return null;
+    out.push(w ? { i, n, par, pin, w } : { i, n, par, pin });
   }
   return out;
 }

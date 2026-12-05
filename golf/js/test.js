@@ -962,6 +962,27 @@ console.log('\n-- 9b. THE WIND --');
   ok(`the wind does not blow the same way on every hole (${spread} of 8 bearings used)`, spread >= 6);
   ok("a hole's own `wind` field beats the derivation",
     SH.windFor({ ...h1, wind: { speed: 0, bearing: 0 } }).speed === 0 && SH.windFor(h1).speed > 0);
+  // TODAY'S WIND (2026-12-05, Matt: "Is the wind the same on the very fresh pond hole every time? ... it must vary -
+  // just like the hole locations vary"). A hole entered again gets a new `windSeed`; seed 0 / none = the old wind.
+  {
+    const fp = FP_CARD.holes;
+    ok('seed 0 is exactly the hole\'s old wind', fp.every((h) => { const a = SH.windFor(h), b = SH.windFor({ ...h, windSeed: 0 }); return a.speed === b.speed && a.bearing === b.bearing; }));
+    const per = fp.map((h) => new Set(Array.from({ length: 40 }, (_, k) => { const w = SH.windFor({ ...h, windSeed: k + 1 }); return `${w.speed}|${w.bearing}`; })).size);
+    ok(`every Fresh Pond hole gets a different wind from play to play (${per.join(', ')} different in 40)`, per.every((n) => n >= 20));
+    const all = []; for (const h of fp) for (let k = 1; k <= 300; k++) all.push(SH.windFor({ ...h, windSeed: k }));
+    const calm = all.filter((w) => w.speed === 0).length / all.length;
+    const strong = all.filter((w) => w.speed >= 1.5).length / all.length;
+    ok(`...with the same odds as before: about 1 in 6 calm (${(calm * 100).toFixed(0)} %), strong winds common (${(strong * 100).toFixed(0)} % at 1.5+)`, calm > 0.12 && calm < 0.22 && strong > 0.25);
+    ok('...and the same seed is the same wind (a resume, and both players in a challenge)', fp.every((h) => { const a = SH.windFor({ ...h, windSeed: 777 }), b = SH.windFor({ ...h, windSeed: 777 }); return a.speed === b.speed && a.bearing === b.bearing; }));
+    const uiW = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+    ok('the play screen gives each hole a new seed, saved, and the challenge\'s own on a match',
+      /hole\.windSeed = this\.windSeed;/.test(uiW) && /windSeed: this\.windSeed/.test(uiW) && /this\._resumeWindSeed = hm\.w > 0 \? hm\.w : 0;/.test(uiW)
+      && /w: 1 \+ Math\.floor\(Math\.random\(\) \* \(WIND_SEED_MAX - 1\)\)/.test(uiW) && /this\.tutorialRun \? 0/.test(uiW));
+    // ...and the camera stops at the green (same day, Matt: "When I am able to hit the green, stop the camera movement there").
+    ok('the landing look ends on the pin when the full shot reaches the green',
+      /if \(full\.at >= this\._distToPin\(\)\) return \[this\.hole\.pin\[0\], this\.hole\.pin\[1\]\];/.test(uiW)
+      && /=== 'green'\) return \[this\.hole\.pin\[0\], this\.hole\.pin\[1\]\];/.test(uiW));
+  }
 
   // What it does to a shot. Aim straight up the hole; put the wind straight across it.
   const cross = { ...h1, wind: { speed: SH.WIND_MAX, bearing: Math.PI / 2 } };
@@ -3418,6 +3439,7 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
     shotN: 2, ball: [3.5, 120.25], aimRad: 0.02, clubId: '7iron', at: 1,
   });
   const v = (patch) => SV.validateSave(Object.assign(good(), patch), RD.COURSES, RD.ROUNDS);
+  ok("today's wind is saved, and a bad seed is dropped alone (2026-12-05)", v({ windSeed: 4321 }).windSeed === 4321 && v({ windSeed: -3 }) && v({ windSeed: -3 }).windSeed === undefined && v({ windSeed: 1.5 }).windSeed === undefined);
 
   ok('a well-formed save validates', !!v({}));
   ok('...and resolves its course and round', (() => { const r = v({}); return r.course.id === 'pinevalley' && r.round.id === 'quick3'; })());

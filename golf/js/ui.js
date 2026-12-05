@@ -17,7 +17,7 @@ import { clubArtSVG, CLUB_ART_DEFS } from './club-art.js';
 import { loadProfile } from '../../js/profile-store.js';
 import { COURSES, ROUNDS, MODES, courseById, courseReady, ensureCourse, roundById, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundsForCourse, modesForCourse, roundRange, holeKey, stablefordPoints, maxStrokes } from './rounds.js';
 import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } from './holes.js';
-import { SAVE_V, validateSave, resumePos, isComplete } from './save.js';
+import { SAVE_V, validateSave, resumePos, isComplete, WIND_SEED_MAX } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR, maxedZone } from './clubs.js';
 import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut } from './shot.js';
@@ -1393,6 +1393,16 @@ class GolfGame {
       this.pinIdx = Number.isInteger(want) && want >= 0 && want < hole.pins.length ? want : Math.floor(Math.random() * hole.pins.length);
       hole.pin = [...hole.pins[this.pinIdx]];
     }
+    // TODAY'S WIND (2026-12-05, Matt: "it must vary - just like the hole locations vary"): a new seed each time the
+    // hole is entered, kept by the save (a resume plays the same wind) and by a challenge (both players the same).
+    // The lesson stays calm (seed 0 = the hole's own wind).
+    {
+      const want = this._resumeWindSeed;
+      this._resumeWindSeed = null;
+      this.windSeed = this.tutorialRun ? 0
+        : Number.isInteger(want) && want >= 0 && want <= WIND_SEED_MAX ? want : 1 + Math.floor(Math.random() * (WIND_SEED_MAX - 1));
+      hole.windSeed = this.windSeed;
+    }
     this.pendingShot = null;
     // A hole that fails validation must fail LOUDLY rather than half-render: a malformed green
     // silently flattens the break, and that gets diagnosed as "putting feels wrong" for a week.
@@ -1483,7 +1493,15 @@ class GolfGame {
     const dots = this._putting() ? [] : aimDots(this._activeClub(), this._lie());
     const full = dots.find((d) => !d.risk && Math.abs(d.at - this._activeClub().carry) < 1e-6) || dots.filter((d) => !d.risk).pop();
     if (!full) return [this.hole.pin[0], this.hole.pin[1]];
-    return [this.ball[0] + Math.sin(this.aimRad) * full.at, this.ball[1] + Math.cos(this.aimRad) * full.at];
+    // ...BUT NEVER PAST THE GREEN (2026-12-05, Matt: "on approach shots, the farthest I can hit the ball becomes the
+    // center on the screen, not the green ... When I am able to hit the green, stop the camera movement there"): a
+    // full shot that reaches the pin, or whose line crosses the green before its 100 % dot, ends on the pin.
+    if (full.at >= this._distToPin()) return [this.hole.pin[0], this.hole.pin[1]];
+    const sx = Math.sin(this.aimRad), sy = Math.cos(this.aimRad);
+    for (let d = 2; d <= full.at; d += 2) {
+      if (surfaceAt(this.hole, this.ball[0] + sx * d, this.ball[1] + sy * d) === 'green') return [this.hole.pin[0], this.hole.pin[1]];
+    }
+    return [this.ball[0] + sx * full.at, this.ball[1] + sy * full.at];
   }
 
   _bearingToPin() {
@@ -2304,6 +2322,7 @@ class GolfGame {
       clubId: this._activeClub().id,
       ...(this.pendingShot ? { pending: this.pendingShot } : {}),
       ...(Number.isInteger(this.pinIdx) ? { pinIdx: this.pinIdx } : {}),
+      ...(Number.isInteger(this.windSeed) ? { windSeed: this.windSeed } : {}),
       at: Date.now(),
     });
     return this.saveOk;
@@ -2360,6 +2379,7 @@ class GolfGame {
     // `_syncTempo`, because the swing's tempo is per club and a putter restored at driver tempo
     // would move the needle under the player's thumb on their very first tap back.
     this._resumePinIdx = sv.pinIdx;
+    this._resumeWindSeed = Number.isInteger(sv.windSeed) ? sv.windSeed : 0;   // an older save played the old fixed wind
     this._enterHole();
     this.ball = [sv.ball[0], sv.ball[1]];
     this.shotN = sv.shotN;
@@ -4084,7 +4104,7 @@ class GolfGame {
     const holes = roundHoles(c, roundId).map((i) => {
       const h = c.holes[i];
       const np = Array.isArray(h.pins) && h.pins.length > 1 ? h.pins.length : 0;
-      return { i, n: h.n, par: h.par, pin: np ? Math.floor(Math.random() * np) : -1 };
+      return { i, n: h.n, par: h.par, pin: np ? Math.floor(Math.random() * np) : -1, w: 1 + Math.floor(Math.random() * (WIND_SEED_MAX - 1)) };
     });
     const res = await MP.createGame({ them, course: c.id, round: roundId, holes, match });
     if (this.destroyed || !res.ok) return res;
@@ -4167,6 +4187,7 @@ class GolfGame {
     this._dropCoach();
     const hm = MP.holeAt(g.holes, g.hole);
     this._resumePinIdx = hm.pin >= 0 ? hm.pin : null;
+    this._resumeWindSeed = hm.w > 0 ? hm.w : 0;   // the match's wind for this hole; an older match: the old fixed wind
     mp.playing = true;
     mp.loggedDone = false;
     const rest = MP.restOf(g, mp.side);
