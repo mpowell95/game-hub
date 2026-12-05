@@ -263,6 +263,9 @@ export const MIN_DROP_YD = 2.5;
  *  the question is "what is the ball lying on" and far too expensive to ask a few hundred times
  *  inside one run-out. The run-out only needs one bit - is this water - so it asks that directly,
  *  and a bounding-box test rejects almost every sample before any ray is cast. */
+/** How far a ball that rolls into water carries on in before it stops, so it is drawn IN the water. */
+export const WATER_IN_YD = 2;
+
 function waterOf(hole) {
   if (!hole._water) {
     const w = (hole.surfaces || [])
@@ -566,6 +569,37 @@ export function nearWater(hole, p, r) {
   return false;
 }
 
+/** A ball in the water is shown at least this far inside the shoreline: the bank and mud lines are drawn
+ *  about 0.7 yd into the water, so a ball nearer the edge than this is drawn ON the shore and looks dry. */
+export const WATER_SHOWN_IN_YD = 2.5;
+const isWet = (hole, q) => surfaceAt(hole, q[0], q[1]) === 'water';
+function dryWithin(hole, p, r) {
+  for (let a = 0; a < 16; a++) {
+    const th = a * Math.PI / 8;
+    if (!isWet(hole, [p[0] + Math.sin(th) * r, p[1] + Math.cos(th) * r])) return true;
+  }
+  return false;
+}
+/** Where a ball that finished in water at `p` (travelling along unit `hd`) is SHOWN: on along its way in
+ *  until it is WATER_SHOWN_IN_YD clear of the shore, else the nearest such spot within 6 yd; null = `p`
+ *  is fine (or the water is too narrow to do better). The penalty and the drops are unchanged. */
+export function intoWater(hole, p, hd) {
+  if (!dryWithin(hole, p, WATER_SHOWN_IN_YD)) return null;
+  for (let d = 0.25; d <= 6; d += 0.25) {
+    const q = [p[0] + hd[0] * d, p[1] + hd[1] * d];
+    if (!isWet(hole, q)) break;
+    if (!dryWithin(hole, q, WATER_SHOWN_IN_YD)) return q;
+  }
+  for (let r = 0.5; r <= 6; r += 0.5) {
+    for (let a = 0; a < 16; a++) {
+      const th = a * Math.PI / 8;
+      const q = [p[0] + Math.sin(th) * r, p[1] + Math.cos(th) * r];
+      if (isWet(hole, q) && !dryWithin(hole, q, WATER_SHOWN_IN_YD)) return q;
+    }
+  }
+  return null;
+}
+
 export function dropNear(hole, from, isBad, maxRad = 14) {
   const b = hole.bounds;
   const wasTo = distYd(from, hole.pin);
@@ -852,6 +886,16 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   let water = null;
   if (restOn === 'water' && !rolled.holed) {
     penalty = 1;
+    // IN THE WATER, AS DRAWN (2026-12-05, Matt, Fresh Pond 1: "it immediately said it was in the water... even
+    // though it wasn't"): a ball that finished on the very edge was drawn on the shoreline. It is carried on
+    // in, and the run-out's path goes there too, so the ball is seen going into the water.
+    {
+      const n = runPath.length;
+      const hd = n >= 2 ? [runPath[n - 1][0] - runPath[n - 2][0], runPath[n - 1][1] - runPath[n - 2][1]] : [Math.sin(rollRad), Math.cos(rollRad)];
+      const hl = Math.hypot(hd[0], hd[1]) || 1;
+      const q = intoWater(hole, rest, [hd[0] / hl, hd[1] / hl]);
+      if (q) { rest = q; runPath.push([...q]); }
+    }
     const splash = [...rest];
     // NOT ON THE MARSH EITHER, where the line also crosses playable ground (2026-12-03, Bay Club's
     // playtest: "Before the water" on hole 10 put the ball on a sliver of pond-edge swamp, a second
@@ -1572,7 +1616,18 @@ export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
       // And water stops it where it went in; `resolveShot`'s own drop rule takes it from there.
       // `surfaceAt` walks every surface of the hole, which is the expensive call in this loop, so
       // the water polygons are asked directly and a bounding box rejects almost every sample.
-      if (isWater(hole, x, y)) return { rest: [x, y], holed: false };
+      // ...and it goes IN, not onto the shoreline (2026-12-05, Matt, Fresh Pond 1: "it immediately said it was
+      // in the water... even though it wasn't"). It used to stop the instant it crossed the edge, so it was
+      // drawn on the bank's line and looked dry. It rolls on WATER_IN_YD into the water first.
+      if (isWater(hole, x, y)) {
+        for (let k = 0; k * STEP < WATER_IN_YD; k++) {
+          const nx = x + dx * STEP; const ny = y + dy * STEP;
+          if (!isWater(hole, nx, ny)) break;
+          x = nx; y = ny;
+          if (trace) trace.push([x, y]);
+        }
+        return { rest: [x, y], holed: false };
+      }
     }
   }
   // WHERE IT STOPPED IS ASKED TOO (2026-12-04): the loop asks the cup before each step, so a ball whose

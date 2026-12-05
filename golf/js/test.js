@@ -1291,6 +1291,25 @@ console.log('\n-- 10e. A PENALTY DROP MOVES THE BALL --');
   ok('...and playing again from there is never a drop into the lake', wetPrev === 0, `${wetPrev} wet`);
 }
 
+// Matt, 2026-12-05, Fresh Pond 1: "My drive ... immediately said it was in the water... even though it
+// wasn't". The run-out stopped the instant it crossed the pond's line, so the ball sat ON the drawn shore
+// and looked dry. A ball that goes in now rolls on in and is shown clearly in the water.
+{
+  const h = FP_CARD.holes[0];
+  const drv = CLUBS.find((k) => k.id === 'driver');
+  const dryNear = (p, r) => { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; if (surfaceAt(h, p[0] + Math.sin(a) * r, p[1] + Math.cos(a) * r) !== 'water') return true; } return false; };
+  let wet = 0, onShore = 0, dryRest = 0;
+  for (let a = -14; a <= 14; a += 1) for (let pw = 0.85; pw <= 1.2; pw += 0.05) for (let m = -12; m <= 12; m += 6) {
+    const aim = Math.atan2(h.pin[0] - h.tee[0], h.pin[1] - h.tee[1]) + a * Math.PI / 180;
+    const r = SH.resolveShot({ hole: h, from: h.tee, aimRad: aim, club: drv, power: pw, mishitDeg: m });
+    if (!r.water) continue;
+    wet++;
+    if (surfaceAt(h, r.water.splash[0], r.water.splash[1]) !== 'water') dryRest++;
+    if (dryNear(r.water.splash, 1.5)) onShore++;
+  }
+  ok(`Fresh Pond 1: a drive that goes in the pond is shown well inside it, never on the shore (${wet} wet)`, wet > 20 && onShore === 0 && dryRest === 0, `${onShore} on the shore, ${dryRest} on dry ground`);
+}
+
 console.log('\n-- 10d. THE COLLAR HANDS OVER A CLUB THAT CAN REACH --');
 // A ball on the fringe can be further from the cup than a putter can go: measured at 60-67 ft on
 // four Pine Valley holes, where the only club offered could not get there however well it was
