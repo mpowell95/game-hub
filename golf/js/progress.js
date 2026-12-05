@@ -56,8 +56,9 @@ export const TUTORIAL_HOLE_KEY = `${TUTORIAL_COURSE_ID}:1`;
  *  page rather than a deploy - the same rule the game's own `devOnly` follows, and the same reason:
  *  two switches for one decision is how a game ends up shipped hidden by accident. */
 // EVERY COURSE OPEN (Matt, 2026-11-15: "open all courses for solo play too").
-// Fresh Pond was open to every player 2026-12-03 to 2026-12-04, then ADMIN ONLY again (Matt: "set fresh pond to admin only").
-export const COURSE_OPEN_BY_DEFAULT = { pinevalley: true, redmesa: true, oasissands: true, coralkeys: true };
+// Fresh Pond was open to every player 2026-12-03 to 2026-12-04, then ADMIN ONLY again (Matt: "set fresh pond to admin only");
+// RELEASED to everyone 2026-12-05 (Matt: "Release fresh pond to everyone. No announcement").
+export const COURSE_OPEN_BY_DEFAULT = { pinevalley: true, redmesa: true, oasissands: true, coralkeys: true, freshpond: true };
 
 export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[courseId] === true; }
 
@@ -68,8 +69,8 @@ export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[co
  *  `golf.courses.<id>.testing` written by the admin page wins either way (ui.js `_courseTesting`).
  *  Opening the course to everyone is deleting its line here (and adding it to the map above). */
 // Bay Club (2026-12-02, the real course's holes 1-3): admin only until Matt says "release it".
-// Fresh Pond (2026-12-04, Matt: "set fresh pond to admin only"): admin only again until Matt says "release it".
-export const COURSE_ADMIN_ONLY_BY_DEFAULT = { bayclub: true, freshpond: true };   // Coral Keys released 2026-11-15 with the rest
+// Fresh Pond: admin only 2026-12-04 to 2026-12-05, then released (above).
+export const COURSE_ADMIN_ONLY_BY_DEFAULT = { bayclub: true };   // Coral Keys released 2026-11-15 with the rest
 
 export function courseAdminOnlyByDefault(courseId) { return COURSE_ADMIN_ONLY_BY_DEFAULT[courseId] === true; }
 

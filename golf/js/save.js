@@ -16,6 +16,9 @@
 // the WHOLE save instead of being defaulted: a round with one plausible-looking hole score
 // invented by a default is exactly the thing this is here to prevent.
 
+/** The largest wind seed a hole is given (`ui.js` `_enterHole`, `mp.js` `cleanHoles`). */
+export const WIND_SEED_MAX = 99999;
+
 export const SAVE_V = 1;
 
 const isNum = (v) => Number.isFinite(v);
@@ -80,11 +83,13 @@ export function validateSave(raw, courses, rounds) {
       }
     }
     const pinIdx = isIntIn(raw.pinIdx, 0, 20) ? raw.pinIdx : undefined;
+    const windSeed = isIntIn(raw.windSeed, 0, WIND_SEED_MAX) ? raw.windSeed : undefined;   // today's wind (2026-12-05)
 
     return {
       v: SAVE_V,
       ...(pending ? { pending } : {}),
       ...(pinIdx !== undefined ? { pinIdx } : {}),
+      ...(windSeed !== undefined ? { windSeed } : {}),
       course,
       round,
       holeIdxs: idxs.slice(),

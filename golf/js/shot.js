@@ -164,7 +164,12 @@ export function windFor(hole) {
   // is what every hole actually uses - but it is the honest default rather than the only rule, and
   // it is what lets a test assert a club's distance without the weather in the way.
   if (hole.wind) return hole.wind;
-  const rnd = mulberry32((hole.n | 0) * 7919 + Math.round(hole.cardYards || 0));
+  // TODAY'S WIND (2026-12-05, Matt: "I like how it's pretty strong on several holes. But it must vary - just like
+  // the hole locations vary"): `ui.js` gives each hole a `windSeed` every time it is entered (saved, and fixed per
+  // hole in a challenge, so both players get the same wind). Same strengths and odds as before; seed 0 or none =
+  // the hole's old fixed wind (older saves and challenges keep it).
+  const ws = Number.isInteger(hole.windSeed) && hole.windSeed > 0 ? hole.windSeed : 0;
+  const rnd = mulberry32((hole.n | 0) * 7919 + Math.round(hole.cardYards || 0) + ws * 104729);
   rnd();                                            // discard the first draw; mulberry32's is weak
   const r = rnd();
   // One hole in six is dead calm, which is what makes a windy one register as windy.
