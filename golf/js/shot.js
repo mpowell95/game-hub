@@ -1622,7 +1622,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
       if (isWater(hole, x, y)) {
         for (let k = 0; k * STEP < WATER_IN_YD; k++) {
           const nx = x + dx * STEP; const ny = y + dy * STEP;
-          if (!isWater(hole, nx, ny)) break;
+          if (surfaceAt(hole, nx, ny) !== 'water') break;   // never on across it onto marsh or dry ground
           x = nx; y = ny;
           if (trace) trace.push([x, y]);
         }
