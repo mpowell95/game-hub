@@ -891,6 +891,9 @@
 .gf-root .gf-mp-body { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 360px; }
 .gf-root .gf-mp-body > * { width: 100%; }
 .gf-root .gf-mp-list { display: flex; flex-direction: column; gap: 8px; }
+/* Typing a name on a phone (2026-12-06): the keyboard covers about the bottom 40-46% of an iPhone, so the
+   picker sits in the top half until it closes (mp-ui.js picker; fitList drops the rows that do not fit). */
+.gf-root .gf-setup.gf-typing { justify-content: flex-start; padding-bottom: 48vh; }
 .gf-root .gf-mp-h { margin: 4px 0 0; font-size: 17px; font-weight: 800; text-shadow: var(--gf-tshadow); }
 .gf-root .gf-mp-search { box-sizing: border-box; width: 100%; min-height: 48px; padding: 8px 12px; font: inherit; font-size: 17px;
   border: 1px solid rgba(0, 0, 0, .45); background: #f2eddd; color: #1b3a1e; -webkit-user-select: text; user-select: text; }
