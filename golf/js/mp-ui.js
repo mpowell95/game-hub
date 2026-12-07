@@ -244,7 +244,20 @@ async function picker(ui, MP) {
     if (all.length) fitList(body.closest('.gf-setup'), list, Math.max(0, all.length - SHOW));
   };
   paint('');
-  body.querySelector('.gf-mp-search').addEventListener('input', (e) => paint(e.target.value));
+  const box = body.querySelector('.gf-mp-search');
+  box.addEventListener('input', (e) => paint(e.target.value));
+  // THE KEYBOARD HID THE NAMES (2026-12-06, Matt's screenshot: typed "Joe", the list sat under the
+  // keyboard). A phone's keyboard does not shrink the page, so while the box has focus on a touch
+  // phone the card moves up into the top half (`gf-typing`) and fitList keeps only the rows that fit
+  // there. Back to centred when the keyboard closes; the delay lets a tapped row's click land first.
+  const setup = body.closest('.gf-setup');
+  if (setup && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    box.addEventListener('focus', () => { setup.classList.add('gf-typing'); paint(box.value); });
+    box.addEventListener('blur', () => setTimeout(() => {
+      if (!box.isConnected || document.activeElement === box) return;
+      setup.classList.remove('gf-typing'); paint(box.value);
+    }, 250));
+  }
   list.addEventListener('click', (e) => {
     const b = e.target.closest('.gf-mrow');
     const o = b && opps[Number(b.dataset.oi)];
