@@ -4,8 +4,8 @@
 // build at its next visit to the launcher (never mid-game), instead of waiting for a fresh open
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
-const IMPORTANT_SINCE = 1730;
-const CACHE = 'game-hub-v1737';
+const IMPORTANT_SINCE = 1738;
+const CACHE = 'game-hub-v1738';
 
 const ASSETS = [
   './',
@@ -1285,7 +1285,7 @@ const REST_MANIFEST = {
   './holdem/css/holdem.css': 'a3b206436c',
   './holdem/js/ui.js': '26ccf59ddf',
   './holdem/js/engine.js': 'b9e54a0c01',
-  './holdem/js/ai.js': '3d8353f25c',
+  './holdem/js/ai.js': '86f231510e',
   './holdem/js/table.js': '1bd3d97111',
   './holdem/js/net-table.js': '287aa65964',
   './holdem/js/strings.js': 'e64024dbba',
