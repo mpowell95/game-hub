@@ -347,12 +347,16 @@ export function rollFactor(kind, club) {
  *  A dead zone does. Every tick stays where it is, the needle sweeps at the same rate, the power
  *  curve is unchanged, and the other fourteen clubs never see it - the ONLY thing that moves is
  *  when the climb starts, which slides every putt's window later by a fixed 250 ms. */
-export const PUTTER_DEAD_MS = 250;
+/*  REMOVED 2026-12-08 (Matt: "Since when does the putter do that? I never directed that" ... "yes" to
+ *  removing it). A session added it on 2026-09-07 without asking him. Kept at 0, never deleted, so
+ *  the name still explains itself: no club holds the needle at zero any more. Do not bring it back,
+ *  or any other delay, without Matt's own word. */
+export const PUTTER_DEAD_MS = 0;
 export function swingTempo(club) {
   return {
     upMs: UP_MS,
     downMs: DOWN_MS,
-    deadMs: isPutter(club) ? PUTTER_DEAD_MS : 0,
+    deadMs: 0,
   };
 }
 
