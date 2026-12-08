@@ -98,9 +98,12 @@ const SETTINGS_KEY = 'gamehub.golf.v1';
 /** Whether this player had a challenge going at the last look (this page's life only): the setup
  *  screen's first paint opens on the tab it will settle on (Darts' ACTIVE_HINT). */
 let ACTIVE_HINT = false;
-/** Where the quick-chat button sits in a challenge (js/match-chat-ui.js `place`): top right, under
- *  the wind panel, so it covers neither the pause button nor the flag. */
+/** Where the quick-chat button sits in a challenge (js/match-chat-ui.js `place`). In the hub: top
+ *  right, level with the hub's "‹ Hub" pill (`--gf-top-pad` = the pill's bottom + 6), above the
+ *  yardage box, so it covers nothing (2026-12-08, Matt: "Move the chat button above everything
+ *  else"; it sat over the box's push and wind rows). Standalone (no pill): under the top boxes. */
 const CHAT_PLACE = { top: 'calc(var(--gf-top-pad, 0px) + 84px)', right: '10px', popsTop: 'calc(var(--gf-top-pad, 0px) + 140px)' };
+const CHAT_PLACE_HUB = { top: 'max(4px, calc(var(--gf-top-pad, 0px) - 47px))', right: '10px', popsTop: 'calc(var(--gf-top-pad, 0px) + 140px)' };
 
 function esc(v) {
   return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4580,7 +4583,7 @@ class GolfGame {
       send: (p) => DATA.sendChat({ node, id: mp.id, side }, p),
       photos: { node, id: mp.id, side },
       them: () => ({ name: mp.them.name || '?', emoji: mp.them.emoji || '' }),
-      place: CHAT_PLACE,
+      place: this.inHub ? CHAT_PLACE_HUB : CHAT_PLACE,
     });
     this._chat = chat;
     this._chatLayer = this.rootEl.querySelector(':scope > .ghc');
