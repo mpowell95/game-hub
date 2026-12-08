@@ -449,53 +449,15 @@ console.log('\n-- 8b. ONE TEMPO, AND A GREEN BAND THAT NARROWS WITH THE CLUB --'
   }));
   ok('every club in the bag swings at the same speed', speeds.size === 1, [...speeds].join(', '));
 
-  // THE PUTTER'S DEAD ZONE (2026-09-07). The needle holds at zero for 250 ms after the first tap
-  // and then climbs at exactly the same speed as everything else. It exists because a 2 ft putt
-  // holes for a tap 132-411 ms after the first, which is inside iOS's double-tap gesture - the two
-  // fixes that changed the SPEED or the CURVE were both reverted by Matt, so this one is required
-  // to move the window in time while leaving the dial identical.
-  ok('only the putter has a dead zone',
-    CL.swingTempo(PUTTER).deadMs === CL.PUTTER_DEAD_MS && CLUBS.every((c) => !CL.swingTempo(c).deadMs));
+  // NO CLUB HAS A DEAD ZONE (2026-12-08, Matt: "Since when does the putter do that? I never directed
+  // that" ... "yes"). The putter's 250 ms hold at zero (2026-09-07) was a session's own idea, never
+  // asked for; removed. A delay, a per-club tempo or a curve change for short shots is Matt's call.
+  ok('no club has a dead zone (the putter\'s was removed 2026-12-08)',
+    CL.PUTTER_DEAD_MS === 0 && [PUTTER, ...CLUBS].every((c) => !CL.swingTempo(c).deadMs));
   {
     const t = CL.swingTempo(PUTTER);
-    const held = SW.backswingAt(t.deadMs - 1, t);
-    const moving = SW.backswingAt(t.deadMs + 100, t);
-    ok(`the needle holds at zero through the dead zone (${t.deadMs} ms)`, held.pos === 0 && moving.pos > 0);
-    // [KNOWN-BUG PROBE] The whole point is that it is a DELAY, not a tempo change: the same power
-    // must come up exactly deadMs later, never at a different rate. A regression here would be a
-    // per-club tempo wearing a different name, which Matt has now reverted twice.
-    const noDead = { upMs: t.upMs, downMs: t.downMs, deadMs: 0 };
-    const at = (p, tempo) => (tempo.deadMs || 0) + p * tempo.upMs;
-    const drift = [0.1, 0.25, 0.5, 0.9].map((p) =>
-      Math.abs((at(p, t) - at(p, noDead)) - t.deadMs)
-      + Math.abs(SW.backswingAt(at(p, t), t).pos - SW.backswingAt(at(p, noDead), noDead).pos));
-    ok('[KNOWN-BUG PROBE] it is a delay, not a speed change: every power comes up exactly deadMs later',
-      drift.every((d) => d < 1e-9), drift.join(', '));
-
-    // [KNOWN-BUG PROBE] A TAP INSIDE THE DEAD ZONE MUST DO NOTHING, NOT LOCK ZERO POWER.
-    // The dead zone exists because a tap-in is tapped fast, so the window it opened is the window
-    // a player is MOST likely to tap in - and the second tap used to read the parked needle and
-    // lock `power = 0.0000`. The shot fired, simulatePutt was handed 0, the ball moved 0.000 yd
-    // and _settleShot charged a stroke for it. Found 2026-09-07 by playing Oasis Sands: whole
-    // holes ended with the ball a foot from the cup and the score climbing.
-    for (const ms of [0, 40, 120, 200, 249, t.deadMs]) {
-      const s = new SW.Swing();
-      s.setTempo(t);
-      s.tap(0);
-      const r = s.tap(ms);
-      ok(`[KNOWN-BUG PROBE] a putter tap ${ms} ms in does nothing, it does not lock zero power`,
-        r === null && s.power === 0 && s.phase === SW.PHASE.BACK,
-        `got ${r} with power ${s.power} in phase ${s.phase}`);
-    }
-    {
-      const s = new SW.Swing();
-      s.setTempo(t);
-      s.tap(0);
-      s.tap(100);                       // ignored: still parked
-      const r = s.tap(t.deadMs + 300);  // ...and the backswing is still running, so this one lands
-      ok('...and the backswing is still live afterwards, so the next tap sets a real power',
-        r === 'power' && s.power > 0, `got ${r} with power ${s.power}`);
-    }
+    ok('the putter\'s needle climbs from the first tap, like every club',
+      SW.backswingAt(100, t).pos > 0 && SW.backswingAt(100, t).pos === SW.backswingAt(100, CL.swingTempo(CLUBS[0])).pos);
     {
       // THE RULE GOT WIDER ON 2026-09-09 AND THIS ASSERTION MOVED WITH IT. It used to read "a
       // driver tap 40 ms in still sets a real power", on the reasoning that a club with deadMs 0
