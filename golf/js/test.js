@@ -2277,12 +2277,29 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
 {
   const DEGR = Math.PI / 180;
   const rnd = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t2 = Math.imul(a ^ (a >>> 15), 1 | a); t2 = (t2 + Math.imul(t2 ^ (t2 >>> 7), 61 | t2)) ^ t2; return ((t2 ^ (t2 >>> 14)) >>> 0) / 4294967296; }; };
-  const tapSigned = (r, b) => {
+  // THE ROBOT PLAYS LIKE REAL PLAYERS (2026-12-09, Matt: "The test robot should play a round realistic to
+  // humans to accurately test"). It used to tap 70 % green / 23 % orange / 7 % red, hit every putt to die
+  // AT the cup, aim straight at the pin through wind and slope, and lay drives up at a waypoint: about
+  // +1.1 a hole on the real courses, where people play around even. Its needle spread, putt pace and
+  // drive power now come from real rounds: `tools/golf-human-swings.json` (PRIVATE, linked in by
+  // setup.sh; rebuilt by `tools/golf-human-swings.mjs --write`). Without it the robot taps the old way.
+  //   tap.putt / tap.full: where the needle stops, as a share of the green band's half-width (quantiles)
+  //   pace: [from ft, quantiles]: a putt hit for this many times its length on a flat green
+  //   drive: power off a par 4 / 5 tee (quantiles)
+  let HUMAN = null;
+  try { HUMAN = JSON.parse(fs.readFileSync(new URL('../../tools/golf-human-swings.json', import.meta.url), 'utf8')); } catch { /* private repo not linked */ }
+  if (!HUMAN) console.log('  NOTE: tools/golf-human-swings.json not found (run ../game-hub-server/setup.sh): the robot taps the old way');
+  const fromQ = (q, u) => { const x = u * (q.length - 1); const i = Math.min(q.length - 2, Math.floor(x)); return q[i] + (q[i + 1] - q[i]) * (x - i); };
+  const tapSigned = (r, b, kind) => {
+    if (HUMAN) return (r() < 0.5 ? -1 : 1) * Math.min(1, fromQ(HUMAN.tap[kind], r()) * b.green);
     const u = r();
     if (u < 0.70) return (r() - 0.5) * 2 * b.green;
     if (u < 0.93) return (r() < 0.5 ? -1 : 1) * (b.green + r() * (b.orange - b.green));
     return (r() < 0.5 ? -1 : 1) * (b.orange + r() * (1 - b.orange));
   };
+  const paceOf = (ft, u) => (HUMAN ? fromQ(HUMAN.pace.filter(([lo]) => ft >= lo).pop()[1], u) : 1);
+  const drivePower = (u, want) => (HUMAN ? fromQ(HUMAN.drive, u) : want);
+  let st = { putts: 0 };
   const aimAt = (hole, ball, reach) => {
     if (distYd(ball, hole.pin) <= reach) return hole.pin;
     const route = hole.route && hole.route.length > 1 ? hole.route : [hole.tee, hole.pin];
@@ -2300,9 +2317,23 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
       if (mustPutt(lie)) {
         const ft = distYd(ball, hole.pin) * 3;
         const rangeFt = SH.puttRangeFt();
-        const pm = SW.puttMishit(0.5 + tapSigned(r, SW.bandsFor(1, 1)) / 2, 1);
-        const res = SH.simulatePutt({ hole, from: ball, aimRad: Math.atan2(hole.pin[0] - ball[0], hole.pin[1] - ball[1]) + pm.deg * DEGR,
-          power: Math.max(0, Math.min(1, SH.puttPowerFor(ft, rangeFt) * pm.paceMul)), rangeFt });
+        const pm = SW.puttMishit(0.5 + tapSigned(r, SW.bandsFor(1, 1), 'putt') / 2, 1);
+        // Hit firm, the way people do (inside the 15 ft gimme a putt over the hole is in).
+        const pw = Math.min(1, SH.puttPowerFor(Math.min(rangeFt, ft * paceOf(ft, r())), rangeFt));
+        let aim = Math.atan2(hole.pin[0] - ball[0], hole.pin[1] - ball[1]);
+        // Past the gimme a player reads the break by eye: the line, 1 deg at a time, that a clean
+        // strike at that pace finishes nearest the cup. Inside it, straight and firm.
+        if (ft > SH.puttGimmeFt()) {
+          let bestA = aim; let bestD = Infinity;
+          for (let da = -12; da <= 12; da++) {
+            const t = SH.simulatePutt({ hole, from: ball, aimRad: aim + da * DEGR, power: pw, rangeFt });
+            const dd = t.holed ? 0 : distYd(t.rest, hole.pin);
+            if (dd < bestD) { bestD = dd; bestA = aim + da * DEGR; }
+          }
+          aim = bestA;
+        }
+        const res = SH.simulatePutt({ hole, from: ball, aimRad: aim + pm.deg * DEGR, power: Math.max(0, Math.min(1, pw * pm.paceMul)), rangeFt });
+        st.putts++;
         if (res.holed) return n + pen;
         ball = res.rest; continue;
       }
@@ -2311,20 +2342,37 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
       const reach = club.carry * L.power;
       const tg = aimAt(hole, ball, reach);
       const base = Math.atan2(tg[0] - ball[0], tg[1] - ball[1]);
-      const want = Math.min(1, distYd(ball, tg) / reach);
+      // Off a long hole people swing hard (their own drive powers); into a green they swing for the yards.
+      const want0 = Math.min(1, distYd(ball, tg) / reach);
+      const want = tg === hole.pin ? want0 : drivePower(r(), want0);
       // NO SEED ARGUMENT since 2026-09-10: a struck shot carries no randomness, and `mishit`'s
       // fifth parameter is the green-band FLOOR. Passing the old seed here made the floor a
       // seven-digit number, so every strike came back perfect and this player aced par 3s 24 times
       // out of 24 - which is what the under-par probe below caught.
       const lz = L.zone == null ? 1 : L.zone; const fl = CL.GREEN_FLOOR[CL.clubTier(club)] || 0;
-      const m = SW.mishit(0.5 + tapSigned(r, SW.fullBandsFor(lz, CL.swingZone(club), fl, want, CL.maxedZone(club))) / 2,
+      const m = SW.mishit(0.5 + tapSigned(r, SW.fullBandsFor(lz, CL.swingZone(club), fl, want, CL.maxedZone(club)), 'full') / 2,
         want, lz, CL.swingZone(club), fl, CL.maxedZone(club));
+      // Into a green a player allows for the wind and the slopes they can see: the aim (3 deg steps)
+      // and power (90 / 100 / 110 %) whose clean strike finishes nearest the pin, dry.
+      let aimFix = 0; let pwFix = 1;
+      if (tg === hole.pin) {
+        let bd = Infinity;
+        for (let da = -12; da <= 12; da += 3) {
+          for (const pm2 of [0.9, 1, 1.1]) {
+            if (pm2 > 1 && want < 0.95) continue;
+            const p2 = Math.min(SW.SWING_MAX, want * pm2);
+            const t = SH.resolveShot({ hole, from: ball, aimRad: base + da * DEGR, club, power: p2, mishitDeg: 0, distanceMul: 1 });
+            const dd = (t.holed ? 0 : distYd(t.rest, tg)) + (t.penalty || t.blocked ? 60 : 0);
+            if (dd < bd) { bd = dd; aimFix = da; pwFix = p2 / Math.max(1e-6, want); }
+          }
+        }
+      }
       let out = null; let fall = null; let fallD = -1;
       outer:
       for (const dAim of [0, 6, -6, 14, -14, 26, -26, 45, -45]) {
         for (const mul of [1, 0.85, 0.7, 0.55, 0.4, 0.15]) {
-          const res = SH.resolveShot({ hole, from: ball, aimRad: base + dAim * DEGR + m.deg * DEGR,
-            club, power: want * mul, mishitDeg: 0, distanceMul: m.distanceMul });
+            const res = SH.resolveShot({ hole, from: ball, aimRad: base + (aimFix + dAim) * DEGR + m.deg * DEGR,
+            club, power: Math.min(SW.SWING_MAX, want * pwFix * mul), mishitDeg: 0, distanceMul: m.distanceMul });
           if (res.holed) return n + pen;
           const moved = distYd(ball, res.rest);
           if (!res.blocked && moved > fallD) { fall = res; fallD = moved; }
@@ -2344,6 +2392,7 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
   };
   const N = 24;
   for (const c of COURSES) {
+    st = { putts: 0 };
     const vp = c.holes.map((h) => {
       let sum = 0; let cap = 0;
       for (let i = 0; i < N; i++) { const v = play(h, h.n * 7919 + i * 104729); sum += v; if (v >= 14) cap++; }
@@ -2353,6 +2402,8 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
     const blocks = [0, 1, 2, 3, 4, 5].map((b) => vp.slice(b * 3, b * 3 + 3).reduce((a, v) => a + v, 0));
     if (process.env.GF_PERHOLE) console.log('  ' + c.id + ' per hole: ' + vp.map((v, i) => (i + 1) + ':' + (v >= 0 ? '+' : '') + v.toFixed(2)).join(' '));
     console.log(`  ${c.id} blocks 1-3..16-18: ${blocks.map((b) => (b >= 0 ? '+' : '') + b.toFixed(1)).join('  ')}`);
+    const perHole = vp.reduce((a, v) => a + v, 0) / vp.length;
+    console.log(`  ${c.id}: ${(perHole >= 0 ? '+' : '') + perHole.toFixed(2)} a hole, ${(st.putts / (vp.length * N)).toFixed(2)} putts a hole`);
 
     // NOT a monotonic assertion. A course whose every block is harder than the last by a measurable
     // margin would need eighteen holes tuned against a probe rather than designed, and the probe
@@ -2434,6 +2485,10 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
     if (c.id === 'oasissands' && worst <= -0.75 && worst > -0.9) {
       console.log('  NAMED GAP: oasissands hole 4 plays ' + (-worst).toFixed(2)
         + ' under par - it is a par 5 of 451 yds, reachable in two (see the note in 15c, 2026-09-10)');
+    } else if (!SHIPPED_COURSE_IDS.includes(c.id) && worst <= -0.75) {
+      // ARCHIVED (2026-12-09): the robot now plays like real players, and Oasis Sands' short par 5 4
+      // plays -1.04 for it. Nobody plays an archived course: printed, not asserted.
+      console.log('  NAMED GAP: ' + c.id + ' (archived) easiest hole ' + worst.toFixed(2));
     } else if (c.id === 'coralkeys' && worst <= -0.75) {
       // ARCHIVED, not in the picker (2026-12-04): a ball dying on the drawn hole now drops, so chip-ins
       // on its short opening holes went -0.67 -> -0.79. Printed, not asserted; fix it before it returns.
