@@ -858,7 +858,6 @@ export const STRINGS = {
     // not a count. "E" is level par, the notation every scorecard uses in both languages.
     lb_unit_golf_best: 'best round',
     lb_unit_golf_total: 'total to par',
-    lb_gf_of: '{n} of {of}',
     lb_gf_total: 'Total',
     lb_unit_ms_best: 'best time',
     lb_unit_ct_medals: 'medals',
@@ -2185,7 +2184,6 @@ export const STRINGS = {
     lb_unit_stars: 'estrellas',
     lb_unit_golf_best: 'mejor vuelta',
     lb_unit_golf_total: 'total al par',
-    lb_gf_of: '{n} de {of}',
     lb_gf_total: 'Total',
     lb_unit_ms_best: 'mejor tiempo',
     lb_unit_ct_medals: 'medallas',
