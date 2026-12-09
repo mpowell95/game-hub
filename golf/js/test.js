@@ -988,14 +988,23 @@ console.log('\n-- 9b. THE WIND --');
   const tail = { ...h1, wind: { speed: SH.WIND_MAX, bearing: 0 } };
   const shot = (hole) => SH.resolveShot({ hole, from: h1.tee, aimRad: 0, club: CLUBS[0], power: 1, mishitDeg: 0 });
   const c = shot(cross); const hd = shot(head); const tl = shot(tail); const cm = shot(CALM);
-  near('a full crosswind moves a driver about 12 yds off line', Math.abs(c.sideYd), 12, 1.5,
-    'three taps of the 1.0 deg aim arrow at 215 yds - a correction, not a wall');
+  // Stronger 2026-12-09 (Matt: "There isn't a noticeable difference between 11mph wind and 0mph wind"): golf's
+  // rules of thumb, a share of the carry per mph (across 0.6 %, behind 0.5 %, into it 1 %). WIND_MAX = 20 mph.
+  near('a full (20 mph) crosswind moves a 215 yd driver about 26 yds off line (0.6 % a mph)', Math.abs(c.sideYd), 25.8, 0.5,
+    'about seven taps of the 1.0 deg aim arrow - you must aim off for it');
   ok('and it pushes it the way the arrow points', c.sideYd > 0,
     'bearing +90 deg is to the right of the shot, so the ball goes right');
   ok('a headwind shortens the carry and a tailwind lengthens it',
-    hd.carry < cm.carry - 8 && tl.carry > cm.carry + 8,
+    hd.carry < cm.carry - 35 && tl.carry > cm.carry + 18,
     `head ${hd.carry.toFixed(1)}, calm ${cm.carry.toFixed(1)}, tail ${tl.carry.toFixed(1)}`);
-  near('and it is worth about 6 % either way on a driver', tl.carry / cm.carry, 1.055, 0.02);
+  near('behind you it adds 10 % at 20 mph (0.5 % a mph)', tl.carry / cm.carry, 1.10, 0.005);
+  near('into it, twice that: 20 % shorter (1 % a mph)', hd.carry / cm.carry, 0.80, 0.005);
+  {
+    const at = (mph, b) => SH.resolveShot({ hole: { ...h1, wind: { speed: mph / SH.WIND_MPH_PER_UNIT, bearing: b } }, from: h1.tee, aimRad: 0, club: CLUBS[0], power: 1, mishitDeg: 0 });
+    ok('11 mph is a real difference: a driver loses 20+ yds into it and drifts 14 across',
+      cm.carry - at(11, Math.PI).carry > 20 && Math.abs(at(11, Math.PI / 2).sideYd) > 13);
+    ok('the HUD\'s mph is the number the wind uses (one constant, shot.js)', /WIND_MPH_PER_UNIT \} from '\.\/shot\.js'/.test(fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8')) && !/const WIND_MPH_PER_UNIT/.test(fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8')));
+  }
   ok('calm changes nothing at all', cm.sideYd === 0 && Math.abs(cm.carry - 215) < 1e-9);
   ok('the wind reaches a shot through the SIDE offset, so a blown ball still hits trees',
     Math.abs(c.sideYd) > 0 && typeof c.wind === 'object',
@@ -2010,8 +2019,18 @@ console.log('\n-- 14. EVERY hole on BOTH courses can actually be finished --');
       const club = autoSelectClub(distYd(ball, hole.pin), lie);
       const reach = club.carry * lieOf(lie).power;
       const target = targetFor(hole, ball, reach);
-      const base = Math.atan2(target[0] - ball[0], target[1] - ball[1]);
-      const want = Math.min(1, distYd(ball, target) / reach);
+      let base = Math.atan2(target[0] - ball[0], target[1] - ball[1]);
+      let want = Math.min(1, distYd(ball, target) / reach);
+      // A player allows for the wind they are shown (2026-12-09, the stronger wind): aim off by the
+      // drift and swing for the yards it takes or gives.
+      {
+        const D = distYd(ball, target); const struck = reach * want;
+        const w = SH.windEffect(hole, base, struck);
+        if (w.alongYd || w.sideYd) {
+          base -= Math.atan2(w.sideYd, Math.max(1, D));
+          want = Math.min(1, want / Math.max(0.5, 1 + w.alongYd / Math.max(1, struck)));
+        }
+      }
       let best = null;
       let done = false;
       for (const dAim of [0, 4, -4, 8, -8, 14, -14, 25, -25, 40, -40]) {
@@ -2523,7 +2542,14 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
           // from landing to rest crossed a Bay Club 5 trunk the ball itself missed by 0.14 yd.
           const N = 120;
           // (its last 0.4 yd left out: a ball a trunk STOPS ends its walk just inside it, then backs off)
-          const pts = h.terrain ? trace.slice(0, -8).filter((_, k) => k % 4 === 0) : null;
+          // A ball that ran off the map is pulled back inside AFTER the roll (the edge rule, not a
+          // roll); then the straight landing-to-rest line is not where it went: walk its own run
+          // (2026-12-09: the stronger wind blew an Oasis Sands 5 drive over the left edge, and the
+          // pull back crossed a strip of water the ball itself never touched).
+          const offMap = !h.terrain && r.runPath && r.runPath.length > 1
+            && distYd(r.runPath[r.runPath.length - 1], r.rest) > 0.5;
+          const pts = h.terrain ? trace.slice(0, -8).filter((_, k) => k % 4 === 0)
+            : offMap ? r.runPath.slice(0, -2) : null;
           for (let i = 0; i <= (pts ? pts.length - 1 : N); i++) {
             const q = i / N;
             const x = pts ? pts[i][0] : r.landing[0] + (r.rest[0] - r.landing[0]) * q;
@@ -3250,7 +3276,9 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
       for (const t of [h.pin, far]) {
         const base = Math.atan2(t[0] - h.tee[0], t[1] - h.tee[1]);
         for (let d = -15; d <= 15; d++) for (const power of [1, 0.8, 0.6]) {
-          const r = SH.resolveShot({ hole: h, from: h.tee, aimRad: base + d * Math.PI / 180, club: CLUBS[0], power, mishitDeg: 0 });
+          // In still air (2026-12-09): this pins the CHUTE's width; the stronger wind can blow a drive
+          // already 15 deg off line into the trees, which is golf, not a tree in front of the tee.
+          const r = SH.resolveShot({ hole: { ...h, wind: { speed: 0, bearing: 0 } }, from: h.tee, aimRad: base + d * Math.PI / 180, club: CLUBS[0], power, mishitDeg: 0 });
           // "Near the tee" = the first 100 yd (2026-12-02, holes 4-6: it was 120, and a drive aimed
           // 15 deg off line that flies 120 yd before reaching the woods past the chute's end, on holes
           // 4 and 6, is a shot into the trees, not a tree in front of the tee). Par 3: 60 % of it.

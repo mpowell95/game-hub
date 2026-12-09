@@ -148,8 +148,19 @@ export function groundPoint(p, rollYd, apex, landedOn) {
 // do about it rather than against the footage: full wind (2.0) straight across moves a driver about
 // 12 yds, which is 3.2 degrees at 215 yds - three taps of the aim arrow, now that a tap is 1.0
 // degree. Small enough to be a correction, big enough to be worth making.
+//
+// STRONGER, BY THE GOLF RULES OF THUMB (2026-12-09, Matt: "There isn't a noticeable difference between 11mph
+// wind and 0mph wind"; "do what makes the most sense"). 11 mph moved a 130 yd 7 iron 4.5 yds. Now a share of
+// the CARRY per mph: into the wind 1 % lost, behind you 0.5 % gained, across 0.6 % pushed sideways (11 mph:
+// that 7 iron -14 / +7 / 9 yds; a driver at 20 mph -43 / +22 / 26). Rules of thumb, not a flight model.
+// WIND_YD_PER_UNIT_SEC (the old push per unit per second of flight) is kept for the record, used by nothing.
 export const WIND_MAX = 2.0;
 export const WIND_YD_PER_UNIT_SEC = 1.34;
+/** The HUD's mph per game wind unit (the number shown, and the number these rules use). */
+export const WIND_MPH_PER_UNIT = 10;
+export const WIND_HEAD_PER_MPH = 0.010;
+export const WIND_TAIL_PER_MPH = 0.005;
+export const WIND_CROSS_PER_MPH = 0.006;
 
 /** The wind on a hole: `{ speed, bearing }`, speed 0.0-2.0 in tenths, bearing in radians measured
  *  the way `aimRad` is (0 = up the hole, clockwise positive), snapped to the eight compass points.
@@ -182,12 +193,14 @@ export function windFor(hole) {
  *
  *  It is folded into the carry and the lateral offset BEFORE the tree test, not added to the
  *  landing point afterwards - a ball blown into a tree has to hit the tree. */
-export function windEffect(hole, aimRad, flightSeconds) {
+export function windEffect(hole, aimRad, carryYd) {
   const w = windFor(hole);
-  if (!(w.speed > 0)) return { alongYd: 0, sideYd: 0 };
+  if (!(w.speed > 0) || !(carryYd > 0)) return { alongYd: 0, sideYd: 0 };
   const rel = w.bearing - aimRad;                   // wind direction relative to the shot
-  const push = w.speed * WIND_YD_PER_UNIT_SEC * flightSeconds;
-  return { alongYd: push * Math.cos(rel), sideYd: push * Math.sin(rel) };
+  const mph = w.speed * WIND_MPH_PER_UNIT;
+  const along = Math.cos(rel);                      // + = behind the ball, - = into its face
+  const alongYd = carryYd * mph * along * (along >= 0 ? WIND_TAIL_PER_MPH : WIND_HEAD_PER_MPH);
+  return { alongYd, sideYd: carryYd * mph * WIND_CROSS_PER_MPH * Math.sin(rel) };
 }
 
 export function flightMs(distanceYd) { return (0.9 + distanceYd / 60) * 1000; }
@@ -755,10 +768,8 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   // fraction of each extra unit pays, so holding to the top of the arc is worth far less than the
   // raw number suggests - see swing.js's BLOCK_KEEPS_DIST.
   const struck = club.carry * payingPower(power) * lie.power * distanceMul * tilt.mul;
-  // THE WIND, folded in before anything else looks at where the ball goes. The flight time is taken
-  // from the UNWINDED carry: a headwind that shortens the shot also shortens the time it has to act
-  // over, and solving that properly would need an iteration to buy a fraction of a yard.
-  const wind = windEffect(hole, aimRad, flightMs(struck) / 1000);
+  // THE WIND, folded in before anything else looks at where the ball goes: a share of the still-air carry.
+  const wind = windEffect(hole, aimRad, struck);
   // ...then UPHILL AND DOWNHILL: a ball coming down onto lower ground flies on until it meets it.
   const carry = elevatedCarry(hole, from, aimRad, Math.max(1, struck + wind.alongYd), club);
   const apex = apexYd(club, carry);
