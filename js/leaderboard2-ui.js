@@ -14,6 +14,7 @@
 import { aggregatePlayers, buildIdentity, SOLO } from './players-agg.js';
 import { withRestoredRecords, withRestoredBoard, onlineOnlyBoard } from './stats-corrections.js';   // Matt's deleted records, admin devices only (2026-11-03)
 import { isHiddenName, HIDDEN_DEVICE_PREFIX } from './hidden-players.js';
+import { GOLF_TOTAL_COURSES } from './leaderboard-rank.js';
 import { corrections, isAdminDevice } from './admin-config.js';
 import { watchPlayers, watchBoard, readPlayersForMe } from './stats-net.js';
 import { watchBeeBoard } from './bee-board.js';
@@ -539,7 +540,9 @@ function rowSub(r) {
  *  never played) and Total, the columns named once above the list. (The first build put the numbers under the name
  *  with "9 of 18" under each; Matt: "I hate" it, same day.) Display only. */
 const GF_COURSE_NAME = { pinevalley: 'Pine Valley', freshpond: 'Fresh Pond', bayclub: 'Bay Club' };
-const GF_COLS = '30px minmax(0,1fr) 42px 42px 42px 48px';
+// One column per course in GOLF_TOTAL_COURSES (a fourth course narrows them), then Total.
+const gfCols = (n) => `30px minmax(0,1fr) ${`${n > 3 ? 40 : 42}px `.repeat(n)}48px`;
+const GF_COLS = gfCols(GOLF_TOTAL_COURSES.length);
 const gfPar = (n) => (n === 0 ? t('lb_golf_even') : n > 0 ? '+' + n : '\u2212' + (-n));
 const gfCellsHTML = (gt) => gt.courses.map((c) => `<span class="r lb2-gfc num"${c.n ? '' : ' aria-hidden="true"'}>${c.n ? esc(gfPar(c.tp)) : '\u2013'}</span>`).join('');
 function gfHeadHTML(rows) {
@@ -1664,7 +1667,7 @@ ul.lb2-help{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:1
 .lb2-gfcols .r{text-align:right}
 .lb2-gfrow,.lb2-pin[data-gf]{gap:4px}
 .lb2-gfrow .lb2-nm,.lb2-pin[data-gf] .lb2-nm{font-size:17px}
-.lb2-gfrow .lb2-nmt{white-space:normal;overflow:visible;text-wrap:balance;overflow-wrap:anywhere}
+.lb2-gfrow .lb2-nmt{white-space:normal;overflow:visible;text-wrap:balance;overflow-wrap:break-word}
 .lb2-gfc{font-size:17px;font-weight:600;color:var(--l2-text)}
 .lb2-gfrow .lb2-val,.lb2-pin[data-gf] .lb2-val{font-size:18px;padding-right:4px;max-width:none}
 .lb2-pin[data-gf] .lb2-gfc{color:inherit}
