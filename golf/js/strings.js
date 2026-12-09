@@ -275,6 +275,7 @@ export const STRINGS = {
     club_pwedge: 'Pitch wedge',
     club_swedge: 'Sand wedge',
     club_lwedge: 'Lob wedge',
+    club_chip: 'Chip',
     club_putter: 'Putter',
     club_powerputter: 'Power putter',
     // Short club names, used only when the full one does not fit its tile (2026-12-03, Matt: "if it can't fit, just put PW").
@@ -292,6 +293,7 @@ export const STRINGS = {
     clubshort_pwedge: 'PW',
     clubshort_swedge: 'SW',
     clubshort_lwedge: 'LW',
+    clubshort_chip: 'Chip',
     clubshort_putter: 'Putter',
     clubshort_powerputter: 'Power',
     // aria
@@ -655,6 +657,7 @@ export const STRINGS = {
     club_pwedge: 'Pitching wedge',
     club_swedge: 'Sand wedge',
     club_lwedge: 'Lob wedge',
+    club_chip: 'Chip',
     club_putter: 'Putter',
     club_powerputter: 'Putter de potencia',
     // Short club names, used only when the full one does not fit its tile (2026-12-03, Matt: "if it can't fit, just put PW").
@@ -672,6 +675,7 @@ export const STRINGS = {
     clubshort_pwedge: 'PW',
     clubshort_swedge: 'SW',
     clubshort_lwedge: 'LW',
+    clubshort_chip: 'Chip',
     clubshort_putter: 'Putter',
     clubshort_powerputter: 'Potencia',
     a11y_aim_left: 'Apuntar a la izquierda',

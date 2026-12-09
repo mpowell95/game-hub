@@ -186,7 +186,22 @@ console.log('\n-- 4. tree belts are DETERMINISTIC --');
 
 console.log('\n-- 5. the club ladder is the APPROVED one (spec 21.3) --');
 ok('the stock driver carries 215, NOT the reference-measured 287', CLUBS[0].carry === 215);
-ok('the bag is 14 clubs from driver to lob wedge', CLUBS.length === 14 && CLUBS[13].carry === 50);
+ok('the bag is 14 clubs from driver to lob wedge, then the Chip club', CLUBS.length === 15 && CLUBS[13].id === 'lwedge' && CLUBS[13].carry === 50);
+// THE CHIP CLUB (2026-12-09, Matt: "build A"). Half the lob wedge's carry, the lob wedge's loft,
+// tier, art and band; one tempo like every club; an 11 yd chip from the first cut needs ~48 %.
+{
+  const chip = CL.clubById('chip');
+  ok('the Chip club carries 25 yds and is the last club in the bag', chip && chip.carry === 25 && CLUBS[CLUBS.length - 1] === chip);
+  ok('...it flies like the lob wedge (same loft, wedge tier, same band)', chip.loft === CLUBS[13].loft
+    && CL.clubTier(chip) === 'wedges' && CL.swingZone(chip) === CL.swingZone(CLUBS[13]) && CL.maxedZone(chip) === CL.maxedZone(CLUBS[13]));
+  const tc = CL.swingTempo(chip), tl = CL.swingTempo(CLUBS[13]);
+  ok('...and swings at the one tempo', tc.upMs === tl.upMs && tc.downMs === tl.downMs && !tc.deadMs);
+  ok('...an 11 yd chip from the first cut is about 48 % power (the lob wedge needed 24 %)',
+    Math.abs(11 / (chip.carry * CL.lieOf('lightRough').power) - 0.478) < 0.01);
+  ok('...the auto-pick hands it over for a short chip, and the lob wedge past its reach',
+    CL.autoSelectClub(15, 'fairway').id === 'chip' && CL.autoSelectClub(30, 'fairway').id === 'lwedge'
+    && CL.autoSelectClub(15, 'greensideBunker').id === 'swedge');
+}
 ok('the ladder descends with no ties', CLUBS.every((c, i) => i === 0 || CLUBS[i - 1].carry > c.carry));
 ok('the putter is NOT in the yardage ladder (it is measured in feet)',
   !CLUBS.some((c) => c.id === 'putter') && PUTTER.maxFeet === 60);
@@ -226,9 +241,9 @@ ok('a heavy-rough lie takes MORE club for the same distance',
 // way back from the driver was thirteen taps the other way and holding the button did nothing at
 // all - which reads as a broken control, not as a limit.
 const LAST = CLUBS[CLUBS.length - 1];
-ok('stepping up from the driver wraps round to the lob wedge',
+ok('stepping up from the driver wraps round to the shortest club (the Chip club)',
   stepClub(CLUBS[0], +1, 'heavyRough').id === LAST.id);
-ok('stepping down from the lob wedge wraps round to the driver',
+ok('stepping down from the shortest club wraps round to the driver',
   stepClub(LAST, -1, 'heavyRough').id === 'driver');
 ok('one step down from the driver is the 3 wood', stepClub(CLUBS[0], -1, 'fairway').id === CLUBS[1].id);
 
@@ -2649,7 +2664,7 @@ console.log('\n-- 16. the RUN-OUT meets what is on the ground (2026-09-07, Red M
       ok('...rough holds a ball on a 25 % bank (it sits down in the grass)', distYd(SH.rollWatchingCup(rb, [0, 154], 0, 0.06).rest, [0, 154]) < 0.2);
     }
     {
-      const ap = SH.apexYd(CLUBS[CLUBS.length - 2], 80);
+      const ap = SH.apexYd(CLUBS[12], 80);
       const dn = SH.landingBounce(upH, [0, 150], Math.PI, ap, 80, 'fairway');
       const upb = SH.landingBounce(upH, [0, 150], 0, ap, 80, 'fairway');
       const side = SH.landingBounce(sideH, [0, 150], 0, ap, 80, 'fairway');

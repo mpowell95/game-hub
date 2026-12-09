@@ -33,6 +33,13 @@ export const CLUBS = [
   { id: 'pwedge', carry: 95, upgraded: 119, loft: 0.86 },
   { id: 'swedge', carry: 72, upgraded: 90, loft: 0.92 },
   { id: 'lwedge', carry: 50, upgraded: 63, loft: 1.00 },
+  // THE CHIP CLUB (2026-12-09, Matt: "build A" on docs/mockups/golf/chipping.html, after a test-play
+  // agent graded it best: average miss 8.8 -> 7.0 ft over 39 chips). Half the lob wedge's carry, so
+  // an 11 yd chip from the first cut is 48 % power, not 24 %, and a 45 ms slip costs half as much.
+  // It flies and rolls like the lob wedge (same loft, wedge tier, wedge art), only shorter; the
+  // dots and dial ticks are unchanged and still tell the truth (25 % = 6.25 yds). Kept LAST so
+  // CLUBS[13] stays the lob wedge. Tempo untouched (one tempo, never per club).
+  { id: 'chip', carry: 25, upgraded: 31, loft: 1.00 },
 ];
 
 /** The putter is deliberately absent from the ladder above: it is measured in FEET, not yards, and
@@ -395,11 +402,11 @@ export const ZONE_WOODS = 0.62;
 export const ZONE_IRONS = 0.80;
 export const ZONE_WEDGES = 1.00;
 
-/** Which tier a club is in: `woods` (driver, 3 wood, 5 wood), `irons` (2-9), `wedges` (p/s/l). */
+/** Which tier a club is in: `woods` (driver, 3 wood, 5 wood), `irons` (2-9), `wedges` (p/s/l, chip). */
 export function clubTier(club) {
   if (!club || isPutter(club)) return 'putter';
   if (club.id === 'driver' || /wood$/.test(club.id)) return 'woods';
-  if (/wedge$/.test(club.id)) return 'wedges';
+  if (/wedge$/.test(club.id) || club.id === 'chip') return 'wedges';
   return 'irons';
 }
 

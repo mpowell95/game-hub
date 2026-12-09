@@ -24,7 +24,7 @@ export function clubSymbol(id) {
   if (id === 'putter' || id === 'powerputter') return 'putterArt';
   if (id === 'driver') return 'driverArt';
   if (id.endsWith('wood')) return 'woodArt';
-  if (id.endsWith('wedge')) return 'wedgeArt';
+  if (id.endsWith('wedge') || id === 'chip') return 'wedgeArt';
   return 'ironArt';
 }
 
