@@ -540,14 +540,16 @@ function rowSub(r) {
  *  never played) and Total, the columns named once above the list. (The first build put the numbers under the name
  *  with "9 of 18" under each; Matt: "I hate" it, same day.) Display only. */
 const GF_COURSE_NAME = { pinevalley: 'Pine Valley', freshpond: 'Fresh Pond', bayclub: 'Bay Club' };
+// The column heads: initials, one short line each (Matt, 2026-12-09: the full names were "very cramped").
+const GF_COURSE_HEAD = { pinevalley: 'PV', freshpond: 'FP', bayclub: 'BC', worcester: 'WCC' };
 // One column per course in GOLF_TOTAL_COURSES (a fourth course narrows them), then Total.
-const gfCols = (n) => `30px minmax(0,1fr) ${`${n > 3 ? 40 : 42}px `.repeat(n)}48px`;
+const gfCols = (n) => `30px minmax(0,1fr) ${`${n > 3 ? "clamp(33px,9.6vw,40px)" : "clamp(36px,10.4vw,42px)"} `.repeat(n)}46px`;
 const GF_COLS = gfCols(GOLF_TOTAL_COURSES.length);
 const gfPar = (n) => (n === 0 ? t('lb_golf_even') : n > 0 ? '+' + n : '\u2212' + (-n));
 const gfCellsHTML = (gt) => gt.courses.map((c) => `<span class="r lb2-gfc num"${c.n ? '' : ' aria-hidden="true"'}>${c.n ? esc(gfPar(c.tp)) : '\u2013'}</span>`).join('');
 function gfHeadHTML(rows) {
   const r = rows.find((x) => x.golf);
-  return `<div class="lb2-cols lb2-gfcols" style="grid-template-columns:${GF_COLS}"><span></span><span></span>${(r ? r.golf.courses : []).map((c) => `<span class="r">${esc(GF_COURSE_NAME[c.id])}</span>`).join('')}<span class="r">${esc(t('lb_gf_total'))}</span></div>`;
+  return `<div class="lb2-cols lb2-gfcols" style="grid-template-columns:${GF_COLS}"><span></span><span></span>${(r ? r.golf.courses : []).map((c) => `<span class="r" title="${esc(GF_COURSE_NAME[c.id] || c.id)}">${esc(GF_COURSE_HEAD[c.id] || c.id)}</span>`).join('')}<span class="r">${esc(t('lb_gf_total'))}</span></div>`;
 }
 /** The total in Matt's sketch's form ("\u221226", "E", "+3"), not v2's "26 under". */
 const gfTotalHTML = (r) => `<span>${esc(gfPar(r.num != null ? r.num : (r.golf ? r.golf.total : 0)))}</span>`;
