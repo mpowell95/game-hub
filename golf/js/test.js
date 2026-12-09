@@ -1011,6 +1011,34 @@ console.log('\n-- 9b. THE WIND --');
     'it is folded in before treeHit, not added to the landing point afterwards');
 }
 
+console.log('\n-- 9b2. THE WIND YOU CAN SEE (2026-12-09, wind-v3 mockup) --');
+// Matt: "it goes from 0mph with no streaks and no leaves to slightly more things with every mph increase
+// up to 20 where there's ton of stuff ... like 1 leaf at 5 mph. Then like 2-5 to 10mph".
+{
+  const WF = await import('./wind-fx.js');
+  const S = [], L = [];
+  for (let m = 0; m <= 20; m++) { S.push(WF.streakCount(m)); L.push(WF.leafCount(m)); }
+  ok('calm: no streaks and no leaves', S[0] === 0 && L[0] === 0);
+  ok(`every mph adds streaks (${S.join(' ')})`, S.every((v, i) => i === 0 || v > S[i - 1]));
+  ok(`leaves never drop as the wind rises (${L.join(' ')})`, L.every((v, i) => i === 0 || v >= L[i - 1]));
+  ok('no leaf under 5 mph, ONE leaf at 5 mph', L.slice(0, 5).every((v) => v === 0) && L[5] === 1);
+  ok('2 to 5 leaves at 10 mph', L[10] >= 2 && L[10] <= 5);
+  ok('20 mph is a ton: 40+ streaks and 12+ leaves', S[20] >= 40 && L[20] >= 12);
+  // It draws without a real canvas, and a calm hole draws nothing at all.
+  let calls = 0;
+  const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => { calls++; }), set: (o, k, v) => { o[k] = v; return true; } });
+  const fx = WF.makeWindFx();
+  fx.draw(ctx, 402, 874, 0, 0, 0.016);
+  const calm = calls;
+  for (let i = 0; i < 30; i++) fx.draw(ctx, 402, 874, 20, Math.PI / 2, 0.016);
+  ok('a calm hole draws nothing; a 20 mph one draws', calm === 0 && calls > 100);
+  const uiW = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+  ok('the play screen draws it every frame, under the HUD (on the canvas), never on a putt',
+    /this\._drawWind\(now, putting\);/.test(uiW) && /const mph = w && !putting \? Math\.round\(w\.speed \* WIND_MPH_PER_UNIT\) : 0;/.test(uiW));
+  ok('it blows the way the HUD arrow points (the bearing plus the camera\'s turn)',
+    /w \? w\.bearing \+ \(this\.cam \? this\.cam\.phi \|\| 0 : 0\) : 0/.test(uiW));
+}
+
 console.log('\n-- 9c. IT BOUNCES, THEN IT ROLLS --');
 // Matt: "the roll looks unnatural... it lands then slides. it doesn't look like it's rolling, and
 // it almost never bounces." Both halves were one mistake - a SINGLE smooth deceleration curve for

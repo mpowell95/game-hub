@@ -21,6 +21,7 @@ import { SAVE_V, validateSave, resumePos, isComplete, WIND_SEED_MAX } from './sa
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR, maxedZone } from './clubs.js';
 import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut, WIND_MPH_PER_UNIT } from './shot.js';
+import { makeWindFx } from './wind-fx.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -3514,10 +3515,29 @@ class GolfGame {
       // The wood goes translucent while the ball is on the green or its collar (render.js).
       seeThroughTrees: this._mustPutt(),
     });
+    this._drawWind(now, putting);
     this._drawMeter(now);
     this._paintSwingLabel(now);
     this.raf = requestAnimationFrame(this._frame);
   };
+
+  /** THE WIND YOU CAN SEE (2026-12-09, Matt: "build it" on docs/mockups/golf/wind-v3.html): streaks and
+   *  leaves over the course, more with every mph, blowing the way the HUD arrow points. On the canvas, so
+   *  under every HUD box and button; none on a putt (the putt has no wind and no wind panel) or at 0 mph. */
+  _drawWind(now, putting) {
+    const last = this._windT || now; this._windT = now;
+    if (!this.windFx) this.windFx = makeWindFx();
+    const w = this.hole ? windFor(this.hole) : null;
+    const mph = w && !putting ? Math.round(w.speed * WIND_MPH_PER_UNIT) : 0;
+    const dpr = this.dpr || 1; const cv = this.ctx.canvas;
+    let reduced = false;
+    try { reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { /* ignore */ }
+    this.ctx.save();
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.windFx.draw(this.ctx, cv.width / dpr, cv.height / dpr, mph,
+      w ? w.bearing + (this.cam ? this.cam.phi || 0 : 0) : 0, (now - last) / 1000, reduced);
+    this.ctx.restore();
+  }
 
   /**
    * THE SWING METER: one arc, one needle, and the accuracy bar nested in the arc's own mouth.
