@@ -1118,6 +1118,10 @@
    Pond" ran past equal thirds), and a narrow phone takes it down to 15px. */
 .gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { flex: 1 1 auto; padding: 6px 6px; }
 @media (max-width: 389px) { .gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { font-size: 15px; padding: 6px 3px; } }
+/* FOUR or more courses (2026-12-09, Worcester CC on admin devices: the four names ran into each other on
+   Matt's iPhone): two a row, equal halves. */
+.gf-root .gf-setup .gf-seg.gf-courseseg.is-many { flex-wrap: wrap; }
+.gf-root .gf-setup .gf-seg.gf-courseseg.is-many .gf-btn { flex: 1 1 40%; font-size: 17px; padding: 6px 6px; }
 @media (max-width: 339px) { .gf-root .gf-setup .gf-seg.gf-courseseg { flex-wrap: wrap; } .gf-root .gf-setup .gf-seg.gf-courseseg .gf-btn { flex: 1 1 40%; } }
 .gf-root .gf-setup .gf-seg .gf-btn.is-on {
   background: rgba(255, 206, 58, .14); color: #fff; border-color: var(--gf-gold); font-weight: 800; box-shadow: none;

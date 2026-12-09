@@ -700,7 +700,7 @@ class GolfGame {
         </div>
         ${sv ? `<button type="button" class="gf-btn gf-resume" data-role="resume">
           <span>${esc(t('resume'))}</span><small>${esc(svLine)}</small></button>` : ''}
-        <div class="gf-seg gf-courseseg" role="group">
+        <div class="gf-seg gf-courseseg${courses.length > 3 ? ' is-many' : ''}" role="group">
           ${courses.map((k) => {
     const open = this._courseOpen(k.id);
     return `<button type="button" class="gf-btn gf-chip${k.id === c.id ? ' is-on' : ''}${open ? '' : ' is-locked'}"
