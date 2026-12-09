@@ -15,7 +15,7 @@ import * as H from './holes.js';
 import { PINE_VALLEY } from '../courses/pinevalley.js';
 import { RED_MESA } from '../../archive/golf-courses/redmesa.js';
 import { COURSES, ROUNDS, MODES, roundKey, roundHoles, roundPar, roundsOfMode, roundsFor, roundRange, holeKey, stablefordPoints, maxStrokes, ensureCourse, courseReady } from './rounds.js';
-import { GOLF_COURSE_PAR, GOLF_BOARD_COURSE } from '../../js/leaderboard-rank.js';
+import { GOLF_COURSE_PAR, GOLF_BOARD_COURSE, GOLF_HOLE_PARS, GOLF_TOTAL_COURSES, golfCourseTotals } from '../../js/leaderboard-rank.js';
 import { CLUBS, PUTTER, autoSelectClub, stepClub, lieOf, LIES, mustPutt, canPutt } from './clubs.js';
 import * as CL from './clubs.js';
 import * as SW from './swing.js';
@@ -86,6 +86,20 @@ for (const c of COURSES) {
   }
 }
 ok('the leaderboard\'s board round exists in the par table', Number.isFinite(GOLF_COURSE_PAR[GOLF_BOARD_COURSE]));
+// The total board (2026-12-09, Matt: "build it"): every hole's par copied into leaderboard-rank.js.
+for (const id of GOLF_TOTAL_COURSES) {
+  const c = COURSES.find((x) => x.id === id);
+  const real = c ? c.holes.map((h) => h.par).join(',') : 'missing';
+  ok(`GOLF_HOLE_PARS.${id} matches the course data`, (GOLF_HOLE_PARS[id] || []).join(',') === real, `table ${GOLF_HOLE_PARS[id]} course ${real}`);
+}
+{
+  const bh = { 'pinevalley:1': 3, 'pinevalley:2': 4, 'freshpond:3': 2, 'bayclub:1': 0, 'redmesa:1': 1 };
+  const r = golfCourseTotals({ games: { golf: { gf: { bestHole: bh } } } });
+  ok('golfCourseTotals adds best holes to par (-1 +1 -1 = -1), skips other courses and zeros',
+    r && r.total === -1 && r.holes === 3 && r.courses[0].n === 2 && r.courses[0].tp === 0 && r.courses[1].tp === -1 && r.courses[2].n === 0,
+    JSON.stringify(r));
+  ok('golfCourseTotals: no golf holes = null', golfCourseTotals({ games: {} }) === null);
+}
 ok('a round plays the holes it says it does',
   roundHoles(PINE_VALLEY, 'back9').join(',') === '9,10,11,12,13,14,15,16,17');
 ok('Stableford still pays 2 for a birdie and -1 for a bogey',

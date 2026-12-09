@@ -534,6 +534,23 @@ function rowSub(r) {
   const two = !r.nohint && r.sub2 ? `<span class="lb2-sub">${esc(sepText(r.sub2))}</span>` : '';
   return (inner ? `<span class="lb2-sub">${inner}</span>` : '') + two;
 }
+/** GOLF'S TOTAL BOARD (2026-12-09, Matt's sketch; admin devices only, leaderboard-ui.js golfTotalsOn): under the
+ *  name, one column per course (Pine Valley, Fresh Pond, Bay Club): its best holes to par, and "9 of 18" holes played
+ *  under it; a course never played is a dash. The column labels sit once above the list (gfHeadHTML). Display only. */
+const GF_COURSE_NAME = { pinevalley: 'Pine Valley', freshpond: 'Fresh Pond', bayclub: 'Bay Club' };
+const gfPar = (n) => (n === 0 ? t('lb_golf_even') : n > 0 ? '+' + n : '\u2212' + (-n));
+function gfSlotsHTML(gt) {
+  const cell = (c) => (c.n
+    ? `<span class="lb2-gfs"><b class="num">${esc(gfPar(c.tp))}</b><span class="lb2-gfn num">${esc(t('lb_gf_of', { n: c.n, of: c.of }))}</span></span>`
+    : '<span class="lb2-gfs lb2-gf0" aria-hidden="true"><b>\u2013</b></span>');
+  return `<span class="lb2-gfslots" role="img" aria-label="${esc(gt.courses.map((c) => `${GF_COURSE_NAME[c.id]} ${c.n ? gfPar(c.tp) : '\u2013'}`).join(', '))}">${gt.courses.map(cell).join('')}</span>`;
+}
+function gfHeadHTML(rows) {
+  const r = rows.find((x) => x.golf);
+  return r ? `<span class="lb2-gfslots lb2-gfhead">${r.golf.courses.map((c) => `<span>${esc(GF_COURSE_NAME[c.id])}</span>`).join('')}</span>` : '<span></span>';
+}
+/** The total in Matt's sketch's form ("\u221226", "E", "+3"), not v2's "26 under". */
+const gfTotalHTML = (r) => `<span>${esc(gfPar(r.num != null ? r.num : (r.golf ? r.golf.total : 0)))}</span>`;
 /** A thin divider over each difficulty group on an All tab: the shape and its word, nothing else. */
 function dividerHTML(r) {
   if (!r.tier) return '<div class="lb2-div lb2-div0" aria-hidden="true"></div>';
@@ -583,7 +600,8 @@ function boardScreenHTML(top) {
     <button type="button" class="lb2-icon lb2-heart" data-act="fav" aria-pressed="${fav}" aria-label="${esc(t2(fav ? 'lb2_fav_remove' : 'lb2_fav_add'))}">${SVG.heart(24, fav)}</button></div>`;
   const cols = COLS;
   const unit = unitLabel(game, st, b.unit || '');
-  const head = `<div class="lb2-cols" style="grid-template-columns:${cols}"><span></span><span></span><span class="r">${esc(cap(unit))}</span><span></span></div>`;
+  const gfTot = game === 'golf' && b.rows.some((r) => r.golf);
+  const head = `<div class="lb2-cols" style="grid-template-columns:${cols}"><span></span>${gfTot ? gfHeadHTML(b.rows) : '<span></span>'}<span class="r">${esc(gfTot ? t('lb_gf_total') : cap(unit))}</span><span></span></div>`;
   // Difficulty made visible (round 4): on an All tab whose rows carry a difficulty, the board is grouped by it
   // (the old order already ranks the hardest difficulty first); ranks keep running across the groups.
   const tiered = st.tier == null && b.rows.some((r) => r.tier);
@@ -606,9 +624,10 @@ function boardScreenHTML(top) {
         div += dividerHTML(r);
       }
       lastGroup = grp;
-      const val = game === 'contexto' ? ctValHTML(r.g, ctDaily) : dispHTML(game, r.html);
+      const val = game === 'contexto' ? ctValHTML(r.g, ctDaily) : game === 'golf' && r.golf ? gfTotalHTML(r) : dispHTML(game, r.html);
       const sub = game === 'contexto' ? `<span class="lb2-sub">${ctSlotsHTML(r.g, ctDaily)}</span>`
-        : game === 'spellingbee' && r.bee ? `<span class="lb2-sub">${beeSlotsHTML(r.bee)}</span>` : rowSub(r);
+        : game === 'spellingbee' && r.bee ? `<span class="lb2-sub">${beeSlotsHTML(r.bee)}</span>`
+        : game === 'golf' && r.golf ? `<span class="lb2-sub">${gfSlotsHTML(r.golf)}</span>` : rowSub(r);
       return `${div}<button type="button" class="lb2-lr${pod(r)}${r.key === _meKey ? ' me' : ''}" style="grid-template-columns:${cols}" data-act="person" data-pi="${pIdx(r.key)}" data-rank="${r.rank}" data-tie="${r.tie ? 1 : 0}">
       ${rankCell(r)}<span class="lb2-who"><span class="lb2-nm"><span class="lb2-nmt${mineCls(r.key)}">${esc(nameOf(r.g))}</span>${mv(moveOf(b.id, r))}</span>${sub}</span><span class="r lb2-val num">${numShape(tiered, r)}${val}</span>${CHEV}</button>`;
     };
@@ -628,7 +647,7 @@ function boardScreenHTML(top) {
   if (me) {
     pin = `<div class="lb2-pin" style="grid-template-columns:${pinCols}"><span class="c num lb2-pinrank">${rankCell(me, 'sm')}</span>
       <span class="lb2-grow"><span class="lb2-nm"><b class="lb2-nmt lb2-mine">${meName}</b>${mv(moveOf(b.id, me))}</span><span class="lb2-gap num">${pinLine(game, b, me, tiered)}</span></span>
-      <span class="r lb2-val num">${numShape(tiered, me)}${game === 'contexto' ? ctValHTML(me.g, st.view === 'daily') : dispHTML(game, me.html)}</span><span></span></div>`;
+      <span class="r lb2-val num">${numShape(tiered, me)}${game === 'contexto' ? ctValHTML(me.g, st.view === 'daily') : game === 'golf' && me.golf ? gfTotalHTML(me) : dispHTML(game, me.html)}</span><span></span></div>`;
   } else {
     const play = playable(game) ? `<button type="button" class="lb2-play sm" data-act="play" data-game="${esc(game)}">${esc(t2('lb2_play'))}</button>` : '';
     pin = `<div class="lb2-pin" style="grid-template-columns:${pinCols}"><span class="c num lb2-pinrank">–</span>
@@ -1638,6 +1657,12 @@ ul.lb2-help{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:1
 .lb2-cts.z b{font-weight:600}
 .lb2-mesw{position:sticky;top:0;z-index:2;margin:-8px 0;padding:8px 0;background:var(--l2-bg)}
 .lb2-beeslots{display:grid;grid-template-columns:repeat(4,44px);gap:2px;align-items:center}
+.lb2-gfslots{display:grid;grid-template-columns:repeat(3,minmax(0,72px));gap:4px;align-items:start;width:100%}
+.lb2-gfs{display:flex;flex-direction:column;align-items:flex-start;min-width:0;white-space:nowrap}
+.lb2-gfs b{font-size:17px;font-weight:700;color:var(--l2-text);line-height:1.2}
+.lb2-gfn{font-size:15px;color:var(--l2-muted);line-height:1.2}
+.lb2-lr.me .lb2-gfs b,.lb2-lr.me .lb2-gfn{color:inherit}
+.lb2-gfhead span{font-size:15px;line-height:1.15;white-space:normal;width:min-content;color:var(--l2-muted)}
 .lb2-bees{display:inline-flex;align-items:center;gap:3px;min-width:0;white-space:nowrap}
 .lb2-beei{width:18px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1}
 .lb2-beei .lb-ctm,.lb2-beei img{height:18px;width:auto}

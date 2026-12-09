@@ -339,6 +339,40 @@ export function golfBestAt(group, courseId = GOLF_BOARD_COURSE) {
   return best - (GOLF_COURSE_PAR[courseId] || 0);
 }
 
+/** GOLF'S TOTAL BOARD (2026-12-09, Matt: "build it", his sketch: Pine Valley | Fresh Pond | Bay Club | Total; ADMIN
+ *  DEVICES ONLY until he says "release it", gated in leaderboard-ui.js). Every hole of the three live courses as one
+ *  big course: a person's best-ever score on each hole they have played (`gf.bestHole`, `<course>:<hole>`, strokes,
+ *  Math.min per key), to par, added up. A hole never played counts nothing (even). Lowest total wins; a tie goes to
+ *  the better average per hole. Red Mesa and Coral Keys are retired: their holes stay stored and on My Stats, off this.
+ *  Each hole's par is duplicated from the course data on purpose (as GOLF_COURSE_PAR above): golf/js/test.js fails if
+ *  they ever disagree. Column order is Matt's. */
+export const GOLF_TOTAL_COURSES = ['pinevalley', 'freshpond', 'bayclub'];
+export const GOLF_HOLE_PARS = {
+  pinevalley: [4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 5, 3, 4, 4, 5, 3, 4, 4],
+  freshpond: [4, 4, 3, 4, 5, 3, 4, 3, 5],
+  bayclub: [4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 3, 4, 3, 5, 4, 4, 4],
+};
+/** { total, holes, avg, courses: [{ id, tp, n, of }] } (tp = to par over the n holes played of `of`), or null when
+ *  no hole of the three courses has a best. */
+export function golfCourseTotals(group) {
+  const gf = group && group.games && group.games.golf && group.games.golf.gf;
+  const bh = (gf && gf.bestHole) || {};
+  let total = 0, holes = 0;
+  const courses = GOLF_TOTAL_COURSES.map((id) => {
+    const pars = GOLF_HOLE_PARS[id];
+    let tp = 0, n = 0;
+    pars.forEach((par, i) => {
+      const s = bh[`${id}:${i + 1}`];
+      // A stroke a hole at least: a 0 is never a score (an integrity void empties the map; see golfBestAt).
+      if (!Number.isFinite(s) || s <= 0) return;
+      tp += s - par; n++;
+    });
+    total += tp; holes += n;
+    return { id, tp, n, of: pars.length };
+  });
+  return holes ? { total, holes, avg: total / holes, courses } : null;
+}
+
 /** Board metrics where a SMALLER number is the better result. */
 export const LOWER_IS_BETTER = new Set(['golf', 'minesweeper']);
 
@@ -487,5 +521,5 @@ export default {
   golfBestAt, hasBoardMetric, compareBoardMetric, compareTierFirst, boardRankTier,
   LOWER_IS_BETTER, TIME_METRIC, formatTimeMetric,
   formatBoardMetric,
-  LOWER_IS_BETTER, GOLF_BOARD_COURSE, GOLF_COURSE_PAR,
+  LOWER_IS_BETTER, GOLF_BOARD_COURSE, GOLF_COURSE_PAR, GOLF_TOTAL_COURSES, GOLF_HOLE_PARS, golfCourseTotals,
 };
