@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Golf: wind</title>
+<style>
+  body { margin: 0; background: #121821; color: #f4f6fa; font: 600 17px system-ui, -apple-system, sans-serif; }
+  .top { display: flex; align-items: center; gap: 14px; padding: 18px 20px 6px; flex-wrap: wrap; }
+  h1 { font-size: 28px; margin: 0 8px 0 0; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { font: 800 17px system-ui, sans-serif; color: #f4f6fa; background: #263243; border: 2px solid #3a4a60;
+    border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+  .seg button.on { background: #ffce3a; color: #1a1a1a; border-color: #ffce3a; }
+  .grid { display: grid; grid-template-columns: repeat(2, 300px); gap: 22px 26px; padding: 12px 20px 24px; }
+  .cell h2 { font-size: 24px; margin: 0 0 8px; }
+  .cell h2 b { color: #ffce3a; margin-right: 8px; }
+  canvas { width: 300px; height: 652px; border-radius: 22px; display: block; background: #2c3a22; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Wind</h1>
+  <div class="seg" id="seg">
+    <button data-mph="0">Calm</button>
+    <button data-mph="8">8 mph</button>
+    <button data-mph="17" class="on">17 mph</button>
+    <button data-mph="25">25 mph</button>
+  </div>
+</div>
+<div class="grid">
+  <div class="cell"><h2><b>A</b>Streaks</h2><canvas data-kind="streaks"></canvas></div>
+  <div class="cell"><h2><b>B</b>Flag</h2><canvas data-kind="flag"></canvas></div>
+  <div class="cell"><h2><b>C</b>Leaves</h2><canvas data-kind="leaves"></canvas></div>
+  <div class="cell"><h2><b>D</b>Ball curves</h2><canvas data-kind="ball"></canvas></div>
+</div>
+<script>
+const W = 402, H = 874;                // the phone, in CSS pixels
+const DIR = 0;                         // the wind blows to the right on screen (radians, 0 = right)
+let MPH = 17;
+const bg = new Image(); bg.src = 'wind-bg.jpg';
+
+// Seeded so every frame of the picture is the same each time the page opens.
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+const panels = [...document.querySelectorAll('canvas')].map((cv) => {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(300 * dpr); cv.height = Math.round(652 * dpr);
+  const ctx = cv.getContext('2d');
+  return { cv, ctx, kind: cv.dataset.kind, k: (300 * dpr) / W, parts: [] };
+});
+
+// The HUD's wind line: the arrow (or, for B, a little flag) and the mph.
+function hudWind(ctx, t, flag) {
+  const x = 323, y = 79;
+  ctx.save();
+  if (flag) drawFlag(ctx, x - 9, y + 13, 28, t, 1.05);
+  else {
+    ctx.translate(x, y); ctx.rotate(DIR);
+    ctx.fillStyle = MPH ? '#ffffff' : '#7d8a80';
+    ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(1, -7); ctx.lineTo(1, -2.5); ctx.lineTo(-10, -2.5);
+    ctx.lineTo(-10, 2.5); ctx.lineTo(1, 2.5); ctx.lineTo(1, 7); ctx.closePath(); ctx.fill();
+    ctx.setTransform(ctx.getTransform().a, 0, 0, ctx.getTransform().d, 0, 0);
+  }
+  ctx.restore();
+  ctx.fillStyle = '#ffffff'; ctx.font = '800 15.5px system-ui, -apple-system, sans-serif';
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillText(MPH ? `${MPH} mph` : '0 mph', 337, 80);
+}
+
+// A flag on a pole at (x, y) = the foot of the pole. Calm: it hangs. Windy: it streams out
+// the way the wind blows and ripples faster the harder it blows.
+function drawFlag(ctx, x, y, poleH, t, s = 1) {
+  const s01 = Math.min(1, MPH / 22);
+  const len = 16 * s, hgt = 10 * s;
+  ctx.save();
+  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(x - 1, y - poleH, 2, poleH);
+  const top = y - poleH + 1;
+  const hang = (1 - s01) * (Math.PI / 2 - 0.15);          // 0 = straight out, ~pi/2 = hanging
+  const ang = DIR + hang * (Math.cos(DIR) >= 0 ? 1 : -1);
+  const freq = 4 + s01 * 14, amp = (0.6 + s01 * 2.2) * s;
+  const N = 10, upper = [], lower = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N;
+    const wave = Math.sin(u * 5 - t * freq) * amp * u;
+    const ax = x + Math.cos(ang) * len * u - Math.sin(ang) * wave;
+    const ay = top + Math.sin(ang) * len * u + Math.cos(ang) * wave;
+    upper.push([ax, ay]);
+    lower.push([ax, ay + hgt * (1 - 0.15 * u) * (0.2 + 0.8 * Math.cos(hang))]);
+  }
+  ctx.fillStyle = '#e04a1b';
+  ctx.beginPath(); ctx.moveTo(upper[0][0], upper[0][1]);
+  for (const p of upper) ctx.lineTo(p[0], p[1]);
+  for (let i = lower.length - 1; i >= 0; i--) ctx.lineTo(lower[i][0], lower[i][1]);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+}
+
+// A: thin white streaks drifting across the course, more and faster with more wind.
+function streaks(p, dt) {
+  const want = Math.round(MPH * 1.4);
+  while (p.parts.length < want) p.parts.push({ x: rnd() * W, y: rnd() * H, life: rnd() * 1.4, len: 40 + rnd() * 60, ph: rnd() * 6 });
+  p.parts.length = Math.min(p.parts.length, want);
+  const v = 40 + MPH * 9;
+  const ctx = p.ctx; ctx.lineCap = 'round';
+  for (const s of p.parts) {
+    s.life += dt; s.x += Math.cos(DIR) * v * dt; s.y += Math.sin(DIR) * v * dt;
+    if (s.life > 1.4 || s.x > W + 120) { s.x = -40 + rnd() * (W + 40); s.y = rnd() * H; s.life = 0; s.len = 40 + rnd() * 60; }
+    const a = Math.sin(Math.min(1, s.life / 1.4) * Math.PI) * 0.8;
+    const wob = Math.sin(s.life * 3 + s.ph) * 4;
+    ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y + wob);
+    ctx.quadraticCurveTo(s.x - s.len * 0.5, s.y + wob - 3, s.x - s.len, s.y + wob);
+    ctx.stroke();
+  }
+}
+
+// C: little leaves and grass bits tumbling across.
+function leaves(p, dt) {
+  const want = Math.round(MPH * 1.6);
+  const COLS = ['#d9c25a', '#a8c84a', '#c98a3a', '#e6d98a'];
+  while (p.parts.length < want) p.parts.push({ x: rnd() * W, y: rnd() * H, r: rnd() * 6, vr: 2 + rnd() * 5, c: COLS[Math.floor(rnd() * 4)], ph: rnd() * 6, sz: 6 + rnd() * 4 });
+  p.parts.length = Math.min(p.parts.length, want);
+  const v = 40 + MPH * 10;
+  const ctx = p.ctx;
+  for (const l of p.parts) {
+    l.ph += dt; l.r += l.vr * dt;
+    l.x += Math.cos(DIR) * v * dt * (0.7 + 0.3 * Math.sin(l.ph * 2));
+    l.y += Math.sin(DIR) * v * dt + Math.sin(l.ph * 3) * 20 * dt;
+    if (l.x > W + 20) { l.x = -20; l.y = rnd() * H; }
+    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.r); ctx.scale(1, Math.abs(Math.cos(l.r * 1.7)) * 0.8 + 0.2);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(2, 5, l.sz, l.sz * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = l.c; ctx.beginPath(); ctx.ellipse(0, 0, l.sz, l.sz * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// D: the ball's flight bends with the wind, and a faint trail shows the bend.
+// The aim line on the picture runs from the tee (off the bottom right) to (201, 437).
+const TEE = [470, 760], AIM = [201, 437];
+function ball(p, t) {
+  const ctx = p.ctx;
+  const T = 2.6, u = (t % (T + 0.9)) / T;
+  const drift = MPH * 2.1;                            // px to the right of the aim where it lands
+  const at = (q) => {
+    const bend = drift * q * q;                       // the wind acts more the longer it flies
+    const x = TEE[0] + (AIM[0] - TEE[0]) * q + bend, y = TEE[1] + (AIM[1] - TEE[1]) * q;
+    const h = Math.sin(q * Math.PI) * 120;
+    return { x, y, h };
+  };
+  const q = Math.min(1, u);
+  ctx.save();
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.setLineDash([2, 7]); ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= 40; i++) { const s = (i / 40) * q; const a = at(s); i ? ctx.lineTo(a.x, a.y - a.h) : ctx.moveTo(a.x, a.y - a.h); }
+  ctx.stroke(); ctx.setLineDash([]);
+  const a = at(q);
+  ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.beginPath(); ctx.ellipse(a.x, a.y, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
+  const r = 5 + (a.h / 120) * 3;
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(a.x, a.y - a.h, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (u >= 1) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a.x, a.y, 9, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.restore();
+}
+
+// The effects go UNDER the HUD boxes and the controls, never over them.
+const HUD = [[10, 8, 112, 152], [252, 8, 140, 89], [10, 708, 170, 158], [226, 640, 166, 226]];
+function underHud(ctx) {
+  ctx.beginPath(); ctx.rect(0, 0, W, H);
+  for (const [x, y, w, h] of HUD) ctx.rect(x, y, w, h);
+  ctx.clip('evenodd');
+}
+let last = performance.now(), clock = 0;
+window.__setClock = (s) => { clock = s; };   // for the still pictures
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+  for (const p of panels) {
+    const ctx = p.ctx;
+    ctx.setTransform(p.k, 0, 0, p.k, 0, 0);
+    if (bg.complete && bg.naturalWidth) ctx.drawImage(bg, 0, 0, W, H); else { ctx.fillStyle = '#3d5a2a'; ctx.fillRect(0, 0, W, H); }
+    ctx.save(); underHud(ctx);
+    if (p.kind === 'streaks') streaks(p, dt);
+    if (p.kind === 'leaves') leaves(p, dt);
+    if (p.kind === 'ball') ball(p, clock);
+    ctx.restore();
+    hudWind(ctx, clock, p.kind === 'flag');
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+document.getElementById('seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  MPH = Number(b.dataset.mph);
+  for (const x of document.querySelectorAll('#seg button')) x.classList.toggle('on', x === b);
+});
+</script>
+</body>
+</html>

@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } f
 import { SAVE_V, validateSave, resumePos, isComplete, WIND_SEED_MAX } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR, maxedZone } from './clubs.js';
 import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut, WIND_MPH_PER_UNIT } from './shot.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -28,8 +28,6 @@ import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFr
 // painted IN TILES (render.js `buildTiledMap`; Matt: "it should load the first hole alone, then it
 // can load the rest in the background when hole 1 is already being shown"): this hole's own stretch
 // now, everything else one tile at a time once it is on screen.
-// The wind panel's mph per game wind unit (see `_paintHud`): an approximation, not a measurement.
-const WIND_MPH_PER_UNIT = 10;
 const COURSE_MAPS = new WeakMap();
 const OVERVIEWS = new WeakMap();   // the course map view's whole-course picture, per map and theme
 function mapFor(hole, theme) {
