@@ -58,7 +58,7 @@ import { loadProfile } from './profile-store.js';
 import { statsId, holdemBalance, holdemSuspect, isTestGame } from './game-stats.js';
 import { ctMedalScore, ctBest, ctAvgGuesses, compareContexto } from './leaderboard-rank.js';
 import { bucketsOf, tierMix, golfBestAt, hasBoardMetric, compareBoardMetric, compareTierFirst,
-  boardRankTier, formatBoardMetric, formatTimeMetric, GOLF_BOARD_COURSE, LOWER_IS_BETTER } from './leaderboard-rank.js';
+  boardRankTier, formatBoardMetric, formatTimeMetric, GOLF_BOARD_COURSE, LOWER_IS_BETTER, golfCourseTotals } from './leaderboard-rank.js';
 import { TIERS, diffShapeSVG, TIER_COLOR, tierOf } from './difficulty-tiers.js';
 import { GAME_ART } from './game-art.js';
 import { WO_TIERS, woPoints, RUSH_MODES, woRushBestMap, woRushRuns, woWeekKey } from './arrow-maze-time.js';
@@ -1062,7 +1062,7 @@ function gameMetricAt(g, id, tier) {
   // with no medal, packed into one number by ctMedalScore (js/leaderboard-rank.js). Ties go to
   // the lower average guesses in boardMetricCmp below. Every solve is still stored and shown.
   if (id === 'contexto') return ctMedalScore(ctOf(g));
-  if (id === 'golf') return golfBestAt(g);   // to par, LOWER WINS, null when never played
+  if (id === 'golf') return golfTotalsOn() ? gfTotalAt(g) : golfBestAt(g);   // to par, LOWER WINS, null when never played
   // Best time at this difficulty, LOWER WINS, null when that level was never cleared. The tier
   // machinery does the rest: a row ranks at the HIGHEST level it has both played and cleared,
   // so a fast Expert clear outranks a faster Easy one (Matt, 2026-09-21: "the fastest time to
@@ -1094,6 +1094,11 @@ function isPointsBoard(id) { const r = LB_RULES[id]; return !!r && (r.by === 'wi
 /** A puzzle board on points (js/puzzle-points.js, 2026-11-03): ADMIN DEVICES ONLY, like the wins boards' points. */
 // Released 2026-11-04 for everyone, EXCEPT Nuts & Bolts: its points stay admin-only (Matt: "Change the layouts only for now. Hold it.").
 function isPuzzlePts(id) { return PUZZLE_POINT_GAMES.includes(id) && (id !== 'nutsbolts' || isAdminDevice()); }
+/** Golf's TOTAL board (2026-12-09, Matt: "build it" on his sketch): every hole of Pine Valley, Fresh Pond and Bay
+ *  Club as one course, each hole's best added up to par (js/leaderboard-rank.js golfCourseTotals), lowest wins, a tie
+ *  to the better average per hole. ADMIN DEVICES ONLY until Matt says "release it"; players keep Pine Valley 1-3. */
+export function golfTotalsOn() { return isAdminDevice(); }
+function gfTotalAt(g) { const r = golfCourseTotals(g); return r ? r.total : null; }
 /** Lower wins (golf; Minesweeper's best time, but not while it is on points). */
 function lowerIsBetter(id) { return LOWER_IS_BETTER.has(id) && !isPuzzlePts(id); }
 /** Solves behind a puzzle row's points (the tie-break: equal points, FEWER solves first; Matt, 2026-11-06). */
@@ -1168,7 +1173,7 @@ function metricText(value, id) {
  *  My Stats must not inherit it. */
 function lbUnitKeyOf(id) {
   if (isPuzzlePts(id)) return 'lb_unit_points';
-  if (id === 'golf') return 'lb_unit_golf_best';
+  if (id === 'golf') return golfTotalsOn() ? 'lb_unit_golf_total' : 'lb_unit_golf_best';
   // Same split as golf: this BOARD ranks on a best time, while My Stats' game list still leads
   // with boards cleared, which is the right headline for a list of every game you have played.
   if (id === 'minesweeper') return 'lb_unit_ms_best';
@@ -1359,7 +1364,10 @@ function cmpAvgGame(a, b, id, tier = null, want = '') {
   const p = avgGameOf(a, id), q = avgGameOf(b, id);
   return p == null || q == null ? 0 : (q - p);
 }
-function tieByAverage(a, b, id) { return BEST_BOARDS.has(id) ? cmpAvgGame(a, b, id, boardTierOf(a, id)) : (boardPlaysOf(a, id) - boardPlaysOf(b, id)); }
+function tieByAverage(a, b, id) {
+  // Golf's total board: the better average to par per hole of those bests (lower first); none = tied.
+  if (id === 'golf' && golfTotalsOn()) { const x = golfCourseTotals(a), y = golfCourseTotals(b); return x && y ? x.avg - y.avg : 0; }
+  return BEST_BOARDS.has(id) ? cmpAvgGame(a, b, id, boardTierOf(a, id)) : (boardPlaysOf(a, id) - boardPlaysOf(b, id)); }
 /** Skeeball's average rack (points / racks) on a machine; Cup Pong's average throws a cleared solo rack. */
 function skAvgAt(g, m) { const n = skPlaysAt(g, m); return n > 0 ? skPointsAt(g, m) / n : 0; }
 function cpSoloAvg(g) { const c = ((g.games.cuppong || {}).cp) || {}; return (c.soloRacks | 0) > 0 ? (c.soloThrows | 0) / c.soloRacks : Infinity; }
@@ -1478,6 +1486,7 @@ const UNIT_TO_SORT_LABEL = {
   lb_unit_stars: 'lb_sort_stars',
   // Golf ranks on a best round, not on wins or points.
   lb_unit_golf_best: 'lb_sort_golf_best',
+  lb_unit_golf_total: 'lb_sort_golf_total',
   // Minesweeper ranks on a best time, not on how many boards were cleared.
   lb_unit_ms_best: 'lb_sort_ms_best',
   // Contexto ranks on medals.
@@ -2075,7 +2084,7 @@ function gameStanding(list, id) {
 function gapKind(id) {
   if (id === 'contexto') return null;
   return ({
-    lb_unit_ms_best: 'time', lb_unit_golf_best: 'golf', lb_unit_meters: 'meters', lb_unit_points: 'points', lb_unit_stars: 'stars',
+    lb_unit_ms_best: 'time', lb_unit_golf_best: 'golf', lb_unit_golf_total: 'golf', lb_unit_meters: 'meters', lb_unit_points: 'points', lb_unit_stars: 'stars',
     lb_unit_obstacles: 'obstacles', lb_unit_blocks: 'blocks', lb_unit_longest: 'longest', lb_unit_solved: 'solved', lb_unit_bank: 'bank', lb_unit_words: 'words',
   })[lbUnitKeyOf(id)] || 'wins';
 }
@@ -3889,7 +3898,8 @@ export function lb2Board(list, id, st = {}) {
       // `bee` (2026-11-03, additive): Spelling Bee's own counts behind beeChipsHTML, so v2 can draw them in fixed
       // columns (the old board's chips are unchanged). Read here, inside the borrowed tab state.
       rowOut = (g) => ({ html: v.val(g), noPodium: !!v.noPodium, sub: v.sub ? v.sub(g) : '', sub2: v.sub2 ? v.sub2(g) : '', subHtml: v.subHtml ? v.subHtml(g) : '', tier: v.tier ? v.tier(g) : null, nohint: v.nohint ? v.nohint(g) : false,
-        bee: id === 'spellingbee' && beeBoard() ? { ...beeRowFor(g) } : null });
+        bee: id === 'spellingbee' && beeBoard() ? { ...beeRowFor(g) } : null,
+        golf: id === 'golf' && _view !== 'mp' && golfTotalsOn() ? golfCourseTotals(g) : null });
       if (v.gap) gapFn = (me, rec) => gapParts(me, rec, id);
     }
     const { rankOf, tiedAt } = rankMap(rows, () => 0, cmp);

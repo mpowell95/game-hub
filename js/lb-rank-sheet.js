@@ -64,7 +64,8 @@ const SHEETS = {
     { rows: [['gold', 'lbrs_ct_gold'], ['silver', 'lbrs_ct_silver'], ['bronze', 'lbrs_ct_bronze'], ['iron', 'lbrs_ct_iron']].map(([m, k]) => ({ ic: 'm:' + m, k })) },
     ranked('lbrs_ct_by1', 'lbrs_ct_by2', 'lbrs_ct_by3'),
   ],
-  golf: () => [{ h: 'lbrs_h_by', text: ['lbrs_gf_by1', 'lbrs_gf_by2'] }],
+  // Golf's total board (2026-12-09) on admin devices until Matt releases it (leaderboard-ui.js golfTotalsOn).
+  golf: () => [{ h: 'lbrs_h_by', text: isAdminDevice() ? ['lbrs_gf_tot1', 'lbrs_gf_tot2'] : ['lbrs_gf_by1', 'lbrs_gf_by2'] }],
   gridlock: () => [{ gl: gridlockGroups() }],
   // Matt, 2026-11-03 (151 words to 30, mockup v4): ONE table, a level per row, points by hints used or lives lost
   // (0, 1, 2, 3+; read from woEarnedPoints, today's boards), and Rush in one line.
