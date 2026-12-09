@@ -482,9 +482,11 @@ const T64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 /** Unpack a course file's terrain: `h` is two characters per node (0..4095 hundredths of a yard
  *  above `base`), row 0 = lowest y, x fastest. Returns the object `slopeAt` reads. */
-export function decodeTerrain({ x0, y0, step, cols, rows, base, h }) {
+// `u` = yards per count (default 0.01, so 0..40.95 yd). Worcester CC (2026-12-09) rises ~85 yd across its
+// map, past what 12 bits of centimetres hold, so it states a coarser unit; courses without `u` are unchanged.
+export function decodeTerrain({ x0, y0, step, cols, rows, base, h, u = 0.01 }) {
   const z = new Float32Array(cols * rows);
-  for (let i = 0; i < z.length; i++) z[i] = base + (T64.indexOf(h[2 * i]) * 64 + T64.indexOf(h[2 * i + 1])) / 100;
+  for (let i = 0; i < z.length; i++) z[i] = base + (T64.indexOf(h[2 * i]) * 64 + T64.indexOf(h[2 * i + 1])) * u;
   return { x0, y0, step, cols, rows, z };
 }
 

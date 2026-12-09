@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1738;
-const CACHE = 'game-hub-v1742';
+const CACHE = 'game-hub-v1743';
 
 const ASSETS = [
   './',
@@ -621,6 +621,10 @@ const ASSETS = [
   './golf/courses/freshpond-map.js',
   './golf/courses/freshpond-ground.js',
   './golf/courses/freshpond-card.js',
+  './golf/courses/worcester.js',
+  './golf/courses/worcester-map.js',
+  './golf/courses/worcester-ground.js',
+  './golf/courses/worcester-card.js',
   './golf/courses/tutorial.js',
 
   // Baseball, phase 0 (BB-0-phase-0-handoff.md): a devOnly placeholder tile, no game yet.
@@ -728,7 +732,7 @@ const SHELL = ASSETS.filter(isShellAsset);
 const REST = ASSETS.filter((p) => !isShellAsset(p));
 
 // --- the LAZY tier: in ASSETS, but never downloaded until somebody opens the game (2026-09-... [docs/SW-NOTES.md #10]
-const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/(bayclub|freshpond)(-map|-ground)?\.js)$/;
+const LAZY_REST = /^\.\/(boggle\/data\/words[a-z-]*\.txt|contexto\/data\/[a-z]+\.(json|bin)|spelling-bee\/data\/bee(-es)?\.json|word-weaver\/data\/(es\/)?[a-z0-9-]+\.json|word-ladder\/data\/(en|es)\/[a-z]+\.json|ball-run\/img\/help\/[a-z-]+\.jpg|golf\/courses\/(bayclub|freshpond|worcester)(-map|-ground)?\.js)$/;
 const isLazyAsset = (p) => LAZY_REST.test(p);
 
 const LAZY = REST.filter(isLazyAsset);
@@ -903,7 +907,7 @@ const REST_MANIFEST = {
   './js/game-stats.js': '7ae7c6fdfe',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': 'de80feb1ea',
+  './js/game-stats-ui.js': '35c58956ae',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -930,7 +934,7 @@ const REST_MANIFEST = {
   './js/admin-config.js': '6db1c962e8',
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'a09855fed8',
-  './js/admin-ui.js': '20ce4481f1',
+  './js/admin-ui.js': 'd91c09b7a5',
   './js/play-log-queue.js': '0598563eb1',
   './js/play-log.js': 'f304f3e524',
   './js/seams.js': '4c27ccaeae',
@@ -955,7 +959,7 @@ const REST_MANIFEST = {
   './js/leaderboard2-ui.js': '93897fe1a0',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
-  './js/leaderboard-rank.js': '2ca604b6e7',
+  './js/leaderboard-rank.js': '6ae7c157c6',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
   './js/word-weaver-points.js': 'e5f235fb00',
@@ -1365,8 +1369,8 @@ const REST_MANIFEST = {
   './golf/index.html': '0e376208dc',
   './golf/css/golf.css': 'ab92d6fabe',
   './golf/js/ui.js': 'b8d2c61c90',
-  './golf/js/strings.js': 'be981bb93e',
-  './golf/js/holes.js': 'cf6e4f491c',
+  './golf/js/strings.js': '0dd41b8980',
+  './golf/js/holes.js': 'a3d263f016',
   './golf/js/world.js': '435c232ce1',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b15853f243',
@@ -1375,10 +1379,10 @@ const REST_MANIFEST = {
   './golf/js/shot.js': 'ce387f54d8',
   './golf/js/render.js': 'b879d34b93',
   './golf/js/holegen.js': 'f5ad10ce1d',
-  './golf/js/rounds.js': 'd963ba045c',
+  './golf/js/rounds.js': 'aceefd9240',
   './golf/js/board.js': 'b9cfc555ac',
   './golf/js/save.js': 'd4b95ba8d9',
-  './golf/js/progress.js': 'a245c8c1aa',
+  './golf/js/progress.js': '599517946d',
   './golf/js/tutorial.js': '93dd1f2456',
   './golf/js/mp.js': '8b3c88b97b',
   './golf/js/mp-ui.js': '24a6645a2b',
@@ -1392,6 +1396,10 @@ const REST_MANIFEST = {
   './golf/courses/freshpond-map.js': '053af43656',
   './golf/courses/freshpond-ground.js': '39eaac6c2f',
   './golf/courses/freshpond-card.js': '9810a9c062',
+  './golf/courses/worcester.js': '719013ada5',
+  './golf/courses/worcester-map.js': '7854036dc2',
+  './golf/courses/worcester-ground.js': '84496e8a86',
+  './golf/courses/worcester-card.js': '8b0a098de2',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',

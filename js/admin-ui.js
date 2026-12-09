@@ -915,7 +915,7 @@ function testersHTML(cfg, g, course = null) {
 // GOLF COURSE TESTERS (2026-12-05, Matt: "I can't add anyone as a fresh pond tester. I want to challenge
 // Joe"). An admin-only course = in golf's COURSE_ADMIN_ONLY_BY_DEFAULT with no override, or overridden
 // to testing. A tester sees it in golf and in a challenge with someone who may play it.
-const GOLF_COURSE_NAMES = { pinevalley: 'Pine Valley', bayclub: 'Bay Club', freshpond: 'Fresh Pond' };
+const GOLF_COURSE_NAMES = { pinevalley: 'Pine Valley', bayclub: 'Bay Club', freshpond: 'Fresh Pond', worcester: 'Worcester CC' };
 const golfCourseName = (id) => GOLF_COURSE_NAMES[id] || id;
 function golfTestCourses(cfg) {
   const ids = new Set(Object.keys(COURSE_ADMIN_ONLY_BY_DEFAULT).filter((id) => COURSE_ADMIN_ONLY_BY_DEFAULT[id] === true));

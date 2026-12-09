@@ -324,6 +324,9 @@ export const GOLF_COURSE_PAR = {
   bayclub3d: 12, bayclub3e: 12, bayclub3f: 12, bayclub9b: 36, bayclub18: 71,
   // Fresh Pond (par 35 over NINE, 2026-12-03, the real course in Cambridge): 4 4 3 | 4 5 3 | 4 3 5
   freshpond3: 11, freshpond3b: 12, freshpond3c: 12, freshpond9: 35,
+  // Worcester CC (par 70, 2026-12-09, the real course in Worcester MA): 4 5 4 | 3 5 3 | 4 3 4 || 3 4 4 | 3 4 5 | 4 4 4
+  worcester3: 13, worcester3b: 11, worcester3c: 11, worcester9: 35,
+  worcester3d: 11, worcester3e: 12, worcester3f: 12, worcester9b: 35, worcester18: 70,
 };
 
 /** Golf's board number: the player's best round on the named course, as a score to par.

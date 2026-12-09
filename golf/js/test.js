@@ -28,7 +28,8 @@ const BAY_CARD = COURSES.find((c) => c.id === 'bayclub');
 const BAY_CARD_HOLES = BAY_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
 const BAY_WAS_READY = courseReady(BAY_CARD);
 // The REAL courses (from OpenStreetMap + lidar): Bay Club, and Fresh Pond (2026-12-03, Cambridge, 9 holes).
-const REAL_COURSES = new Set(['bayclub', 'freshpond']);
+// Worcester CC (2026-12-09, Worcester MA, 18 holes, admin only).
+const REAL_COURSES = new Set(['bayclub', 'freshpond', 'worcester']);
 const FP_CARD = COURSES.find((c) => c.id === 'freshpond');
 const FP_CARD_HOLES = FP_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
 const FP_WAS_READY = courseReady(FP_CARD);
@@ -2367,11 +2368,11 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
     // well it plays - which is exactly what Oasis Sands did. The shape Matt asked for still applies
     // within whatever length a course has, so a shorter course is held to the same claim over the
     // blocks it actually has, rather than exempted.
-    if (c.holes.length >= 18 && c.id === 'bayclub') {
-      // A REAL COURSE (2026-12-03, all 18 of Bay Club): its holes are in the real club's order and
-      // play as they play - printed, never asserted, like its nine-hole check below.
+    if (c.holes.length >= 18 && REAL_COURSES.has(c.id)) {
+      // A REAL COURSE (2026-12-03, all 18 of Bay Club; Worcester CC 2026-12-09): its holes are in the real
+      // club's order and play as they play - printed, never asserted, like its nine-hole check below.
       const front = vp.slice(0, 9).reduce((a, v) => a + v, 0); const back = vp.slice(9).reduce((a, v) => a + v, 0);
-      console.log(`  Bay Club (real course): back nine ${back >= 0 ? '+' : ''}${back.toFixed(1)} vs front ${front >= 0 ? '+' : ''}${front.toFixed(1)}`);
+      console.log(`  ${c.name} (real course): back nine ${back >= 0 ? '+' : ''}${back.toFixed(1)} vs front ${front >= 0 ? '+' : ''}${front.toFixed(1)}; blocks ${blocks.map((v) => v.toFixed(1)).join(' / ')}`);
     } else if (c.holes.length >= 18) {
       const firstHalf = blocks.slice(0, 3).reduce((a, v) => a + v, 0);
       const lastHalf = blocks.slice(3).reduce((a, v) => a + v, 0);
@@ -3176,8 +3177,10 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // runs with them OFF. The admin override still sits on top of the course defaults.
   // Bay Club: admin only 2026-12-02, released 2026-12-08 (Matt: "Make bay club live for everyone").
   // Fresh Pond: open 2026-12-03, admin only 2026-12-04, released 2026-12-05 (Matt: "Release fresh pond to everyone").
-  const RELEASED = COURSES;
+  // Worcester CC: admin only from 2026-12-09 until Matt says "release it".
+  const RELEASED = COURSES.filter((c) => c.id !== 'worcester');
   ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 6);
+  ok('Worcester CC is admin only, not open by default', P.courseAdminOnlyByDefault('worcester') && !P.courseOpenByDefault('worcester'));
   ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
   ok('Bay Club is released to everyone', !P.courseAdminOnlyByDefault('bayclub') && P.courseOpenByDefault('bayclub'));
   ok('Fresh Pond is released to everyone', !P.courseAdminOnlyByDefault('freshpond') && P.courseOpenByDefault('freshpond'));
@@ -4085,7 +4088,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   const roundsSrc = fs.readFileSync(new URL('./rounds.js', import.meta.url), 'utf8');
   const swSrc = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('rounds.js never imports the course up front', !/^import .*courses\/bayclub\.js/m.test(roundsSrc) && /import\('\.\.\/courses\/bayclub\.js'\)/.test(roundsSrc));
-  ok('...the service worker never warms it (LAZY), nor its map or ground (Fresh Pond too)', swSrc.match(/const LAZY_REST = .*/)[0].includes('golf\\/courses\\/(bayclub|freshpond)(-map|-ground)?\\.js'));
+  ok('...the service worker never warms it (LAZY), nor its map or ground (Fresh Pond too)', swSrc.match(/const LAZY_REST = .*/)[0].includes('golf\\/courses\\/(bayclub|freshpond|worcester)(-map|-ground)?\\.js'));
   // ONLY WHAT CHANGED IS DOWNLOADED AGAIN (2026-12-03, Matt: "only changes are downloaded, not the full
   // course ... over and over"): three files, each re-fetched only when its own bytes change, and a
   // phone never plays one part against another's older copy.
@@ -4106,7 +4109,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
 }
 
 console.log('\n-- 28. ONLY THE COURSES WE PLAY SHIP (2026-12-03) --');
-ok(`the game ships Pine Valley, Bay Club, and Fresh Pond only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub,freshpond');
+ok(`the game ships Pine Valley, Bay Club, Fresh Pond, and Worcester CC only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub,freshpond,worcester');
 {
   const sw = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('...no archived course is in the service worker\'s list', !/'\.\/golf\/courses\/(redmesa|oasissands|coralkeys)\.js',/.test(sw));
