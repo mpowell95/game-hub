@@ -1424,6 +1424,7 @@ class GolfGame {
     this.previewDy = 0;
     this.dragging = false;
     this.returning = false;
+    this.camHeld = false;
     this.swing = new Swing();
     this.club = autoSelectClub(this._distToPin(), this._lie());
     this.aimRad = startAim(this.hole, this.ball, this.club);
@@ -1490,6 +1491,17 @@ class GolfGame {
   /** Where the opening flyover ends: the 100 % dot of the aim ladder (`aimDots`, the club's carry
    *  along the aim), the same spot render.js draws it. The green only when there is no ladder. */
   _queueLook(waitMs = POST_LOOK_WAIT_MS) { this.lookAt = performance.now() + waitMs; }
+
+  /** THE PLAYER HAS TAKEN OVER (2026-12-09, Matt: "I don't like how the screen moves around randomly when I try to
+   *  aim and swing and stuff fix"; his recording: Worcester 2, he pressed aim during the look after his drive, the
+   *  camera came home, then a second later flew off to the landing zone AGAIN by itself). Once the ball is at rest,
+   *  any touch on aim, club, Swing, or the course ends every automatic camera move until the next shot is struck
+   *  (`_fire` clears it, and a new hole): the camera then moves only when the player moves it. */
+  _holdCam() {
+    if (this.anim) return;
+    this.camHeld = true;
+    this.lookAt = 0;
+  }
 
   _introLanding() {
     const dots = this._putting() ? [] : aimDots(this._activeClub(), this._lie());
@@ -1791,6 +1803,7 @@ class GolfGame {
       // the press never moved - so a TAP still skips the flight (the reference's own worst flaw is
       // that it cannot be skipped) and a DRAG looks around instead.
       skipOnTap = !!this.anim;
+      this._holdCam();
       this._endIntro();
       this.dragging = true; moved = 0; this.returning = false;
       startX = ev.clientX; startY = ev.clientY;
@@ -1830,6 +1843,7 @@ class GolfGame {
   /** `k` is how far into a press-and-hold's acceleration this step is, 0 for a single tap. */
   _nudgeAim(dir, k = 0) {
     if (this.anim || this.swing.phase !== PHASE.IDLE) return;
+    this._holdCam();
     this._endIntro();
     const base = this._bearingToPin();
     const step = AIM_STEP_DEG + (AIM_STEP_HOLD_DEG - AIM_STEP_DEG) * Math.max(0, Math.min(1, k));
@@ -1861,6 +1875,7 @@ class GolfGame {
 
   _stepClub(dir) {
     if (this.anim || this.swing.phase !== PHASE.IDLE) return;
+    this._holdCam();
     this._endIntro();
     this.club = stepClub(this._activeClub(), dir, this._lie());   // on the green: putter <-> power putter
     this._syncTempo();
@@ -1871,6 +1886,7 @@ class GolfGame {
   // ---------------------------------------------------------------- the swing ----
   _tap(atMs) {
     if (this.anim) { this._skipAnim(); return; }
+    this._holdCam();
     this._endIntro();
     // THE LESSON CAN HOLD THE SWING. Matt: *"you shouldn't be able to swing without first tapping
     // the aim arrows."* The aim and club steps refused to advance on anything else, but the player
@@ -1926,6 +1942,7 @@ class GolfGame {
   }
 
   _fire() {
+    this.camHeld = false;   // a new shot: its look after landing may run again (`_holdCam`)
     const lie = this._lie();
     // THE BALL DOES NOT LEAVE ON THE THIRD TAP. Measured across all four reference clips: the tap
     // is followed by about a quarter-second of stillness and then a ~0.6 s golfer swing animation,
@@ -3254,7 +3271,7 @@ class GolfGame {
     if (this.lookAt && now >= this.lookAt) {
       this.lookAt = 0;
       const nearPin = this.ball && this.hole && distYd(this.ball, this.hole.pin) < NEAR_PIN_ZOOM_YD;
-      if (!this.anim && !this.waterBeat && !this.dropEl && !this.coach && !this.holed && !this.dragging
+      if (!this.anim && !this.waterBeat && !this.dropEl && !this.coach && !this.holed && !this.dragging && !this.camHeld
         && !this.previewDx && !this.previewDy && this.swing.phase === PHASE.IDLE && !this._putting() && !this._mustPutt() && !nearPin) {
         this.intro = { t0: 0, hold: POST_LOOK_HOLD_MS };
       }

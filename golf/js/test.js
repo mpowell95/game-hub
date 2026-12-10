@@ -4151,6 +4151,14 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
       && /if \(this\._courseAdminOnly\(courseId\)\) return this\._courseTester\(courseId, this\._myCode\(\)\);/.test(uiSrc)); }
   ok('the flyover starts on the golfer (the address view) and ends on the landing zone, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
   ok('...a tap or control during the move goes straight home (no arrived flag)', (uiSrc.match(/this\._endIntro\(\);/g) || []).length >= 4);
+  // THE PLAYER HAS TAKEN OVER (2026-12-09, Matt's recording: he pressed aim during the look after his drive, the camera
+  // came home, then flew off to the landing zone again by itself; "I don't like how the screen moves around randomly").
+  { const held = (name) => new RegExp(name + '\\([^)]*\\) \\{[\\s\\S]{0,200}?this\\._holdCam\\(\\);[\\s\\S]{0,40}?this\\._endIntro\\(\\);').test(uiSrc);
+    ok('[KNOWN-BUG PROBE] once the ball is at rest, a touch on aim, club, Swing, or the course stops every automatic camera move until the next shot',
+      held('_nudgeAim') && held('_stepClub') && held('_tap') && /skipOnTap = !!this\.anim;\s*this\._holdCam\(\);\s*this\._endIntro\(\);/.test(uiSrc)
+      && /_holdCam\(\) \{\s*if \(this\.anim\) return;\s*this\.camHeld = true;\s*this\.lookAt = 0;/.test(uiSrc)
+      && /!this\.dragging && !this\.camHeld/.test(uiSrc)
+      && /_fire\(\) \{\s*this\.camHeld = false;/.test(uiSrc) && (uiSrc.match(/this\.camHeld = false;/g) || []).length === 2); }
   // LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"): every golf
   // player's phone gets the scorecard, never the 456 KB course, until Bay Club is picked or played.
   ok('Bay Club starts as its scorecard, not the course', !BAY_WAS_READY && BAY_CARD_HOLES.length === BAY.holes.length);
