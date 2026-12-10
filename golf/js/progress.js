@@ -59,7 +59,8 @@ export const TUTORIAL_HOLE_KEY = `${TUTORIAL_COURSE_ID}:1`;
 // Fresh Pond was open to every player 2026-12-03 to 2026-12-04, then ADMIN ONLY again (Matt: "set fresh pond to admin only");
 // RELEASED to everyone 2026-12-05 (Matt: "Release fresh pond to everyone. No announcement").
 // Bay Club RELEASED to everyone 2026-12-08 (Matt: "Make bay club live for everyone").
-export const COURSE_OPEN_BY_DEFAULT = { pinevalley: true, redmesa: true, oasissands: true, coralkeys: true, freshpond: true, bayclub: true };
+// Worcester CC RELEASED to everyone 2026-12-10 (Matt: "Make WCC live for everyone. No announcements").
+export const COURSE_OPEN_BY_DEFAULT = { pinevalley: true, redmesa: true, oasissands: true, coralkeys: true, freshpond: true, bayclub: true, worcester: true };
 
 export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[courseId] === true; }
 
@@ -71,8 +72,8 @@ export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[co
  *  Opening the course to everyone is deleting its line here (and adding it to the map above). */
 // Bay Club: admin only 2026-12-02 to 2026-12-08, then released (above).
 // Fresh Pond: admin only 2026-12-04 to 2026-12-05, then released (above).
-// Worcester CC: ADMIN ONLY from 2026-12-09 (built that day) until Matt says "release it".
-export const COURSE_ADMIN_ONLY_BY_DEFAULT = { worcester: true };   // Coral Keys released 2026-11-15 with the rest
+// Worcester CC: admin only 2026-12-09 to 2026-12-10, then released (above).
+export const COURSE_ADMIN_ONLY_BY_DEFAULT = {};   // Coral Keys released 2026-11-15 with the rest
 
 export function courseAdminOnlyByDefault(courseId) { return COURSE_ADMIN_ONLY_BY_DEFAULT[courseId] === true; }
 
