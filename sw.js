@@ -4,8 +4,8 @@
 // build at its next visit to the launcher (never mid-game), instead of waiting for a fresh open
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
-const IMPORTANT_SINCE = 1738;
-const CACHE = 'game-hub-v1752';
+const IMPORTANT_SINCE = 1752;
+const CACHE = 'game-hub-v1753';
 
 const ASSETS = [
   './',
