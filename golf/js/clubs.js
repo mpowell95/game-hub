@@ -304,6 +304,16 @@ export function rollFactor(kind, club) {
   if (!club || !Number.isFinite(club.loft)) return surface;
   return surface * (1.6 - 1.2 * club.loft);
 }
+/** A CART PATH (2026-12-10, Matt: "If you drop a ball from shoulder height on grass, it doesn't bounce at all. If
+ *  you drop a ball from shoulder height on a paved cart path, it bounces a bunch. Make it realistic please"). A ball
+ *  that comes down ON a path keeps most of its speed off the pavement: it runs about three times as far as off a
+ *  fairway (driver about 59 yds, 7 iron 26, lob wedge 10), most of it in the air on big hops. */
+export const PATH_ROLL = 0.20;
+export const PATH_ROLL_MIN_YD = 6;
+export function pathRollYd(carry, club) {
+  const loft = club && Number.isFinite(club.loft) ? club.loft : 0.6;
+  return carry * PATH_ROLL * (1.6 - 1.2 * loft) + PATH_ROLL_MIN_YD;
+}
 
 /** THE SWING'S TEMPO. ONE SPEED FOR THE WHOLE BAG.
  *

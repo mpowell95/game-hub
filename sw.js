@@ -4,8 +4,8 @@
 // build at its next visit to the launcher (never mid-game), instead of waiting for a fresh open
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
-const IMPORTANT_SINCE = 1752;
-const CACHE = 'game-hub-v1755';
+const IMPORTANT_SINCE = 1756;
+const CACHE = 'game-hub-v1756';
 
 const ASSETS = [
   './',
@@ -1369,15 +1369,15 @@ const REST_MANIFEST = {
   './golf/': '0e376208dc',
   './golf/index.html': '0e376208dc',
   './golf/css/golf.css': '6f7a59095b',
-  './golf/js/ui.js': '85ef190ef9',
-  './golf/js/strings.js': '592f71d334',
-  './golf/js/holes.js': 'a3d263f016',
+  './golf/js/ui.js': '908ccee1b2',
+  './golf/js/strings.js': '1d22645f6b',
+  './golf/js/holes.js': 'da707c46de',
   './golf/js/world.js': '435c232ce1',
   './golf/js/obstacles.js': '96c7fbf66c',
   './golf/js/club-art.js': 'b15853f243',
-  './golf/js/clubs.js': '381e2b6010',
+  './golf/js/clubs.js': 'b60d382179',
   './golf/js/swing.js': 'f63fe04720',
-  './golf/js/shot.js': '6d48d50173',
+  './golf/js/shot.js': '32a3e2f9b4',
   './golf/js/render.js': 'eaa1b086c3',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': 'aceefd9240',
@@ -1388,7 +1388,7 @@ const REST_MANIFEST = {
   './golf/js/mp.js': '8b3c88b97b',
   './golf/js/mp-ui.js': '24a6645a2b',
   './golf/js/alert.js': '266a8282ad',
-  './golf/js/wind-fx.js': '8103d935fb',
+  './golf/js/wind-fx.js': 'c03e4c59d3',
   './golf/courses/pinevalley.js': 'aabb5248b9',
   './golf/courses/bayclub.js': '28382ef84c',
   './golf/courses/bayclub-map.js': 'd2f41c7bfd',

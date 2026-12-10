@@ -8,9 +8,9 @@
 // The reference measured the game for FEEL, not for coefficients, so almost everything below is
 // ours (golf-reference-spec.md §20). The two numbers that are not are marked.
 
-import { CLUBS, lieOf, rollFactor, isPutter } from './clubs.js';
+import { CLUBS, lieOf, rollFactor, isPutter, pathRollYd } from './clubs.js';
 import { payingPower } from './swing.js';
-import { surfaceAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight, terrainGrade, GRADE_TO_SLOPE } from './holes.js';
+import { surfaceAt, pathAt, slopeAt, treesOf, distYd, mulberry32, greenBox, polyOf, bboxOf, pointInPoly, terrainHeight, terrainGrade, GRADE_TO_SLOPE } from './holes.js';
 
 const DEG = Math.PI / 180;
 
@@ -87,7 +87,10 @@ const HOP_LENS = [1, HOP_DECAY, HOP_DECAY * HOP_DECAY];
  *
  *  `landedOn` kills the hops where a ball does not bounce: sand swallows it, and deep rough traps
  *  it. Those surfaces roll from a standing start instead. */
-export function groundPoint(p, rollYd, apex, landedOn) {
+export const PATH_KICK_DEG = 12;
+/** A ball ROLLING across a cart path barely slows on it (pavement: under a green's drag of 1.00). */
+export const PATH_DRAG = 0.9;
+export function groundPoint(p, rollYd, apex, landedOn, hard = false) {
   const noHop = landedOn === 'greensideBunker' || landedOn === 'fairwayBunker'
     || landedOn === 'heavyRough' || landedOn === 'longRough' || landedOn === 'fescue' || landedOn === 'water' || landedOn === 'swamp' || landedOn === 'tallGrass';
   // 2026-09-06: `apex * 0.14 + 0.8` capped at a THIRD of the run-out, which is about 10 px for a
@@ -101,9 +104,10 @@ export function groundPoint(p, rollYd, apex, landedOn) {
   // floor made a lob wedge HOP HIGHER THAN IT ROLLED: a leap, which is the exact thing the cap
   // exists to prevent. A green's own roll was not touched by that change, so approach bounces on
   // the putting surface are unaffected - the floor only ever bound on run-outs under 2.7 yd.
-  const hopH = noHop ? 0 : Math.min(apex * 0.22 + 1.2, rollYd * 0.45);
-  const share = noHop ? 0 : HOP_SHARE;
-  const tHop = noHop ? 0 : HOP_TIME;
+  // OFF A CART PATH (`hard`, 2026-12-10) the first hop is about twice as high and the hops carry 80 % of the way.
+  const hopH = hard ? Math.min(apex * 0.45 + 2.5, rollYd * 0.45) : noHop ? 0 : Math.min(apex * 0.22 + 1.2, rollYd * 0.45);
+  const share = hard ? 0.8 : noHop ? 0 : HOP_SHARE;
+  const tHop = hard ? 0.45 : noHop ? 0 : HOP_TIME;
 
   if (p >= tHop) {
     // The roll: from `share` of the way along to all of it, decelerating to a stop.
@@ -187,6 +191,62 @@ export function windFor(hole) {
   const speed = r < 0.167 ? 0 : Math.round((0.3 + rnd() * (WIND_MAX - 0.3)) * 10) / 10;
   const bearing = Math.floor(rnd() * 8) * (Math.PI / 4);
   return { speed, bearing };
+}
+
+// ONE WEATHER FOR THE WHOLE ROUND (2026-12-10, Matt: "try to make the wind make more sense. I just test played a
+// couple WCC holes and hole 1 had 0mph wind but hole 2 had like 16mph+ wind directly at you. That's not possible in
+// real life"). Each hole's wind used to be drawn on its own, so calm could be followed by a gale from anywhere. Now
+// a round has a wind (a speed, and a COMPASS direction it blows toward) that drifts a little hole to hole, and each
+// hole feels it from its own direction: a real course's holes know which way they face (`hole.frame.phi`), a
+// designed course's holes are given a fixed made-up facing. NOTHING ABOUT A SEED'S MEANING CHANGED: the game picks,
+// for each hole, a seed whose old-style wind IS the wanted one (`windSeedNear`), so saves, challenges, and phones on
+// an older build all read the same wind from the same number.
+
+/** The compass bearing (radians, clockwise from north) of a hole's own "up" (+y). */
+export function holeHeading(hole) {
+  if (hole && hole.frame && Number.isFinite(hole.frame.phi)) return hole.frame.phi;
+  const r = mulberry32(((hole && hole.n) | 0) * 2749 + 17); r();
+  return Math.floor(r() * 8) * (Math.PI / 4);
+}
+/** A hole's wind as the round's weather: `{ mph, rad }`, `rad` the compass bearing it blows toward. */
+export function windWorld(hole) {
+  const w = windFor(hole);
+  return { mph: Math.round(w.speed * WIND_MPH_PER_UNIT), rad: w.bearing + holeHeading(hole) };
+}
+/** The next hole's weather from the last one's (`prev` null = a new round's): a calm day one round in six, else
+ *  4 to 17 mph from anywhere; then at most 2.5 mph and 20 degrees of change a hole. */
+export const WIND_DRIFT_MPH = 2.5;
+export const WIND_DRIFT_RAD = 20 * DEG;
+export function nextWind(prev, rnd = Math.random) {
+  if (!prev || !Number.isFinite(prev.mph) || !Number.isFinite(prev.rad)) {
+    return { mph: rnd() < 0.167 ? rnd() * 2 : 4 + rnd() * 13, rad: rnd() * Math.PI * 2 };
+  }
+  return { mph: Math.max(0, Math.min(WIND_MAX * WIND_MPH_PER_UNIT, prev.mph + (rnd() * 2 - 1) * WIND_DRIFT_MPH)),
+    rad: prev.rad + (rnd() * 2 - 1) * WIND_DRIFT_RAD };
+}
+/** A wind seed (1..max) under which this hole's wind is `mph` (within 1) blowing toward compass `worldRad` (the
+ *  nearest of the hole's eight directions). Under 1.5 mph asks for dead calm; the lightest wind there is, is 3. */
+export function windSeedNear(hole, mph, worldRad, rnd = Math.random, max = 99998) {
+  const calm = !(mph >= 1.5);
+  const want = Math.max(3, Math.min(WIND_MAX * WIND_MPH_PER_UNIT, mph));
+  const idx = (((Math.round((worldRad - holeHeading(hole)) / (Math.PI / 4)) % 8) + 8) % 8);
+  const probe = { n: hole.n, cardYards: hole.cardYards, windSeed: 0 };
+  let best = 1; let bestScore = Infinity;
+  for (let i = 0; i < 8000; i++) {
+    const seed = 1 + Math.floor(rnd() * max);
+    probe.windSeed = seed;
+    const w = windFor(probe);
+    let score;
+    if (calm) score = w.speed === 0 ? 0 : 100 + w.speed;
+    else if (w.speed === 0) score = 1000;
+    else {
+      const di = Math.abs(Math.round(w.bearing / (Math.PI / 4)) % 8 - idx); const dTurn = Math.min(di, 8 - di);
+      const dm = Math.abs(w.speed * WIND_MPH_PER_UNIT - want);
+      score = dTurn * 50 + (dm <= 1 ? 0 : dm);
+    }
+    if (score < bestScore) { best = seed; bestScore = score; if (score === 0) break; }
+  }
+  return best;
 }
 
 /** What the wind does to one shot, as an ALONG and a SIDE displacement in yards.
@@ -844,6 +904,10 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
 
   const landedOn = surfaceAt(hole, landing[0], landing[1]);
   let rollYd = blocked ? 0 : carry * rollFactor(landedOn, club);
+  // IT CAME DOWN ON A CART PATH (2026-12-10): pavement, not turf. A much bigger bounce (clubs.js `pathRollYd`), and
+  // the path's uneven surface throws it up to 12 degrees off line (fixed by where it landed, so a replay agrees).
+  const onPath = !blocked && !isPutter(club) && landedOn !== 'water' && landedOn !== 'oob' && pathAt(hole, landing[0], landing[1]);
+  if (onPath) rollYd = Math.max(rollYd, pathRollYd(carry, club));
   // THE RUN-OUT'S REAL PATH (2026-12-04): ui.js used to draw a straight line from landing to rest while
   // the ball curved on slopes (up to 2.6 yd apart), so what was drawn crossing the hole was not what the
   // game decided. Kept every 4th step (0.2 yd) as `runPath`; ui.js animates along it.
@@ -858,6 +922,7 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
   // line); it does now that a mishit is a genuine slice. A sliced drive keeps drifting as it runs,
   // which is what a sliced drive does.
   let rollRad = aimRad + Math.atan2(2 * sideYd, Math.max(1e-6, carry));
+  if (onPath) rollRad += (mulberry32(Math.round(landing[0] * 31 + landing[1] * 17 + 977) >>> 0)() * 2 - 1) * PATH_KICK_DEG * DEG;
   // THE BOUNCE READS THE GROUND IT LANDS ON (real ground only; `landingBounce` below).
   if (hole.terrain && rollYd > 0 && !isPutter(club)) {
     const b = landingBounce(hole, landing, rollRad, apex, carry, landedOn);
@@ -1072,7 +1137,7 @@ export function resolveShot({ hole, from, aimRad, club, power, mishitDeg, distan
 
   return {
     carry, apex, sideYd, aimRad, blocked, wind, penalty, water, oob,
-    landing, landedOn, rollYd, rest, restOn,
+    landing, landedOn, rollYd, rest, restOn, ...(onPath ? { onPath: true } : {}),
     holed: rolled.holed,
     runPath: [landing, ...runPath.filter((q, i) => (i & 3) === 3), ...(runPath.length ? [runPath[runPath.length - 1]] : [])],
     travelledYd: distYd(from, rest),
@@ -1571,7 +1636,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
   const kG = real ? PUTT_DRAG.green / dragLand : 1;
   let trickles = 0;
   for (let i = 1; i <= steps + 1200 + (real ? 2400 : 0); i++) {
-    if (real && (i & 3) === 1 && i > 1) here = surfaceAt(hole, x, y);
+    if (real && (i & 3) === 1 && i > 1) { here = surfaceAt(hole, x, y); if (here !== 'green' && here !== 'water' && pathAt(hole, x, y)) here = 'path'; }
     if (v2 <= 0) {
       // ...unless the bank is too steep for it to sit on.
       if (!real || here === 'green' || trickles > 400) break;
@@ -1591,7 +1656,7 @@ export function rollWatchingCup(hole, start, dirRad, rollYd, trace = null) {
       const nx = dx + dy * dTheta; const ny = dy - dx * dTheta;
       const n = Math.hypot(nx, ny) || 1;
       dx = nx / n; dy = ny / n;
-      v2 -= 2 * PUTT_DECEL * ((PUTT_DRAG[here] || PUTT_DRAG.fairway) / dragLand) * STEP;
+      v2 -= 2 * PUTT_DECEL * ((here === 'path' ? PATH_DRAG : PUTT_DRAG[here] || PUTT_DRAG.fairway) / dragLand) * STEP;
       if (v2 <= 0) continue;                                // the top of the loop decides: rest or trickle
     } else if (hole.terrain || (x >= gb.minX && x <= gb.maxX && y >= gb.minY && y <= gb.maxY)) {
     // Only inside the green's own bounding box can the ground be anything but flat - unless the

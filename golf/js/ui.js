@@ -20,7 +20,7 @@ import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } f
 import { SAVE_V, validateSave, resumePos, isComplete, WIND_SEED_MAX } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR, maxedZone } from './clubs.js';
 import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
-import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut, WIND_MPH_PER_UNIT } from './shot.js';
+import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut, nextWind, windSeedNear, windWorld, WIND_MPH_PER_UNIT } from './shot.js';
 import { makeWindFx } from './wind-fx.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
@@ -224,8 +224,12 @@ const FOLLOW_MIN_MS = 450;   // the shortest glide when aim re-aims the camera n
 // the camera should again move to the new landing zone automatically"): once the ball is at rest the
 // camera eases to the golfer as before (POST_LOOK_WAIT_MS), holds on him (POST_LOOK_HOLD_MS), then makes
 // the same move as the opening flyover to the next shot's 100 % dot. Not on a putt or near the pin.
-const POST_LOOK_WAIT_MS = 500;
-const POST_LOOK_HOLD_MS = 700;
+// MUCH SHORTER (2026-12-10, Matt: "I hit my tee shot, the ball landed then stopped moving. The pause from that moment
+// to when the screen starts moving again, to when it finally stops, is still WAY too long"): it was 0.5 s + 0.7 s +
+// the 2.6 s move = 3.8 s from the ball stopping to the camera stopping. Now 0.15 + 0.15 + 1.3 = 1.6 s.
+const POST_LOOK_WAIT_MS = 150;
+const POST_LOOK_HOLD_MS = 150;
+const POST_LOOK_MOVE_MS = 1300;
 // The meter's logical drawing box, in CSS pixels. The canvas itself is backed at devicePixelRatio
 // so the 3px band outline and the 13px tick numbers stay crisp on a phone.
 /** THE LESSON'S CARETS, in CSS px. `CARET_GAP` is how far the apex stands off the thing it names
@@ -1294,6 +1298,7 @@ class GolfGame {
     this.newBest = false;
     this.settings.lastRound = roundId;
     saveSettings(this.settings);
+    this._roundWind = null;   // a new round, new weather
     this._signNext = true;   // the course's name, going into the round's first hole (`_showCourseSign`)
     this._enterHole();
   }
@@ -1311,6 +1316,7 @@ class GolfGame {
     this.roundStats = { birdies: 0, eagles: 0, aces: 0, points: 0, longestDriveYd: 0 };
     this.recorded = false;
     this.newBest = false;                     // see _startRound: it used to outlive its own round
+    this._roundWind = null;
     this._enterHole();
   }
 
@@ -1411,9 +1417,14 @@ class GolfGame {
     {
       const want = this._resumeWindSeed;
       this._resumeWindSeed = null;
+      // ONE WEATHER FOR THE ROUND (2026-12-10, Matt: "hole 1 had 0mph wind but hole 2 had like 16mph+ wind directly at
+      // you. That's not possible in real life"): a new hole's wind is the last hole's, drifted a little (shot.js
+      // `nextWind`), felt from this hole's own direction; the seed is picked to give exactly that (`windSeedNear`).
+      const fresh = () => { const w = nextWind(this._roundWind || null); return windSeedNear(hole, w.mph, w.rad, Math.random, WIND_SEED_MAX - 1); };
       this.windSeed = this.tutorialRun ? 0
-        : Number.isInteger(want) && want >= 0 && want <= WIND_SEED_MAX ? want : 1 + Math.floor(Math.random() * (WIND_SEED_MAX - 1));
+        : Number.isInteger(want) && want >= 0 && want <= WIND_SEED_MAX ? want : fresh();
       hole.windSeed = this.windSeed;
+      this._roundWind = this.tutorialRun ? null : windWorld(hole);   // what the next hole drifts from (a resume: this hole's)
     }
     this.pendingShot = null;
     // A hole that fails validation must fail LOUDLY rather than half-render: a malformed green
@@ -2730,6 +2741,8 @@ class GolfGame {
     else if (a.res && a.res.penalty) this._showBanner(t('in_water'), t('penalty_stroke'));
     // A LIP-OUT IS NAMED (2026-12-04, Matt: "sure"): the ball crossed the hole as drawn and stayed out.
     else if (a.res && !a.res.holed && lippedOut(a.res.path || a.res.runPath, this.hole.pin)) this._showBanner(t('lip_out'), '');
+    // OFF A CART PATH (2026-12-10): the big bounce is named, so it does not read as a glitch.
+    else if (a.res && a.res.onPath && !a.res.holed) this._showBanner(t('cart_path'), '');
     // ...and "in the trees" is any tree, not only the painted wood: a ball a tree just stopped, or
     // one resting under a crown / against a trunk / inside a stand, gets the same two buttons.
     // ...never on the green or its collar: a putt runs under the branches and nothing stops it, so
@@ -3331,7 +3344,7 @@ class GolfGame {
       const nearPin = this.ball && this.hole && distYd(this.ball, this.hole.pin) < NEAR_PIN_ZOOM_YD;
       if (!this.anim && !this.waterBeat && !this.dropEl && !this.coach && !this.holed && !this.dragging && !this.camHeld
         && !this.previewDx && !this.previewDy && this.swing.phase === PHASE.IDLE && !this._putting() && !this._mustPutt() && !nearPin) {
-        this.intro = { t0: 0, hold: POST_LOOK_HOLD_MS };
+        this.intro = { t0: 0, hold: POST_LOOK_HOLD_MS, dur: POST_LOOK_MOVE_MS };
       }
     }
 
@@ -3414,7 +3427,7 @@ class GolfGame {
           const dx = end[0] - r.landing[0];
           const dy = end[1] - r.landing[1];
           const len = Math.hypot(dx, dy);
-          const g = groundPoint(q, len, r.apex, r.landedOn);
+          const g = groundPoint(q, len, r.apex, r.landedOn, !!r.onPath);
           const u = len > 0 ? g.along / len : 0;
           ballPos = [r.landing[0] + dx * u, r.landing[1] + dy * u];
           // ALONG THE REAL PATH (2026-12-04): the run-out curves on slopes; drawing it straight put the
@@ -4214,10 +4227,15 @@ class GolfGame {
     if (!c || c.id !== courseId) return { ok: false, reason: 'bad-round' };
     try { await ensureCourse(c); } catch { return { ok: false, reason: 'offline' }; }   // its cups are picked here
     if (this.destroyed) return { ok: false, reason: 'gone' };
+    // The match's weather: one wind for the round, drifting hole to hole (shot.js `nextWind`), fixed here for both players.
+    let wx = null;
     const holes = roundHoles(c, roundId).map((i) => {
       const h = c.holes[i];
       const np = Array.isArray(h.pins) && h.pins.length > 1 ? h.pins.length : 0;
-      return { i, n: h.n, par: h.par, pin: np ? Math.floor(Math.random() * np) : -1, w: 1 + Math.floor(Math.random() * (WIND_SEED_MAX - 1)) };
+      const tgt = nextWind(wx);
+      const w = windSeedNear(h, tgt.mph, tgt.rad, Math.random, WIND_SEED_MAX - 1);
+      wx = windWorld({ n: h.n, cardYards: h.cardYards, frame: h.frame, windSeed: w });
+      return { i, n: h.n, par: h.par, pin: np ? Math.floor(Math.random() * np) : -1, w };
     });
     const res = await MP.createGame({ them, course: c.id, round: roundId, holes, match });
     if (this.destroyed || !res.ok) return res;

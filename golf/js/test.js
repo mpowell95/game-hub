@@ -969,7 +969,42 @@ console.log('\n-- 9b. THE WIND --');
     const uiW = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
     ok('the play screen gives each hole a new seed, saved, and the challenge\'s own on a match',
       /hole\.windSeed = this\.windSeed;/.test(uiW) && /windSeed: this\.windSeed/.test(uiW) && /this\._resumeWindSeed = hm\.w > 0 \? hm\.w : 0;/.test(uiW)
-      && /w: 1 \+ Math\.floor\(Math\.random\(\) \* \(WIND_SEED_MAX - 1\)\)/.test(uiW) && /this\.tutorialRun \? 0/.test(uiW));
+      && /const w = windSeedNear\(h, tgt\.mph, tgt\.rad, Math\.random, WIND_SEED_MAX - 1\);/.test(uiW) && /this\.tutorialRun \? 0/.test(uiW));
+    // ONE WEATHER FOR THE ROUND (2026-12-10, Matt: "hole 1 had 0mph wind but hole 2 had like 16mph+ wind directly at you.
+    // That's not possible in real life").
+    ok('the play screen drifts each new hole\'s wind from the last hole\'s, a new round starts new weather, and a challenge fixes the whole round\'s at once',
+      /const w = nextWind\(this\._roundWind \|\| null\); return windSeedNear\(hole, w\.mph, w\.rad, Math\.random, WIND_SEED_MAX - 1\);/.test(uiW)
+      && /this\._roundWind = this\.tutorialRun \? null : windWorld\(hole\);/.test(uiW) && (uiW.match(/this\._roundWind = null;/g) || []).length >= 2
+      && /const tgt = nextWind\(wx\);/.test(uiW) && /wx = windWorld\(\{ n: h\.n, cardYards: h\.cardYards, frame: h\.frame, windSeed: w \}\);/.test(uiW));
+    for (const c of COURSES.filter((k) => REAL_COURSES.has(k.id) || k.id === 'pinevalley')) {
+      let worstMph = 0, worstDeg = 0, calmThenGale = 0, off = 0, n = 0;
+      const rnd = H.mulberry32(4242 + c.holes.length);
+      for (let round = 0; round < 40; round++) {
+        let wx = null;
+        for (const h of c.holes) {
+          const tgt = SH.nextWind(wx, rnd);
+          const seed = SH.windSeedNear(h, tgt.mph, tgt.rad, rnd);
+          const now = SH.windWorld({ n: h.n, cardYards: h.cardYards, frame: h.frame, windSeed: seed });
+          n++;
+          // the seed gives the wind that was asked for: within 1 mph (3 is the lightest there is), the nearest of the hole's 8 directions
+          const wantMph = tgt.mph < 1.5 ? 0 : Math.max(3, tgt.mph);
+          let dAsk = Math.abs(now.rad - tgt.rad) % (Math.PI * 2); dAsk = Math.min(dAsk, Math.PI * 2 - dAsk);
+          if (Math.abs(now.mph - wantMph) > 1.01 || (now.mph > 0 && dAsk > Math.PI / 8 + 1e-6)) off++;
+          if (wx) {
+            worstMph = Math.max(worstMph, Math.abs(now.mph - wx.mph));
+            let d = Math.abs(now.rad - wx.rad) % (Math.PI * 2); d = Math.min(d, Math.PI * 2 - d);
+            if (now.mph > 0 && wx.mph > 0) worstDeg = Math.max(worstDeg, d * 180 / Math.PI);
+            if (wx.mph === 0 && now.mph >= 10) calmThenGale++;
+          }
+          wx = now;
+        }
+      }
+      ok(`${c.id}: over 40 rounds every hole's seed gives the wind asked for (${off} of ${n} off)`, off === 0);
+      ok(`${c.id}: hole to hole the wind changes at most 5 mph and 45 degrees (worst ${worstMph} mph, ${worstDeg.toFixed(0)} deg), never calm then 10+ mph (${calmThenGale})`,
+        worstMph <= 5 && worstDeg <= 45.01 && calmThenGale === 0);
+    }
+    ok('a real hole faces its map bearing, a designed hole a fixed made-up one', SH.holeHeading({ n: 3, frame: { phi: 1.25 } }) === 1.25 && SH.holeHeading({ n: 3 }) === SH.holeHeading({ n: 3 }) && Number.isFinite(SH.holeHeading({ n: 3 })));
+    ok('an old seed still means the same wind (a seed\'s meaning never changed: saves, challenges, older phones)', (() => { const w = SH.windFor({ n: 2, cardYards: 518, windSeed: 4242 }); const r = H.mulberry32(2 * 7919 + 518 + 4242 * 104729); r(); const r1 = r(); const sp = r1 < 0.167 ? 0 : Math.round((0.3 + r() * (SH.WIND_MAX - 0.3)) * 10) / 10; const be = Math.floor(r() * 8) * (Math.PI / 4); return w.speed === sp && w.bearing === be; })());
     // FAST TAPS ON THE ARROWS (same day, Matt: "I have to click the arrow a bunch of times in a row. And sometimes my phone
     // acts like I've selected text"): the hold buttons take a non-passive touchstart, and the bottom corners block the gesture.
     ok('the aim and club arrows are driven by a non-passive touchstart, the pointer path skipping touch',
@@ -1024,6 +1059,14 @@ console.log('\n-- 9b2. THE WIND YOU CAN SEE (2026-12-09, wind-v3 mockup) --');
   ok('no leaf under 5 mph, ONE leaf at 5 mph', L.slice(0, 5).every((v) => v === 0) && L[5] === 1);
   ok('2 to 5 leaves at 10 mph', L[10] >= 2 && L[10] <= 5);
   ok('20 mph is a ton: 40+ streaks and 12+ leaves', S[20] >= 40 && L[20] >= 12);
+  // A LEAF LOOKS LIKE A LEAF (2026-12-10, Matt: "the leaves blowing in heavy wind need to look a bit more like leaves").
+  { const calls = []; const ctx = new Proxy({}, { get: (_, k) => (...a) => { calls.push([k, a]); } });
+    WF.leafPath(ctx, 10);
+    const curves = calls.filter((c) => c[0] === 'bezierCurveTo'); const start = calls.find((c) => c[0] === 'moveTo');
+    ok('a leaf is a pointed blade (two curves meeting at a tip), not an oval', curves.length === 2 && start && start[1][0] === 10 && start[1][1] === 0
+      && curves[1][1][4] === 10 && curves[1][1][5] === 0 && !calls.some((c) => c[0] === 'ellipse' || c[0] === 'arc'));
+    const wfSrc = fs.readFileSync(new URL('./wind-fx.js', import.meta.url), 'utf8');
+    ok('...with a stem and veins, and no oval is drawn for a leaf any more', /stem and centre vein/.test(wfSrc) && !/ctx\.ellipse\(/.test(wfSrc)); }
   // It draws without a real canvas, and a calm hole draws nothing at all.
   let calls = 0;
   const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => { calls++; }), set: (o, k, v) => { o[k] = v; return true; } });
@@ -4150,7 +4193,12 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok('[KNOWN-BUG PROBE] the flyover ends on the LANDING ZONE (the 100 % dot), not the green (v1727 flew to the green; Matt: "I wanted the landing zone")',
     /const land = this\._introLanding\(\);\s*this\.cam\.x = land\[0\];/.test(uiSrc) && !/this\.cam\.x = this\.hole\.pin\[0\];\s*this\.cam\.y = this\.hole\.pin\[1\];\s*this\.cam\.clamp\(\);\s*this\.intro\.to/.test(uiSrc));
   ok('after every shot at rest (and after a drop) the camera shows the golfer, then makes the same move to the next 100 % dot; never on a putt or near the pin (Matt: "the camera should again move to the new landing zone automatically")',
-    (uiSrc.match(/this\._queueLook\(\)/g) || []).length >= 4 && /this\.intro = \{ t0: 0, hold: POST_LOOK_HOLD_MS \}/.test(uiSrc) && /!this\._putting\(\) && !this\._mustPutt\(\) && !nearPin/.test(uiSrc) && /_endIntro\(arrived\) \{\s*this\.lookAt = 0;/.test(uiSrc));
+    (uiSrc.match(/this\._queueLook\(\)/g) || []).length >= 4 && /this\.intro = \{ t0: 0, hold: POST_LOOK_HOLD_MS, dur: POST_LOOK_MOVE_MS \}/.test(uiSrc) && /!this\._putting\(\) && !this\._mustPutt\(\) && !nearPin/.test(uiSrc) && /_endIntro\(arrived\) \{\s*this\.lookAt = 0;/.test(uiSrc));
+  // MUCH SHORTER (2026-12-10, Matt: "The pause from that moment to when the screen starts moving again, to when it finally
+  // stops, is still WAY too long"): 3.8 s from the ball stopping to the camera stopping, now 1.6 s.
+  { const num = (name) => +((uiSrc.match(new RegExp('const ' + name + ' = (\\d+);')) || [])[1]);
+    const total = num('POST_LOOK_WAIT_MS') + num('POST_LOOK_HOLD_MS') + num('POST_LOOK_MOVE_MS');
+    ok(`after a shot: ball at rest to camera at rest is ${total} ms, at most 1700 (was 3800)`, total > 0 && total <= 1700 && num('POST_LOOK_WAIT_MS') <= 200 && num('POST_LOOK_HOLD_MS') <= 200); }
   { const mpUiSrc = fs.readFileSync(new URL('./mp-ui.js', import.meta.url), 'utf8');
     ok('an admin-only course is offered in a challenge ONLY to one of its testers (2026-12-05, Matt: "I want to challenge Joe")',
       /!ui\._courseAdminOnly\(c\.id\)\s*\|\| \(\(ui\._isDev\(\) \|\| !ui\._courseTesting\(c\.id\)\) && ui\._courseTester\(c\.id, them && them\.code\)\)/.test(mpUiSrc)
@@ -4431,6 +4479,44 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
     // 6. The water prompt waits for the player.
     ok('the water prompt has no timer', !/WATER_ASK_MS/.test(uiT) && !/_takeWaterDrop\('before'\);\s*\n\s*return;/.test(uiT));
   }
+}
+
+// --- A CART PATH BOUNCES LIKE PAVEMENT (2026-12-10) -------------------------------------------------
+// Matt: "my second shot ... on hole 2 of WCC hit the cart path on its first bounce. Can we make that act like it would
+// in real life? Just be a much bigger bounce anytime the ball hits a cart path? If you drop a ball from shoulder height
+// on grass, it doesn't bounce at all. If you drop a ball from shoulder height on a paved cart path, it bounces a bunch."
+console.log('\n-- a cart path bounces like pavement --');
+{
+  // A flat test hole: light rough everywhere, one path strip across the line at 120-124 yd.
+  const flat = { n: 1, par: 4, cardYards: 400, tee: [0, 5], pin: [0, 400], base: 'lightRough', bounds: { minX: -100, maxX: 100, minY: -20, maxY: 460 },
+    surfaces: [{ kind: 'green', poly: 'green' }], green: { poly: [[-10, 390], [10, 390], [10, 410], [-10, 410]], slope: { cols: 1, rows: 1, cells: [[0, 0]] } },
+    treeTypes: [], trees: [], wind: { speed: 0, bearing: 0 },
+    decor: [{ kind: 'path', poly: [[-100, 120], [100, 120], [100, 124], [-100, 124]] }] };
+  ok('pathAt: on the strip, not beside it, and never on a hole with no paths', H.pathAt(flat, 0, 122) && !H.pathAt(flat, 0, 118) && !H.pathAt({ decor: [] }, 0, 122) && !H.pathAt({}, 0, 0));
+  const hit = (club, power) => SH.resolveShot({ hole: flat, from: [0, 5], aimRad: 0, club, power, mishitDeg: 0 });
+  const i7 = CLUBS.find((c) => c.id === '7iron');
+  // find the powers that land ON the strip and just short of it
+  let on = null, short = null;
+  for (let pw = 0.6; pw <= 1.0001; pw += 0.005) { const r = hit(i7, pw); if (!on && r.onPath) on = r; if (!r.onPath && r.landing[1] < 119) short = r; }
+  const run = (r) => distYd(r.landing, r.rest);
+  ok(`a 7 iron landing on the path runs at least 3x as far as one landing beside it (${on ? run(on).toFixed(1) : '-'} vs ${short ? run(short).toFixed(1) : '-'} yd)`,
+    !!on && !!short && run(on) >= 3 * run(short) && run(on) >= 15 && run(on) <= 60);
+  ok('...flagged for the screen (`onPath`), never when it lands on grass', on && on.onPath === true && short && short.onPath === undefined);
+  ok('...thrown off line by the pavement, by no more than 12 degrees, the same every time', (() => { const a = Math.atan2(on.rest[0] - on.landing[0], on.rest[1] - on.landing[1]) * 180 / Math.PI;
+    const again = hit(i7, 1); return Math.abs(a) <= SH.PATH_KICK_DEG + 0.01 && JSON.stringify(hit(i7, 1).rest) === JSON.stringify(again.rest); })());
+  const table = ['driver', '7iron', 'lwedge'].map((id) => { const c = CLUBS.find((k) => k.id === id); return [id, CL.pathRollYd(c.carry, c), c.carry * CL.rollFactor('fairway', c)]; });
+  ok(`off a path every club runs at least 3x its fairway run (${table.map((r) => `${r[0]} ${r[1].toFixed(0)} vs ${r[2].toFixed(0)}`).join(', ')})`, table.every((r) => r[1] >= 3 * r[2]));
+  // The hops off pavement are higher and carry more of the run than off grass.
+  const g = (hard) => { let top = 0; for (let q = 0; q <= 1; q += 0.01) top = Math.max(top, SH.groundPoint(q, 30, 30, 'lightRough', hard).height); return top; };
+  ok(`the first hop off a path is at least 1.5x as high as off grass (${g(true).toFixed(1)} vs ${g(false).toFixed(1)} yd)`, g(true) >= 1.5 * g(false));
+  ok('a putt crossing a path is not bounced', !SH.resolveShot({ hole: flat, from: [0, 110], aimRad: 0, club: PUTTER, power: 1, mishitDeg: 0 }).onPath);
+  // Worcester CC: paths exist where the game draws them, and a ball landing on one is bounced.
+  const W = COURSES.find((c) => c.id === 'worcester');
+  if (W) { let pts = 0; const h = W.holes[1]; for (let y = 0; y < 520; y += 2) for (let x = -80; x <= 80; x += 1) if (H.pathAt(h, x, y)) pts++;
+    ok(`Worcester 2 has cart path in play (${pts} of 41,860 sampled spots)`, pts > 50); }
+  const uiT2 = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+  ok('the screen draws the big hops and names the bounce', /groundPoint\(q, len, r\.apex, r\.landedOn, !!r\.onPath\)/.test(uiT2) && /a\.res\.onPath && !a\.res\.holed\) this\._showBanner\(t\('cart_path'\), ''\)/.test(uiT2)
+    && STRINGS.en.cart_path === 'Cart path' && !!STRINGS.es.cart_path);
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);
