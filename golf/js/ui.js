@@ -393,9 +393,6 @@ function writeSave(sv) {
  *  twice its size - Matt: "the club image and the club name 'driver' take up less than half of the
  *  space the box takes up. fix it by filling the box." */
 
-/** The courses built from the real ground (OpenStreetMap, lidar): the course sign says so. */
-const REAL_COURSES = new Set(['bayclub', 'freshpond', 'worcester']);
-
 class GolfGame {
   constructor(container) {
     this.container = container;
@@ -2887,13 +2884,14 @@ class GolfGame {
    *  the course was Fresh Pond; "make a sign or screen or something that clearly shows the name of the course in big
    *  letters going into the first hole of an accepted challenge. Maybe other places too"). The course's name on a
    *  sign over the first hole's opening look, for each player's first hole of a challenge and a solo round's first
-   *  hole; a real course says so under it. It clears itself, takes no taps, and never shows on a resume. */
+   *  hole. THE NAME ONLY (same day, Matt: "I don't like how the signs say 'the real course'. Remove that. Just have the
+   *  course name"). It clears itself, takes no taps, and never shows on a resume. */
   _showCourseSign() {
     const c = this.course;
     if (!c || !this.rootEl || this.tutorialRun || !COURSES.some((k) => k.id === c.id)) return;
     const el = document.createElement('div');
     el.className = 'gf-sign';
-    el.innerHTML = `<div class="gf-sign__board"><b>${esc(t(`course_${c.id}`))}</b>${REAL_COURSES.has(c.id) ? `<span>${esc(t('sign_real'))}</span>` : ''}</div><i></i>`;
+    el.innerHTML = `<div class="gf-sign__board"><b>${esc(t(`course_${c.id}`))}</b></div><i></i>`;
     this.rootEl.appendChild(el);
     setTimeout(() => { if (el.parentNode) el.remove(); }, 3600);
   }
