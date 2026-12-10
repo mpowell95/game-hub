@@ -1282,3 +1282,11 @@ html.gh-deskpg .gf-root .gf-setup2 > .gf-tabs { align-self: flex-start; margin-l
 html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-preview { align-items: center; }
 html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-setup__foot { width: 100%; max-width: none; }
 html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-setup__foot .gf-btn { flex: 1 1 0; }
+
+/* Resign / Cancel / Decline on a match page: a small link at the foot, never a button where Play, Send or Done sits
+   (2026-12-10, Matt: "it's in the exact same spot at the previous 'proceed' button"). */
+.gf-root .gf-setup .gf-btn.gf-mp-endlink {
+  width: auto; align-self: center; margin-top: 40px; min-height: 44px; padding: 8px 18px;
+  background: transparent; border: none; box-shadow: none; color: #e9eef5; font-size: 15px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px;
+}

@@ -4505,7 +4505,8 @@ class GolfGame {
         ${endWhy ? `<p class="gf-mp-note">${esc(endWhy)}</p>` : ''}
         ${mine ? `<button type="button" class="gf-btn gf-mp-wide is-cta" data-mp="play">${esc(g.tp >= 1 ? t('mp_next_hole') : t('mp_play'))}</button>` : ''}
         ${mine && g.pass ? `<button type="button" class="gf-btn gf-mp-wide" data-mp="send">${esc(t('mp_send', { name: String(mp.them.name || '?').split(/\s+/)[0] }))}</button>` : ''}
-        ${g.over ? '' : `<button type="button" class="gf-btn gf-mp-wide gf-mp-quiet" data-mp="end">${esc(this._mpEndLabel())}</button>`}
+        ${!g.over && !mine && !busy ? `<button type="button" class="gf-btn gf-mp-wide is-cta" data-mp="done">${esc(t('mp_done'))}</button>` : ''}
+        ${g.over ? '' : `<button type="button" class="gf-btn gf-mp-endlink" data-mp="end">${esc(this._mpEndLabel())}</button>`}
       </div>`);
     this._setMpBack(() => this._renderSetup('online'), 1);
     this._on(el.querySelector('[data-mp="back"]'), 'click', () => this._renderSetup('online'));
@@ -4514,6 +4515,12 @@ class GolfGame {
     // SEND (play ahead, 2026-11-15): hand the turn over after one or more holes.
     const send = el.querySelector('[data-mp="send"]');
     if (send) this._on(send, 'click', () => { send.disabled = true; this._mpRecord({ by: mp.side, pass: 1 }); this._mpCard(); });
+    // DONE, AND RESIGN OUT OF THE WAY (2026-12-10, Matt, after sending his finished nine to Joe: "THE ONLY FUCKING BUTTON
+    // AVAILABLE TO ME IS 'RESIGN' ... AND it's in the exact same spot at the previous 'proceed' button"): while it is the
+    // other player's turn the gold button in that spot is Done (back to the matches); Resign / Cancel / Decline is a small
+    // link at the foot of the card, well below every other button, and still asks first (`_mpAskEnd`).
+    const done = el.querySelector('[data-mp="done"]');
+    if (done) this._on(done, 'click', () => this._renderSetup('online'));
     const end = el.querySelector('[data-mp="end"]');
     if (end) this._on(end, 'click', () => this._mpAskEnd());
     this._mpReattachChat();
