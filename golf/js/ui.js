@@ -1505,6 +1505,28 @@ class GolfGame {
     this.lookAt = 0;
   }
 
+  /** AIMING DURING THE CAMERA'S MOVE STEERS IT, NEVER SNAPS IT HOME (2026-12-10, Matt: "On a new hole, when the camera
+   *  is moving from the character to the landing zone, If I click the left or right aim button, the whole thing shorts
+   *  and it glitches back to focus on the character. It makes the game look buggy and terrible"). The aim and club
+   *  buttons used to end the move (`_endIntro()`, straight home). Now the move carries on, its end re-aimed at the new
+   *  100 % dot with the camera kept exactly where it is this frame (`from` re-based), and it finishes there as the
+   *  usual free look. The lesson keeps the old rule (its cards point at the golfer). */
+  _followAim() {
+    if (!this.intro) return;
+    if (this.coach) { this._endIntro(); return; }
+    const it = this.intro;
+    if (!it.t0 || !it.to || !it.from || !this.cam) return;   // not started: its first frame reads the aim itself
+    const sx = this.cam.x, sy = this.cam.y, sw = this.cam.widthYds;
+    this.cam.setWidth(VIEW_W_YDS);
+    const land = this._introLanding();
+    this.cam.x = land[0]; this.cam.y = land[1]; this.cam.clamp();
+    const to = [this.cam.x, this.cam.y];
+    this.cam.setWidth(sw); this.cam.x = sx; this.cam.y = sy;
+    const e = it.e || 0;
+    if (e < 0.999) it.from = [(sx - to[0] * e) / (1 - e), (sy - to[1] * e) / (1 - e)];
+    it.to = to;
+  }
+
   _introLanding() {
     const dots = this._putting() ? [] : aimDots(this._activeClub(), this._lie());
     const full = dots.find((d) => !d.risk && Math.abs(d.at - this._activeClub().carry) < 1e-6) || dots.filter((d) => !d.risk).pop();
@@ -1846,7 +1868,6 @@ class GolfGame {
   _nudgeAim(dir, k = 0) {
     if (this.anim || this.swing.phase !== PHASE.IDLE) return;
     this._holdCam();
-    this._endIntro();
     const base = this._bearingToPin();
     const step = AIM_STEP_DEG + (AIM_STEP_HOLD_DEG - AIM_STEP_DEG) * Math.max(0, Math.min(1, k));
     let next = this.aimRad + dir * step * DEG;
@@ -1859,6 +1880,7 @@ class GolfGame {
     rel = Math.max(-limit, Math.min(limit, rel));
     next = base + rel;
     this.aimRad = next;
+    this._followAim();
     this._coach('aim');
     this._paintHud();
   }
@@ -1878,9 +1900,9 @@ class GolfGame {
   _stepClub(dir) {
     if (this.anim || this.swing.phase !== PHASE.IDLE) return;
     this._holdCam();
-    this._endIntro();
     this.club = stepClub(this._activeClub(), dir, this._lie());   // on the green: putter <-> power putter
     this._syncTempo();
+    this._followAim();
     this._coach('club');
     this._paintHud();
   }
@@ -3301,6 +3323,7 @@ class GolfGame {
       const el = now - this.intro.t0;
       const q = Math.min(1, Math.max(0, el - (this.intro.hold ?? INTRO_HOLD_MS)) / INTRO_MOVE_MS);
       const e = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;   // ease in AND out
+      this.intro.e = e;                                                         // `_followAim` re-bases on it
       this.cam.x = this.intro.from[0] + (this.intro.to[0] - this.intro.from[0]) * e;
       this.cam.y = this.intro.from[1] + (this.intro.to[1] - this.intro.from[1]) * e;
       this.cam.clamp();
