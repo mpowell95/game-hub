@@ -4158,6 +4158,11 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok('the flyover starts on the golfer (the address view) and ends on the landing zone, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
   ok('a new hole holds on the golfer 250 ms before the move (2026-12-10, Matt: "Reduce that time by 75%"; was 1000)', /const INTRO_HOLD_MS = 250;/.test(uiSrc));
   ok('...a tap on the course or a swing during the move goes straight home (no arrived flag)', /skipOnTap = !!this\.anim;\s*this\._holdCam\(\);\s*this\._endIntro\(\);/.test(uiSrc) && /this\._holdCam\(\);\s*this\._endIntro\(\);\s*\/\/ THE LESSON CAN HOLD THE SWING/.test(uiSrc));
+  // DONE, AND RESIGN OUT OF THE WAY (2026-12-10, Matt: "THE ONLY FUCKING BUTTON AVAILABLE TO ME IS 'RESIGN' ... in the exact same spot at the previous 'proceed' button").
+  ok('[KNOWN-BUG PROBE] a challenge page waiting on the other player shows a gold Done where Send was; Resign / Cancel / Decline is a small link at the foot, never a wide button',
+    /!g\.over && !mine && !busy \? `<button type="button" class="gf-btn gf-mp-wide is-cta" data-mp="done">/.test(uiSrc)
+    && /class="gf-btn gf-mp-endlink" data-mp="end"/.test(uiSrc) && !/gf-mp-wide gf-mp-quiet" data-mp="end"/.test(uiSrc)
+    && /\.gf-btn\.gf-mp-endlink \{[^}]*margin-top: 40px;/.test(fs.readFileSync(new URL('../css/golf.css', import.meta.url), 'utf8')));
   // AIMING STEERS THE MOVE (2026-12-10, Matt: "If I click the left or right aim button, the whole thing shorts and it
   // glitches back to focus on the character. It makes the game look buggy and terrible").
   ok('[KNOWN-BUG PROBE] the aim and club buttons during the camera move re-aim it at the new landing spot, keeping the camera where it is; they never end it',
