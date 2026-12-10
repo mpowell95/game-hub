@@ -3286,10 +3286,10 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // runs with them OFF. The admin override still sits on top of the course defaults.
   // Bay Club: admin only 2026-12-02, released 2026-12-08 (Matt: "Make bay club live for everyone").
   // Fresh Pond: open 2026-12-03, admin only 2026-12-04, released 2026-12-05 (Matt: "Release fresh pond to everyone").
-  // Worcester CC: admin only from 2026-12-09 until Matt says "release it".
-  const RELEASED = COURSES.filter((c) => c.id !== 'worcester');
-  ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 6);
-  ok('Worcester CC is admin only, not open by default', P.courseAdminOnlyByDefault('worcester') && !P.courseOpenByDefault('worcester'));
+  // Worcester CC: admin only 2026-12-09, released 2026-12-10 (Matt: "Make WCC live for everyone. No announcements").
+  const RELEASED = COURSES;
+  ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 7);
+  ok('Worcester CC is released to everyone', !P.courseAdminOnlyByDefault('worcester') && P.courseOpenByDefault('worcester'));
   ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
   ok('Bay Club is released to everyone', !P.courseAdminOnlyByDefault('bayclub') && P.courseOpenByDefault('bayclub'));
   ok('Fresh Pond is released to everyone', !P.courseAdminOnlyByDefault('freshpond') && P.courseOpenByDefault('freshpond'));
