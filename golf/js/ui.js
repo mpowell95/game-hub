@@ -219,6 +219,7 @@ const WINDUP_MS = 850;
 // shot is about a full second too long. Reduce that time by 75%"): was 1000.
 const INTRO_HOLD_MS = 250;
 const INTRO_MOVE_MS = 2600;
+const FOLLOW_MIN_MS = 450;   // the shortest glide when aim re-aims the camera near the end of its move (`_followAim`)
 // AFTER EVERY SHOT TOO (2026-12-04, Matt: "It shows the ball stop rolling, then shows your guys there. But
 // the camera should again move to the new landing zone automatically"): once the ball is at rest the
 // camera eases to the golfer as before (POST_LOOK_WAIT_MS), holds on him (POST_LOOK_HOLD_MS), then makes
@@ -1522,8 +1523,19 @@ class GolfGame {
     this.cam.x = land[0]; this.cam.y = land[1]; this.cam.clamp();
     const to = [this.cam.x, this.cam.y];
     this.cam.setWidth(sw); this.cam.x = sx; this.cam.y = sy;
+    // NEAR THE END, A NEW SHORT GLIDE (2026-12-10, review of v1751: held aim in the last ~0.2 s jumped 11-12 yd in one
+    // frame, the re-base was skipped there but the end still moved). With under FOLLOW_MIN_MS of the move left (or
+    // already on a follow glide), the camera starts a fresh ease-out from exactly where it is to the new spot, never
+    // shorter than FOLLOW_MIN_MS. Earlier in the move the old re-base keeps the one smooth ease in and out.
+    const now = performance.now();
+    const left = (it.hold ?? INTRO_HOLD_MS) + (it.dur ?? INTRO_MOVE_MS) - (now - it.t0);
+    if (it.out || left < FOLLOW_MIN_MS) {
+      it.from = [sx, sy]; it.to = to; it.t0 = now; it.hold = 0;
+      it.dur = Math.max(left, FOLLOW_MIN_MS); it.out = true; it.e = 0;
+      return;
+    }
     const e = it.e || 0;
-    if (e < 0.999) it.from = [(sx - to[0] * e) / (1 - e), (sy - to[1] * e) / (1 - e)];
+    it.from = [(sx - to[0] * e) / (1 - e), (sy - to[1] * e) / (1 - e)];
     it.to = to;
   }
 
@@ -3321,8 +3333,9 @@ class GolfGame {
         this.intro.from = [this.cam.x, this.cam.y];
       }
       const el = now - this.intro.t0;
-      const q = Math.min(1, Math.max(0, el - (this.intro.hold ?? INTRO_HOLD_MS)) / INTRO_MOVE_MS);
-      const e = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;   // ease in AND out
+      const q = Math.min(1, Math.max(0, el - (this.intro.hold ?? INTRO_HOLD_MS)) / (this.intro.dur ?? INTRO_MOVE_MS));
+      const e = this.intro.out ? 1 - Math.pow(1 - q, 3)                        // a follow glide (`_followAim`): ease out
+        : q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;          // ease in AND out
       this.intro.e = e;                                                         // `_followAim` re-bases on it
       this.cam.x = this.intro.from[0] + (this.intro.to[0] - this.intro.from[0]) * e;
       this.cam.y = this.intro.from[1] + (this.intro.to[1] - this.intro.from[1]) * e;
