@@ -22,6 +22,7 @@ import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mus
 import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut, nextWind, windSeedNear, windWorld, WIND_MPH_PER_UNIT } from './shot.js';
 import { makeWindFx } from './wind-fx.js';
+import { picPrefix, loadPics, loadPic, savePic } from './pic-store.js';
 import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFrame, PALETTE, paletteFor, VIEW_W_YDS, VIEW_W_GREEN_YDS, clampOnMap } from './render.js';
 
 // A COURSE ON ONE MAP (world.js, 2026-12-03) is painted ONCE per theme and shared by its holes:
@@ -31,6 +32,15 @@ import { buildMap, buildTiledMap, buildOverview, drawMapView, makeCamera, drawFr
 // now, everything else one tile at a time once it is on screen.
 const COURSE_MAPS = new WeakMap();
 const OVERVIEWS = new WeakMap();   // the course map view's whole-course picture, per map and theme
+/** The course's tile set, with NOTHING painted yet (the course map view: zoomed out it draws the
+ *  overview, zoomed in it paints the tiles it shows; painting hole 1's first cost about 1.3 s). */
+function courseTiles(hole, theme) {
+  let byTheme = COURSE_MAPS.get(hole.map);
+  if (!byTheme) COURSE_MAPS.set(hole.map, byTheme = new Map());
+  const key = theme || '';
+  if (!byTheme.has(key)) byTheme.set(key, buildTiledMap(hole.map, theme));
+  return byTheme.get(key);
+}
 function mapFor(hole, theme) {
   if (!hole.map) return buildMap(hole, theme);
   let byTheme = COURSE_MAPS.get(hole.map);
@@ -937,6 +947,21 @@ class GolfGame {
     const course = opts.course || this.course;
     const courseId = course.id;
     if (!opts.maxH && strip._gfMaxH) opts = { ...opts, maxH: strip._gfMaxH };
+    // The pictures this phone kept from an earlier visit, read once per course version (before any is
+    // painted, so a kept one is never drawn again). Usually a few milliseconds.
+    const prefix = picPrefix(course);
+    if (!this._picsRead) this._picsRead = new Map();
+    if (prefix && !this._picsRead.has(prefix)) {
+      const p = loadPics(prefix).catch(() => new Map()).then((m) => {
+        for (const [k, bmp] of m) { const key = `${courseId}:${k}`; if (!this._stripCache.has(key)) this._stripCache.set(key, bmp); }
+        p.done = true;
+      });
+      this._picsRead.set(prefix, p);
+    }
+    if (prefix && !this._picsRead.get(prefix).done) {
+      this._picsRead.get(prefix).then(() => { if (!this.destroyed && strip.isConnected) this._paintHoleStrip(strip, opts); });
+      return;
+    }
 
     const paint = (cv) => {
       if (this.destroyed || !cv.isConnected || cv.dataset.painted) return;
@@ -945,24 +970,26 @@ class GolfGame {
       const i = +cv.dataset.holeArt;
       const hole = course.holes[i];
       if (!hole) return;
-      // A course loaded only when picked: its pictures are drawn once it has arrived.
-      if (!courseReady(course)) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = Math.round(r.width * dpr); const H = Math.round(r.height * dpr);
+      const key = `${courseId}:${i}:${W}x${H}`;
+      // A course loaded only when picked: its pictures are drawn once it has arrived, unless this phone
+      // kept them from an earlier visit (`pic-store.js`, 2026-12-10: they showed blank for about 1 s).
+      if (!this._stripCache.has(key) && !courseReady(course)) {
         if (!strip._gfWait) {
           strip._gfWait = true;
           ensureCourse(course).then(() => { strip._gfWait = false; if (!this.destroyed && strip.isConnected) this._paintHoleStrip(strip, opts); }, () => { strip._gfWait = false; });
         }
         return;
       }
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      cv.width = Math.round(r.width * dpr);
-      cv.height = Math.round(r.height * dpr);
+      cv.width = W;
+      cv.height = H;
       const ctx = cv.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       const pal = paletteFor(course.theme);
       ctx.fillStyle = pal.heavyRough;
       ctx.fillRect(0, 0, cv.width, cv.height);
 
-      const key = `${courseId}:${i}:${cv.width}x${cv.height}`;
       let thumb = this._stripCache.get(key);
       if (!thumb) {
         const pic = ownPicture(hole);
@@ -983,6 +1010,7 @@ class GolfGame {
         // `map` goes out of scope here and its ~264x1128 canvas with it. Holding it would be the
         // whole cost this cache exists to avoid.
         this._stripCache.set(key, thumb);
+        savePic(prefix, `${i}:${cv.width}x${cv.height}`, thumb);
       }
       ctx.drawImage(thumb, (cv.width - thumb.width) / 2, (cv.height - thumb.height) / 2);
       // ITS NUMBER, top left (2026-12-03, the review: "The thumbnails have no numbers").
@@ -4037,7 +4065,7 @@ class GolfGame {
     const cv = el.querySelector('canvas');
     const ctx = cv.getContext('2d');
     const label = el.querySelector('.gf-mapview__label');
-    const tiled = mapFor(c.holes[0], c.theme);
+    const tiled = courseTiles(c.holes[0], c.theme);
     const mb = c.holes[0].map.bounds;
     const marks = c.holes.map((h) => ({ n: h.n, tee: holeToWorld(h.frame, h.tee[0], h.tee[1]), green: fromPlay && this.hole && this.hole.n === h.n && this.hole.pin
       ? holeToWorld(h.frame, this.hole.pin[0], this.hole.pin[1]) : holeToWorld(h.frame, h.pins[0][0], h.pins[0][1]) }));
@@ -4099,15 +4127,33 @@ class GolfGame {
     else if (opts.hole != null) frameHole(opts.hole, true);
     else V.cam = clamp({ x: (mb.minX + mb.maxX) / 2, y: (mb.minY + mb.maxY) / 2, ppy: V.minPpy });
     // The overview (the whole course, once) after the first frame, so the screen is up first.
-    setTimeout(() => {
-      if (this._mapView !== V) return;
-      const key = c.theme || '';
-      const cache = (OVERVIEWS.get(c.holes[0].map) || OVERVIEWS.set(c.holes[0].map, new Map()).get(c.holes[0].map));
-      if (!cache.has(key)) cache.set(key, buildOverview(c.holes[0].map, c.theme));
+    // KEPT ON THE PHONE (2026-12-10, Matt: "make both faster"; his iPhone showed "Loading" for about 2 s
+    // every time): the drawn overview is saved (`pic-store.js`, keyed by the course's version) and read
+    // back on every later visit, so only the first look at a course draws it.
+    const key = c.theme || '';
+    const cache = (OVERVIEWS.get(c.holes[0].map) || OVERVIEWS.set(c.holes[0].map, new Map()).get(c.holes[0].map));
+    const show = () => {
       V.overview = cache.get(key);
       const w = el.querySelector('.gf-mapview__wait'); if (w) w.remove();
       V.dirty = true;
+    };
+    const build = () => setTimeout(() => {
+      if (this._mapView !== V) return;
+      if (!cache.has(key)) {
+        const ov = buildOverview(c.holes[0].map, c.theme);
+        cache.set(key, ov);
+        savePic(picPrefix(c), `overview:${key}`, ov.canvas);
+      }
+      show();
     }, 30);
+    if (cache.has(key)) show();
+    else if (picPrefix(c)) {
+      loadPic(picPrefix(c), `overview:${key}`).then((bmp) => {
+        if (this._mapView !== V) return;
+        if (bmp && !cache.has(key)) cache.set(key, { canvas: bmp });
+        if (cache.has(key)) show(); else build();
+      }, build);
+    } else build();
     // Drag to move; two fingers to zoom; the wheel to zoom; a TAP on a hole's number or flag frames it.
     const pts = new Map();
     let pinch = null; let downAt = null; let movedPx = 0;

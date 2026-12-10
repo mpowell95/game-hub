@@ -4290,7 +4290,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok('...and the scorecard names the holes file it belongs with', BAY.v === bcMain.V && roundsSrc.includes('m.V !== c.v'));
   ok('...and a hole, a resume, the pictures, and a challenge all wait for it',
     /_enterHole\(\) \{\n[^\n]*\n[^\n]*\n\s*if \(!courseReady\(this\.course\)\)/.test(uiSrc) && /if \(!courseReady\(sv\.course\)\)/.test(uiSrc)
-    && /if \(!courseReady\(course\)\)/.test(uiSrc) && /await ensureCourse\(c\)/.test(uiSrc));
+    && /if \((?:!this\._stripCache\.has\(key\) && )?!courseReady\(course\)\)/.test(uiSrc) && /await ensureCourse\(c\)/.test(uiSrc));
   // The cup is DRAWN bigger than it catches (Matt: "draw it bigger so it's easy to see at any zoom").
   const rn = fs.readFileSync(new URL('./render.js', import.meta.url), 'utf8');
   ok('the cup is drawn at CUP_DRAW_YD, at least 4 px', /cupR = Math\.max\(4, CUP_DRAW_YD \* cam\.ppy\)/.test(rn));

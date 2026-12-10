@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1757';
+const CACHE = 'game-hub-v1758';
 
 const ASSETS = [
   './',
@@ -613,6 +613,7 @@ const ASSETS = [
   './golf/js/mp-ui.js',
   './golf/js/alert.js',
   './golf/js/wind-fx.js',
+  './golf/js/pic-store.js',
   './golf/courses/pinevalley.js',
   './golf/courses/bayclub.js',
   './golf/courses/bayclub-map.js',
@@ -1369,7 +1370,7 @@ const REST_MANIFEST = {
   './golf/': '0e376208dc',
   './golf/index.html': '0e376208dc',
   './golf/css/golf.css': 'b49c086012',
-  './golf/js/ui.js': '123e189e70',
+  './golf/js/ui.js': '0c7b875f40',
   './golf/js/strings.js': '329f1a0257',
   './golf/js/holes.js': 'da707c46de',
   './golf/js/world.js': '435c232ce1',
@@ -1389,6 +1390,7 @@ const REST_MANIFEST = {
   './golf/js/mp-ui.js': '24a6645a2b',
   './golf/js/alert.js': '266a8282ad',
   './golf/js/wind-fx.js': 'c03e4c59d3',
+  './golf/js/pic-store.js': '29b9584f3c',
   './golf/courses/pinevalley.js': 'aabb5248b9',
   './golf/courses/bayclub.js': '28382ef84c',
   './golf/courses/bayclub-map.js': 'd2f41c7bfd',
