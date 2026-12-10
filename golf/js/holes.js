@@ -108,6 +108,26 @@ export function polyOf(surface, hole) {
   return surface.poly === 'green' ? hole.green.poly : surface.poly;
 }
 
+/** IS THIS POINT ON A CART PATH? (2026-12-10, Matt: "Just be a much bigger bounce anytime the ball hits a cart
+ *  path"). The paths are `decor` shapes of kind 'path' (drawn, and until now read by nothing at play time); a real
+ *  course carries a few hundred, so each hole keeps their boxes and a point tests only the ones it is inside. */
+const PATHS = new WeakMap();
+export function pathAt(hole, x, y) {
+  if (!hole || !Array.isArray(hole.decor)) return false;
+  let ps = PATHS.get(hole);
+  if (!ps) {
+    ps = [];
+    for (const d of hole.decor) if (d && d.kind === 'path' && Array.isArray(d.poly) && d.poly.length >= 3) ps.push({ poly: d.poly, box: bboxOf(d.poly) });
+    PATHS.set(hole, ps);
+  }
+  for (const p of ps) {
+    const b = p.box;
+    if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
+    if (pointInPoly([x, y], p.poly)) return true;
+  }
+  return false;
+}
+
 /** What is the ball lying on? The LAST surface polygon containing the point wins, so the same
  *  ordering drives the paint and the lie - what the player sees is what they are standing on.
  *  Anything no polygon covers is `hole.base`. */

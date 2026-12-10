@@ -23,7 +23,32 @@ export function leafCount(mph) {
 
 /** The mockup was drawn on a 402 x 874 phone; bigger screens get proportionally more. */
 const REF_AREA = 402 * 874;
-const LEAF_COLS = ['#d9c25a', '#a8c84a', '#c98a3a', '#e6d98a'];
+// Fill, then the darker vein and stem of the same leaf (autumn yellow, green, orange, red-brown).
+const LEAF_COLS = [['#e0c44e', '#8a7420'], ['#8fbf3f', '#4d7a1c'], ['#d98a32', '#8a4d12'], ['#c75a2e', '#7a2f12']];
+
+/** ONE LEAF, LOOKING LIKE A LEAF (2026-12-10, Matt: "the leaves blowing in heavy wind need to look a bit more like
+ *  leaves"; they were plain ovals). A pointed blade (two curves meeting at a tip), a notch-free round base, a stem
+ *  sticking out of the base, and a centre vein with two side veins. Drawn about the origin, tip along +x, `sz` = half
+ *  its length; the caller has already moved, turned, and flattened the canvas. */
+export function leafPath(ctx, sz) {
+  const w = sz * 0.58;
+  ctx.beginPath();
+  ctx.moveTo(sz, 0);                                             // the tip
+  ctx.bezierCurveTo(sz * 0.35, -w, -sz * 0.55, -w, -sz * 0.8, 0);  // one edge, back to the base
+  ctx.bezierCurveTo(-sz * 0.55, w, sz * 0.35, w, sz, 0);           // the other edge, out to the tip
+  ctx.closePath();
+}
+function drawLeaf(ctx, sz, fill, vein) {
+  ctx.fillStyle = fill; leafPath(ctx, sz); ctx.fill();
+  ctx.strokeStyle = vein; ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(1, sz * 0.16);
+  ctx.beginPath(); ctx.moveTo(-sz * 1.35, 0); ctx.lineTo(sz * 0.7, 0); ctx.stroke();   // stem and centre vein
+  ctx.lineWidth = Math.max(0.8, sz * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.25, 0); ctx.lineTo(sz * 0.1, -sz * 0.3); ctx.moveTo(-sz * 0.25, 0); ctx.lineTo(sz * 0.1, sz * 0.3);
+  ctx.moveTo(sz * 0.2, 0); ctx.lineTo(sz * 0.48, -sz * 0.2); ctx.moveTo(sz * 0.2, 0); ctx.lineTo(sz * 0.48, sz * 0.2);
+  ctx.stroke();
+}
 
 /** One wind layer per play screen. `draw(ctx, viewW, viewH, mph, dirRad, dt)`: dirRad is the SCREEN
  *  direction the wind blows, clockwise from straight up (the HUD arrow's own angle). `reduced` thins it. */
@@ -56,7 +81,7 @@ export function makeWindFx() {
       while (streaks.length < nS) { const s = { life: rnd() * 1.4, len: L0 + rnd() * L0, ph: rnd() * 6 }; spawn(s, span, true); streaks.push(s); }
       streaks.length = nS;
       while (leaves.length < nL) {
-        const l = { r: rnd() * 6, vr: 2 + rnd() * 5, c: LEAF_COLS[Math.floor(rnd() * 4)], ph: rnd() * 6, sz: 6 + rnd() * 4 };
+        const l = { r: rnd() * 6, vr: 2 + rnd() * 5, c: LEAF_COLS[Math.floor(rnd() * 4)], ph: rnd() * 6, sz: 8 + rnd() * 4 };
         spawn(l, span, true); leaves.push(l);
       }
       leaves.length = nL;
@@ -93,8 +118,8 @@ export function makeWindFx() {
         const [x, y] = at(l.u, l.v);
         if (x < -20 || y < -20 || x > viewW + 20 || y > viewH + 20) continue;
         ctx.save(); ctx.translate(x, y); ctx.rotate(l.r); ctx.scale(1, Math.abs(Math.cos(l.r * 1.7)) * 0.8 + 0.2);
-        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(2, 5, l.sz, l.sz * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = l.c; ctx.beginPath(); ctx.ellipse(0, 0, l.sz, l.sz * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save(); ctx.translate(2, 5); ctx.fillStyle = 'rgba(0,0,0,0.25)'; leafPath(ctx, l.sz); ctx.fill(); ctx.restore();
+        drawLeaf(ctx, l.sz, l.c[0], l.c[1]);
         ctx.restore();
       }
       ctx.restore();
