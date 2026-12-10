@@ -4168,7 +4168,11 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok('[KNOWN-BUG PROBE] the aim and club buttons during the camera move re-aim it at the new landing spot, keeping the camera where it is; they never end it',
     /this\.aimRad = next;\s*this\._followAim\(\);/.test(uiSrc) && /this\._syncTempo\(\);\s*this\._followAim\(\);/.test(uiSrc)
     && !/_nudgeAim\([^)]*\) \{[^}]*_endIntro/.test(uiSrc) && !/_stepClub\([^)]*\) \{[^}]*_endIntro/.test(uiSrc)
-    && /it\.from = \[\(sx - to\[0\] \* e\) \/ \(1 - e\), \(sy - to\[1\] \* e\) \/ \(1 - e\)\];/.test(uiSrc) && /this\.intro\.e = e;/.test(uiSrc));
+    && /it\.from = \[\(sx - to\[0\] \* e\) \/ \(1 - e\), \(sy - to\[1\] \* e\) \/ \(1 - e\)\];/.test(uiSrc) && /this\.intro\.e = e;/.test(uiSrc)
+    // ...and near the end it starts a fresh glide, never a jump (review of v1751: held aim in the last 0.2 s moved the
+    // camera 11-12 yd in one frame). The frame-by-frame check is tools/test-golf-camera-follow.cjs (browser).
+    && /if \(it\.out \|\| left < FOLLOW_MIN_MS\) \{\s*it\.from = \[sx, sy\];/.test(uiSrc) && /const FOLLOW_MIN_MS = \d{3};/.test(uiSrc)
+    && !/e < 0\.999/.test(uiSrc));
   // THE PLAYER HAS TAKEN OVER (2026-12-09, Matt's recording: he pressed aim during the look after his drive, the camera
   // came home, then flew off to the landing zone again by itself; "I don't like how the screen moves around randomly").
   { const held = (name) => new RegExp(name + '\\([^)]*\\) \\{[\\s\\S]{0,200}?this\\._holdCam\\(\\);[\\s\\S]{0,40}?this\\._endIntro\\(\\);').test(uiSrc);
