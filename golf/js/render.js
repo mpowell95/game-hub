@@ -2127,7 +2127,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
     const lift = Math.round((st.height || 0) * cam.ppy * 0.55);
     if (lift > 1) {
       ctx.fillStyle = pal.shadow;
-      ctx.fillRect(bx - 2, by - 2, 4, 4);
+      pixelDisc(ctx, bx, by, 4);
     }
     // SINKING (2026-12-05, Matt: "It should sink in the water. But it's gotta show me that it actually went
     // in"): through `st.splash.sink` 0..1 the ball gets smaller and fades into the water, a dark ring at its rim.
@@ -2137,15 +2137,33 @@ export function drawFrame(ctx, map, hole, cam, st) {
       ctx.save();
       ctx.globalAlpha = 1 - sink;
       ctx.fillStyle = pal.ball;
-      ctx.fillRect(bx - sz / 2, by - sz / 2, sz, sz);
+      pixelDisc(ctx, bx, by, sz);
       ctx.restore();
     } else {
       ctx.fillStyle = pal.ball;
-      ctx.fillRect(bx - 3, by - lift - 3, 6, 6);
+      pixelDisc(ctx, bx, by - lift, BALL_PX);
     }
   }
 
   ctx.restore();
+}
+
+/** THE BALL IS A PIXEL CIRCLE (2026-12-10, Matt: "make the ball a little circular. It's a perfect square right now. I
+ *  want it to look pixelated to match the theme of the game, but I don't want it to be a perfect square"): `d` rows
+ *  of whole pixels, each as wide as the circle at its middle (half-width floored after +0.25), so 6 px is rows
+ *  2 / 4 / 6 / 6 / 4 / 2 and 4 px is 2 / 4 / 4 / 2: stepped corners, no square, no smooth arc. Same 6 px as before. */
+export const BALL_PX = 6;
+export function pixelDiscRows(d) {
+  const n = Math.max(1, Math.round(d)); const r = n / 2; const rows = [];
+  for (let i = 0; i < n; i++) {
+    const y = i + 0.5 - r;
+    rows.push(n <= 2 ? n : 2 * Math.max(1, Math.floor(Math.sqrt(Math.max(0, r * r - y * y)) + 0.25)));
+  }
+  return rows;
+}
+function pixelDisc(ctx, cx, cy, d) {
+  const rows = pixelDiscRows(d); const top = Math.round(cy - rows.length / 2); const x0 = Math.round(cx);
+  rows.forEach((w, i) => ctx.fillRect(x0 - w / 2, top + i, w, 1));
 }
 
 /** A darker shade of a colour, as a fraction of its own brightness. */

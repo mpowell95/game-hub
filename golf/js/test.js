@@ -2440,9 +2440,14 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
   const N = 24;
   for (const c of COURSES) {
     st = { putts: 0 };
+    // ACES AND ALBATROSSES, printed (2026-12-10, Matt: "Has any robot tester you've played gotten a hole in one or albatros?").
+    const rare = { ace: [], albatross: [], eagle: 0 };
     const vp = c.holes.map((h) => {
       let sum = 0; let cap = 0;
-      for (let i = 0; i < N; i++) { const v = play(h, h.n * 7919 + i * 104729); sum += v; if (v >= 14) cap++; }
+      for (let i = 0; i < N; i++) {
+        const v = play(h, h.n * 7919 + i * 104729); sum += v; if (v >= 14) cap++;
+        if (v === 1) rare.ace.push(h.n); else if (v <= h.par - 3) rare.albatross.push(h.n); else if (v === h.par - 2) rare.eagle++;
+      }
       if (process.env.GF_PERHOLE && cap) console.log('    ' + c.id + ' ' + h.n + ': ' + cap + '/' + N + ' runs hit the 14-shot ceiling');
       return sum / N - h.par;
     });
@@ -2451,6 +2456,7 @@ console.log('\n-- 15c. the courses get harder as the round goes on --');
     console.log(`  ${c.id} blocks 1-3..16-18: ${blocks.map((b) => (b >= 0 ? '+' : '') + b.toFixed(1)).join('  ')}`);
     const perHole = vp.reduce((a, v) => a + v, 0) / vp.length;
     console.log(`  ${c.id}: ${(perHole >= 0 ? '+' : '') + perHole.toFixed(2)} a hole, ${(st.putts / (vp.length * N)).toFixed(2)} putts a hole`);
+    console.log(`  ${c.id}: ${rare.ace.length} hole(s) in one${rare.ace.length ? ' (holes ' + rare.ace.join(', ') + ')' : ''}, ${rare.albatross.length} albatross(es)${rare.albatross.length ? ' (holes ' + rare.albatross.join(', ') + ')' : ''}, ${rare.eagle} eagle(s) in ${c.holes.length * N} holes played`);
 
     // NOT a monotonic assertion. A course whose every block is harder than the last by a measurable
     // margin would need eighteen holes tuned against a probe rather than designed, and the probe
@@ -4151,12 +4157,18 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
       && /if \(this\._courseAdminOnly\(courseId\)\) return this\._courseTester\(courseId, this\._myCode\(\)\);/.test(uiSrc)); }
   ok('the flyover starts on the golfer (the address view) and ends on the landing zone, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
   ok('a new hole holds on the golfer 250 ms before the move (2026-12-10, Matt: "Reduce that time by 75%"; was 1000)', /const INTRO_HOLD_MS = 250;/.test(uiSrc));
-  ok('...a tap or control during the move goes straight home (no arrived flag)', (uiSrc.match(/this\._endIntro\(\);/g) || []).length >= 4);
+  ok('...a tap on the course or a swing during the move goes straight home (no arrived flag)', /skipOnTap = !!this\.anim;\s*this\._holdCam\(\);\s*this\._endIntro\(\);/.test(uiSrc) && /this\._holdCam\(\);\s*this\._endIntro\(\);\s*\/\/ THE LESSON CAN HOLD THE SWING/.test(uiSrc));
+  // AIMING STEERS THE MOVE (2026-12-10, Matt: "If I click the left or right aim button, the whole thing shorts and it
+  // glitches back to focus on the character. It makes the game look buggy and terrible").
+  ok('[KNOWN-BUG PROBE] the aim and club buttons during the camera move re-aim it at the new landing spot, keeping the camera where it is; they never end it',
+    /this\.aimRad = next;\s*this\._followAim\(\);/.test(uiSrc) && /this\._syncTempo\(\);\s*this\._followAim\(\);/.test(uiSrc)
+    && !/_nudgeAim\([^)]*\) \{[^}]*_endIntro/.test(uiSrc) && !/_stepClub\([^)]*\) \{[^}]*_endIntro/.test(uiSrc)
+    && /it\.from = \[\(sx - to\[0\] \* e\) \/ \(1 - e\), \(sy - to\[1\] \* e\) \/ \(1 - e\)\];/.test(uiSrc) && /this\.intro\.e = e;/.test(uiSrc));
   // THE PLAYER HAS TAKEN OVER (2026-12-09, Matt's recording: he pressed aim during the look after his drive, the camera
   // came home, then flew off to the landing zone again by itself; "I don't like how the screen moves around randomly").
   { const held = (name) => new RegExp(name + '\\([^)]*\\) \\{[\\s\\S]{0,200}?this\\._holdCam\\(\\);[\\s\\S]{0,40}?this\\._endIntro\\(\\);').test(uiSrc);
     ok('[KNOWN-BUG PROBE] once the ball is at rest, a touch on aim, club, Swing, or the course stops every automatic camera move until the next shot',
-      held('_nudgeAim') && held('_stepClub') && held('_tap') && /skipOnTap = !!this\.anim;\s*this\._holdCam\(\);\s*this\._endIntro\(\);/.test(uiSrc)
+      /_nudgeAim\([^)]*\) \{\s*if \(this\.anim[^\n]*\n\s*this\._holdCam\(\);/.test(uiSrc) && /_stepClub\([^)]*\) \{\s*if \(this\.anim[^\n]*\n\s*this\._holdCam\(\);/.test(uiSrc) && held('_tap') && /skipOnTap = !!this\.anim;\s*this\._holdCam\(\);\s*this\._endIntro\(\);/.test(uiSrc)
       && /_holdCam\(\) \{\s*if \(this\.anim\) return;\s*this\.camHeld = true;\s*this\.lookAt = 0;/.test(uiSrc)
       && /!this\.dragging && !this\.camHeld/.test(uiSrc)
       && /_fire\(\) \{\s*this\.camHeld = false;/.test(uiSrc) && (uiSrc.match(/this\.camHeld = false;/g) || []).length === 2); }
