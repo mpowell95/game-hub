@@ -4150,6 +4150,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
       /!ui\._courseAdminOnly\(c\.id\)\s*\|\| \(\(ui\._isDev\(\) \|\| !ui\._courseTesting\(c\.id\)\) && ui\._courseTester\(c\.id, them && them\.code\)\)/.test(mpUiSrc)
       && /if \(this\._courseAdminOnly\(courseId\)\) return this\._courseTester\(courseId, this\._myCode\(\)\);/.test(uiSrc)); }
   ok('the flyover starts on the golfer (the address view) and ends on the landing zone, held there as a free look', /this\.intro\.to = \[this\.cam\.x, this\.cam\.y\];\s*\/\/[^\n]*\n\s*this\._aimCamera\(true\);\s*this\.intro\.from = /.test(uiSrc) && /if \(q >= 1\) this\._endIntro\(true\)/.test(uiSrc) && /this\.previewDx = to\[0\] - this\.cam\.x/.test(uiSrc));
+  ok('a new hole holds on the golfer 250 ms before the move (2026-12-10, Matt: "Reduce that time by 75%"; was 1000)', /const INTRO_HOLD_MS = 250;/.test(uiSrc));
   ok('...a tap or control during the move goes straight home (no arrived flag)', (uiSrc.match(/this\._endIntro\(\);/g) || []).length >= 4);
   // THE PLAYER HAS TAKEN OVER (2026-12-09, Matt's recording: he pressed aim during the look after his drive, the camera
   // came home, then flew off to the landing zone again by itself; "I don't like how the screen moves around randomly").

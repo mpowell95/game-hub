@@ -38,7 +38,7 @@ function mapFor(hole, theme) {
   const key = theme || '';
   if (!byTheme.has(key)) byTheme.set(key, buildTiledMap(hole.map, theme));
   const m = byTheme.get(key);
-  // The opening flyover starts on the GOLFER and holds there a second (INTRO_HOLD_MS; 2026-12-04, Matt:
+  // The opening flyover starts on the GOLFER and holds there a moment (INTRO_HOLD_MS; 2026-12-04, Matt:
   // "Show the golfer, then move the camera to the landing zone"): only the tiles around the tee are
   // painted before the hole shows; the rest follow one at a time, nearest the middle of the hole first,
   // so the way to the green is ready as the camera travels (2026-12-03: painting the whole hole first
@@ -215,7 +215,9 @@ const WINDUP_MS = 850;
  *  move that starts at full speed is over before a player registers what they were shown, which
  *  is how the old 3D build's flyover managed to be invisible while playing correctly every time.
  *  A tap skips it, same as the flight. */
-const INTRO_HOLD_MS = 1000;
+// 250 ms (2026-12-10, Matt: "The pause for when it goes to a new hole and before it moves to the landing zone of my
+// shot is about a full second too long. Reduce that time by 75%"): was 1000.
+const INTRO_HOLD_MS = 250;
 const INTRO_MOVE_MS = 2600;
 // AFTER EVERY SHOT TOO (2026-12-04, Matt: "It shows the ball stop rolling, then shows your guys there. But
 // the camera should again move to the new landing zone automatically"): once the ball is at rest the
