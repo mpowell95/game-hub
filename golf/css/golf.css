@@ -559,7 +559,6 @@
   box-shadow: 0 0 0 4px #10220f, 0 10px 0 -2px rgba(0, 0, 0, .35);
 }
 .gf-root .gf-sign b { font-size: 38px; line-height: 1.05; font-weight: 900; color: #fff; letter-spacing: .02em; text-wrap: balance; }
-.gf-root .gf-sign span { font-size: 17px; font-weight: 800; color: #ffce3a; letter-spacing: .04em; }
 .gf-root .gf-sign i { width: 12px; height: 34px; background: #5a3d22; box-shadow: 0 0 0 4px #10220f; margin-top: 4px; z-index: -1; }
 @keyframes gf-sign {
   0% { opacity: 0; transform: translateY(-10px); }
