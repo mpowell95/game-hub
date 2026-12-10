@@ -389,6 +389,9 @@ function writeSave(sv) {
  *  twice its size - Matt: "the club image and the club name 'driver' take up less than half of the
  *  space the box takes up. fix it by filling the box." */
 
+/** The courses built from the real ground (OpenStreetMap, lidar): the course sign says so. */
+const REAL_COURSES = new Set(['bayclub', 'freshpond', 'worcester']);
+
 class GolfGame {
   constructor(container) {
     this.container = container;
@@ -1291,6 +1294,7 @@ class GolfGame {
     this.newBest = false;
     this.settings.lastRound = roundId;
     saveSettings(this.settings);
+    this._signNext = true;   // the course's name, going into the round's first hole (`_showCourseSign`)
     this._enterHole();
   }
 
@@ -1379,6 +1383,9 @@ class GolfGame {
     // A hole's result card is shown 700 ms after the ball drops: only if that hole is still the one
     // on screen (2026-12-03 playtest: a new hole started inside the 700 ms got "Holed in 1" over it).
     this._holeSeq = (this._holeSeq || 0) + 1;
+    // The course sign is for a round's first hole only: its starters set `_signNext` just before this call (kept
+    // across the wait for a course still loading, above), and the first frame of the opening look shows it.
+    this._signDue = !!this._signNext; this._signNext = false;
     this._setMpBack(null);
     this._dropStripObs();
     this.trace = null; this.lastFrom = null;
@@ -2863,6 +2870,21 @@ class GolfGame {
 
   /** The no-choice case: name what happened and clear itself. There is no button because there is
    *  nothing to decide - a ball in the lake cannot be played from the lake. */
+  /** THE COURSE SIGN (2026-12-10, Matt: Joe, a few holes into his first Fresh Pond challenge, texted to ask whether
+   *  the course was Fresh Pond; "make a sign or screen or something that clearly shows the name of the course in big
+   *  letters going into the first hole of an accepted challenge. Maybe other places too"). The course's name on a
+   *  sign over the first hole's opening look, for each player's first hole of a challenge and a solo round's first
+   *  hole; a real course says so under it. It clears itself, takes no taps, and never shows on a resume. */
+  _showCourseSign() {
+    const c = this.course;
+    if (!c || !this.rootEl || this.tutorialRun || !COURSES.some((k) => k.id === c.id)) return;
+    const el = document.createElement('div');
+    el.className = 'gf-sign';
+    el.innerHTML = `<div class="gf-sign__board"><b>${esc(t(`course_${c.id}`))}</b>${REAL_COURSES.has(c.id) ? `<span>${esc(t('sign_real'))}</span>` : ''}</div><i></i>`;
+    this.rootEl.appendChild(el);
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 3600);
+  }
+
   _showBanner(name, sub) {
     const el = document.createElement('div');
     el.className = 'gf-banner';
@@ -3318,6 +3340,7 @@ class GolfGame {
     if (this.intro) {
       if (!this.intro.t0) {
         this.intro.t0 = now;
+        if (this._signDue) { this._signDue = false; this._showCourseSign(); }
         // Where it ends: THE LANDING ZONE, the aim ladder's 100 % dot (the 4th white dot) centred,
         // at the play view's width (2026-12-04, Matt: "I wanted the landing zone. The 100% power,
         // 4th white dot, should be centered when the camera movement is finished. You don't need
@@ -4283,6 +4306,8 @@ class GolfGame {
     const rest = MP.restOf(g, mp.side);
     mp.logged = rest ? rest.s : 0;
     this.screen = 'mpplay';
+    // THE COURSE'S NAME, going into this player's FIRST hole of the challenge (`_showCourseSign`).
+    this._signNext = !rest && !this.scores.some((v) => Number.isFinite(v));
     this._enterHole();
     if (rest) {
       this.ball = [rest.x, rest.y];
@@ -4509,7 +4534,8 @@ class GolfGame {
         <h2 class="gf-mp-title"><span aria-hidden="true">${esc(mp.them.emoji)}</span> ${esc(mp.them.name)}</h2>
       </div>
       <div class="gf-mp-body">
-        <p class="gf-mp-vs">${esc(this.MPUI.roundLine(g.course, g.round) + (g.mt ? ` · ${t('mp_fmt_match')}` : ''))}</p>
+        ${COURSES.some((k) => k.id === g.course) ? `<p class="gf-mp-course">${esc(t(`course_${g.course}`))}</p>` : ''}
+        <p class="gf-mp-vs">${esc((COURSES.some((k) => k.id === g.course) ? t('holes_range', { range: roundRange(roundById(g.round)) }) : this.MPUI.roundLine(g.course, g.round)) + (g.mt ? ` · ${t('mp_fmt_match')}` : ''))}</p>
         ${this.MPUI.scorecardHTML(seq.holes, [
     { name: this._myName(), scores: seq.scores(mp.side), mine: true },
     { name: mp.them.name, scores: seq.scores(otherSide) },

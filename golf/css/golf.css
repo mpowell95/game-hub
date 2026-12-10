@@ -544,6 +544,36 @@
 .gf-root .gf-drop__actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .gf-root .gf-drop__actions .gf-btn { width: 100%; }
 
+/* THE COURSE SIGN (2026-12-10, Matt: "clearly shows the name of the course in big letters going into the first
+   hole"): a clubhouse sign on a post over the first hole's opening look. No taps; it clears itself. */
+.gf-root .gf-sign {
+  position: absolute; left: 0; right: 0; top: calc(var(--gh-st, env(safe-area-inset-top)) + 172px); z-index: 6;
+  display: flex; flex-direction: column; align-items: center;
+  pointer-events: none; text-align: center;
+  animation: gf-sign 3.5s ease-out forwards;
+}
+.gf-root .gf-sign__board {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  max-width: calc(100% - 40px); padding: 14px 22px 15px;
+  background: #1d4a2c; border: 4px solid #f4ecd6; border-radius: 6px;
+  box-shadow: 0 0 0 4px #10220f, 0 10px 0 -2px rgba(0, 0, 0, .35);
+}
+.gf-root .gf-sign b { font-size: 38px; line-height: 1.05; font-weight: 900; color: #fff; letter-spacing: .02em; text-wrap: balance; }
+.gf-root .gf-sign span { font-size: 17px; font-weight: 800; color: #ffce3a; letter-spacing: .04em; }
+.gf-root .gf-sign i { width: 12px; height: 34px; background: #5a3d22; box-shadow: 0 0 0 4px #10220f; margin-top: 4px; z-index: -1; }
+@keyframes gf-sign {
+  0% { opacity: 0; transform: translateY(-10px); }
+  9% { opacity: 1; transform: translateY(0); }
+  82% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gf-root .gf-sign { animation: gf-sign-plain 3.5s steps(1) forwards; }
+  @keyframes gf-sign-plain { 0% { opacity: 1; } 99% { opacity: 1; } 100% { opacity: 0; } }
+}
+/* The course's name on the challenge card, on its own line above the holes. */
+.gf-root .gf-mp-course { margin: 0; font-size: 26px; line-height: 1.1; font-weight: 900; text-align: center; text-shadow: var(--gf-tshadow); }
+
 /* The banner is the no-choice case: it names what happened, then clears itself. No button,
    because there is nothing to decide - you cannot play a ball that is in the lake. */
 .gf-root .gf-banner {
