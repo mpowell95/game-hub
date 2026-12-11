@@ -71,6 +71,23 @@
   .lt .step span { color: #14233a; }
   .btn.wide { width: 100%; justify-content: center; margin-top: 4px; }
 
+
+  /* install sheet v2: pictures of where to tap */
+  .sheet h2 { margin-bottom: 14px; }
+  .st { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .pic { flex: 1; min-width: 0; height: 62px; border-radius: 14px; background: #16181d; border: 1px solid #454c5c;
+    display: flex; align-items: center; gap: 10px; padding: 0 12px; color: #fff; }
+  .pic svg { width: 28px; height: 28px; flex: 0 0 auto; stroke: #dfe5ee; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .pic.tb { justify-content: space-between; padding: 0 18px; }
+  .pic .url { flex: 1; min-width: 0; height: 38px; border-radius: 19px; background: #2c2f36; color: #dfe5ee; font-size: 15px;
+    display: flex; align-items: center; justify-content: center; }
+  .pic .dots { font-size: 22px; letter-spacing: 2px; color: #dfe5ee; font-weight: 800; }
+  .pic .row-t { flex: 1; font-size: 18px; font-weight: 600; color: #fff; white-space: nowrap; }
+  .ring { display: flex; align-items: center; justify-content: center; padding: 5px; border-radius: 12px;
+    outline: 3px solid #ffce3a; background: rgba(255, 206, 58, .16); }
+  .pic.hit { outline: 3px solid #ffce3a; outline-offset: -1px; background: #2c2f36; }
+  .ring svg, .hit svg { stroke: #fff; }
+
   .ph { height: 874px; } .card { top: 300px; }
   .pair { display: flex; gap: 14px; margin: 0 0 34px; }
   .pair img { width: 402px; height: 874px; border-radius: 26px; border: 1px solid #2a3850; display: block; }
@@ -116,25 +133,12 @@
     </div></div></figure></div>
 </div>
 <h1>Install sheet</h1><div class="row">
-<div class="pair"><figure><figcaption>iPhone, dark: now</figcaption><img src="now/sheet-dark.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div>
-      <h2>Get the app</h2>
-      <div class="step"><div class="n">1</div><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg><span>Share</span></div>
-      <div class="step"><div class="n">2</div><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg><span>Add to Home Screen</span></div>
-    </div></div></figure></div>
-<div class="pair"><figure><figcaption>iPhone, Spanish: now</figcaption><img src="now/sheet-es.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div>
-      <h2>Instala la app</h2>
-      <div class="step"><div class="n">1</div><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg><span>Compartir</span></div>
-      <div class="step"><div class="n">2</div><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg><span>Añadir a pantalla de inicio</span></div>
-    </div></div></figure></div>
-<div class="pair"><figure><figcaption>iPhone, light: now</figcaption><img src="now/sheet-light.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph lt"><div class="sheet"><div class="x">×</div>
-      <h2>Get the app</h2>
-      <div class="step"><div class="n">1</div><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg><span>Share</span></div>
-      <div class="step"><div class="n">2</div><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg><span>Add to Home Screen</span></div>
-    </div></div></figure></div>
-<div class="pair"><figure><figcaption>Android: now</figcaption><img src="now/sheet-android.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div>
-      <h2>Get the app</h2>
-      <div class="btn wide">Install</div>
-    </div></div></figure></div>
+<div class="pair"><figure><figcaption>iPhone, Safari: now</figcaption><img src="now/sheet-safari.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic tb"><svg viewBox="0 0 32 32"><path d="M20 6l-10 10 10 10"/></svg><svg viewBox="0 0 32 32" style="opacity:.4"><path d="M12 6l10 10-10 10"/></svg><span class="ring"><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg></span><svg viewBox="0 0 32 32"><path d="M16 9c-3-2-7-2-11-1v17c4-1 8-1 11 1 3-2 7-2 11-1V8c-4-1-8-1-11 1zM16 9v17"/></svg><svg viewBox="0 0 32 32"><rect x="5" y="10" width="17" height="17" rx="4"/><path d="M11 6h12a4 4 0 0 1 4 4v12"/></svg></div></div><div class="st"><div class="n">2</div><div class="pic hit"><span class="row-t">Add to Home Screen</span><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg></div></div></div></div></figure></div>
+<div class="pair"><figure><figcaption>iPhone, Chrome: now</figcaption><img src="now/sheet-dark.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic"><span class="ring"><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg></span><span class="url">mpowell95.github.io</span><span class="dots">•••</span></div></div><div class="st"><div class="n">2</div><div class="pic hit"><span class="row-t">Add to Home Screen</span><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg></div></div></div></div></figure></div>
+<div class="pair"><figure><figcaption>Android, Chrome: now</figcaption><img src="now/sheet-android-menu.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic"><span class="url">mpowell95.github.io</span><span class="ring"><span class="dots" style="letter-spacing:0;line-height:1;writing-mode:vertical-rl">•••</span></span></div></div><div class="st"><div class="n">2</div><div class="pic hit"><svg viewBox="0 0 32 32"><rect x="8" y="3" width="16" height="26" rx="3"/><path d="M16 11v8M12 15h8"/></svg><span class="row-t">Add to Home screen</span></div></div></div></div></figure></div>
+<div class="pair"><figure><figcaption>Android, Chrome, one tap: now</figcaption><img src="now/sheet-android.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="btn wide">Add</div></div></div></figure></div>
+<div class="pair"><figure><figcaption>Spanish: now</figcaption><img src="now/sheet-es.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Añadir a inicio</h2><div class="st"><div class="n">1</div><div class="pic"><span class="ring"><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg></span><span class="url">mpowell95.github.io</span><span class="dots">•••</span></div></div><div class="st"><div class="n">2</div><div class="pic hit"><span class="row-t">Añadir a pantalla de inicio</span><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg></div></div></div></div></figure></div>
+<div class="pair"><figure><figcaption>Light: now</figcaption><img src="now/sheet-safari-light.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph lt"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic tb"><svg viewBox="0 0 32 32"><path d="M20 6l-10 10 10 10"/></svg><svg viewBox="0 0 32 32" style="opacity:.4"><path d="M12 6l10 10-10 10"/></svg><span class="ring"><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg></span><svg viewBox="0 0 32 32"><path d="M16 9c-3-2-7-2-11-1v17c4-1 8-1 11 1 3-2 7-2 11-1V8c-4-1-8-1-11 1zM16 9v17"/></svg><svg viewBox="0 0 32 32"><rect x="5" y="10" width="17" height="17" rx="4"/><path d="M11 6h12a4 4 0 0 1 4 4v12"/></svg></div></div><div class="st"><div class="n">2</div><div class="pic hit"><span class="row-t">Add to Home Screen</span><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg></div></div></div></div></figure></div>
 </div>
 <script>
   const bg = document.getElementById('bg');
