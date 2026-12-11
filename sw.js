@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1758';
+const CACHE = 'game-hub-v1759';
 
 const ASSETS = [
   './',
@@ -871,19 +871,19 @@ const SHELL_CACHE_FIRST = SHELL.filter((p) => !NETWORK_FIRST.includes(p));
 // __REST_MANIFEST_START__
 const REST_MANIFEST = {
   './manifest.webmanifest': 'cd3b726da1',
-  './css/hub.css': '042be6c9bc',
-  './css/name-gate.css': 'ed0001bef0',
+  './css/hub.css': 'd0c3a66372',
+  './css/name-gate.css': '605b1e93a9',
   './css/ui.css': '967c4f25e3',
   './js/hub.js': '7ee8e91856',
   './js/new-dock-log.js': '4d32e770a7',
-  './js/name-gate.js': '155a842e7d',
+  './js/name-gate.js': '7808b1dbc8',
   './js/signin-ask.js': '85f21e8a5d',
   './js/claim-repair.js': '9f3716576e',
   './js/signin-rules.js': 'fe9166aa6a',
   './js/name-gate-auto.js': '2c296ba493',
   './js/no-zoom.js': 'adf92fcd05',
   './js/sideways.js': '488a5d3ad5',
-  './js/a2hs.js': '0dd98205a9',
+  './js/a2hs.js': 'ac819d3cc7',
   './js/favorites.js': '42997e1b0d',
   './js/launcher-sort.js': '5687e93cca',
   './js/new-badge.js': '1187dd132d',
@@ -901,7 +901,7 @@ const REST_MANIFEST = {
   './js/tabbar-fix.js': 'ee9e1bf920',
   './js/desk-preview.js': 'c230b735be',
   './js/viewport.js': '756ba19ed9',
-  './js/strings.js': '86a193d222',
+  './js/strings.js': '809e3529f6',
   './js/profile-store.js': '33523b1fdd',
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',

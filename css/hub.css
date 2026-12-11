@@ -1079,3 +1079,38 @@ html.gh-deskview:not(.gh-ingame) .hub-dvexit {
   font-family: inherit; font-weight: 700; line-height: 1; font-size: calc(17px / var(--dv-s, 1)); padding: calc(12px / var(--dv-s, 1)) calc(20px / var(--dv-s, 1));
   border-radius: calc(24px / var(--dv-s, 1)); background: #1769d4; color: #fff; box-shadow: 0 calc(4px / var(--dv-s, 1)) calc(14px / var(--dv-s, 1)) rgba(0, 0, 0, 0.3);
 }
+
+/* Add to Home Screen, NEW LOOK (2026-12-11, js/a2hs.js showSheetV2; preview only until released;
+   docs/mockups/first-run). Stands out from the launcher (brighter surface, yellow top edge, darker scrim); each
+   step is a picture of the browser's own bar or menu row with the thing to tap ringed (a ring AND a tint, never
+   colour alone). The pictures keep the browser's dark chrome in both themes. */
+.hub-a2-v2 .hub-a2hs-scrim { background: rgba(4, 9, 20, 0.72); }
+.hub-a2-v2 .hub-a2hs-sheet { background: #fff; border-top: 4px solid #ffce3a; border-radius: 22px 22px 0 0; gap: 0;
+  padding: 20px 20px calc(24px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -14px 40px rgba(9, 24, 48, 0.4); }
+.hub-a2-v2 .hub-a2hs-title { margin: 0 48px 6px 0; padding: 0; font-size: 26px; line-height: 1.15; color: #14233a; }
+.hub-a2-v2 .hub-a2hs-close { top: 16px; right: 16px; width: 40px; height: 40px; font-size: 24px; background: #e3e9f3; color: #14233a; }
+.hub-a2-steps { list-style: none; margin: 0; padding: 0; }
+.hub-a2-steps li { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.hub-a2-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #ffce3a; color: #14233a; font-size: 17px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; }
+.hub-a2-pic { flex: 1 1 0; min-width: 0; height: 62px; border-radius: 14px; background: #16181d; border: 1px solid #454c5c;
+  display: flex; align-items: center; gap: 10px; padding: 0 12px; color: #fff; }
+.hub-a2-pic svg { flex: none; width: 28px; height: 28px; stroke: #dfe5ee; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.hub-a2-pic svg.fill { fill: #dfe5ee; stroke: none; }
+.hub-a2-pic svg.dim { opacity: 0.4; }
+.hub-a2-tb { justify-content: space-between; padding: 0 18px; }
+.hub-a2-url { flex: 1 1 0; min-width: 0; height: 38px; padding: 0 12px; border-radius: 19px; background: #2c2f36; color: #dfe5ee; font-size: 15px;
+  line-height: 38px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-a2-rowt { flex: 1 1 0; min-width: 0; font-size: 18px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-a2-ring { flex: none; display: flex; align-items: center; justify-content: center; padding: 5px; border-radius: 12px;
+  outline: 3px solid #ffce3a; background: rgba(255, 206, 58, 0.16); }
+.hub-a2-ring svg { stroke: #fff; }
+.hub-a2-ring svg.fill { fill: #fff; stroke: none; }
+.hub-a2-hit { outline: 3px solid #ffce3a; outline-offset: -1px; background: #2c2f36; }
+.hub-a2-hit svg { stroke: #fff; }
+.hub-a2-add { appearance: none; border: 0; width: 100%; min-height: 52px; margin-top: 10px; border-radius: 12px; background: var(--hub-accent); color: #fff;
+  font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+html.gh-dark .hub-a2-v2 .hub-a2hs-sheet { background: #22335a; box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.6); }
+html.gh-dark .hub-a2-v2 .hub-a2hs-title { color: #fff; }
+html.gh-dark .hub-a2-v2 .hub-a2hs-close { background: #3a4f7c; color: #fff; }
+html.gh-dark .hub-a2-add { background: #1769d4; }
