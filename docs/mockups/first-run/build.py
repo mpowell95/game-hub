@@ -41,7 +41,6 @@ frames=[
  ('iPhone, Chrome', sheet(T, step(1,chrome1)+step(2,ios2(T)))),
  ('Android, Chrome', sheet(T, step(1,andr1)+step(2,and2('Add to Home screen')))),
  ('Android, Chrome, one tap', sheet(T, '<div class="btn wide">Add</div>')),
- ('Spanish', sheet(TE, step(1,chrome1)+step(2,ios2('Añadir a pantalla de inicio')))),
  ('Light', sheet(T, step(1,safari1)+step(2,ios2(T)), True)),
 ]
 sec='<h1>Install sheet</h1>\n<div class="row">\n'+'\n'.join(f'  <figure><figcaption>{c}</figcaption>\n    {h}\n  </figure>' for c,h in frames)+'\n</div>\n\n'
@@ -58,16 +57,19 @@ extra='''
   .pair img { width: 402px; height: 874px; border-radius: 26px; border: 1px solid #2a3850; display: block; }
   .row { gap: 56px; }
 '''
-pairs=[('Name gate',[('Dark','now/gate-dark.png','Dark'),('Spanish','now/gate-es.png','Spanish_gate'),('Light','now/gate-light.png','Light_gate')]),
-       ('Already have an account',[('Code box','now/gate-dark.png','"Already have an account?" tapped'),('Name made today','now/gate-isyou.png','Name made today'),('Older name','now/gate-taken.png','Older name'),('Waiting for Allow','now/gate-wait.png','Waiting for Allow')]),
-       ('Install sheet',[('iPhone, Safari','now/sheet-safari.png','iPhone, Safari'),('iPhone, Chrome','now/sheet-dark.png','iPhone, Chrome'),
-        ('Android, Chrome','now/sheet-android-menu.png','Android, Chrome'),('Android, Chrome, one tap','now/sheet-android.png','Android, Chrome, one tap'),
-        ('Spanish','now/sheet-es.png','Spanish'),('Light','now/sheet-safari-light.png','Light')])]
+pairs=[('Name',[('1. First screen','now/gate-dark.png','First screen'),
+        ('2. "Already have an account?" tapped','now/gate-dark.png','"Already have an account?" tapped'),
+        ('3. Their name was made today','now/gate-isyou.png','Name made today'),
+        ('4. Their name is older','now/gate-taken.png','Older name'),
+        ('5. Waiting for Allow','now/gate-wait.png','Waiting for Allow')]),
+       ('Install sheet, after Play',[('6. iPhone, Safari','now/sheet-safari.png','iPhone, Safari'),('6. iPhone, Chrome','now/sheet-dark.png','iPhone, Chrome'),
+        ('6. Android, Chrome','now/sheet-android-menu.png','Android, Chrome'),('6. Android, Chrome, one tap','now/sheet-android.png','Android, Chrome, one tap')]),
+       ('Light theme',[('1. First screen','now/gate-light.png','Light_gate'),('6. iPhone, Safari','now/sheet-safari-light.png','Light')])]
 # the gate's Spanish / Light frames share captions with the sheet's: take the first match for the gate
 allf=re.findall(r'<figure><figcaption>(.*?)</figcaption>\s*(<div class="ph.*?)\s*</figure>',s,re.S)
 first={}
 for c,h in allf: first.setdefault(c,h)
-figs['Spanish_gate']=first['Spanish']; figs['Light_gate']=first['Light']
+figs['Light_gate']=first['Light']
 out=['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>First run: now and new</title><style>'+style+extra+'</style></head><body>',tpl]
 for h,items in pairs:
     out.append(f'<h1>{h}</h1><div class="row">')
