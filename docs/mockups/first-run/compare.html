@@ -1,0 +1,172 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>First run: now and new</title><style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 20px 48px; background: #05080f; color: #f2f6fc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  h1 { font-size: 28px; margin: 34px 0 16px; }
+  h1:first-child { margin-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 26px; }
+  figure { margin: 0; }
+  figcaption { font-size: 17px; font-weight: 700; margin: 0 0 8px; color: #f2f6fc; }
+
+  /* phone */
+  .ph { position: relative; width: 402px; height: 700px; overflow: hidden; border-radius: 26px;
+    border: 1px solid #2a3850; background: #0b1629; }
+  .ph.lt { background: #eef2f8; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 22px 16px 12px; }
+  .top b { font-size: 21px; flex: 1; color: #f2f6fc; }
+  .lt .top b { color: #14233a; }
+  .pill { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 6px 11px; background: #1b2a44; color: #cfdcec; }
+  .lt .pill { background: #dfe6f1; color: #22405f; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0 16px; }
+  .tile i { display: block; height: 68px; border-radius: 12px; }
+  .tile span { display: block; font-size: 15px; margin: 6px 0 4px; color: #e8eef7; }
+  .lt .tile span { color: #14233a; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: #101c33; border-top: 1px solid #22314c;
+    display: flex; justify-content: space-around; align-items: center; }
+  .lt .bar { background: #fff; border-color: #d5deec; }
+  .bar u { width: 26px; height: 26px; border-radius: 7px; border: 2.5px solid #6f86a8; text-decoration: none; }
+  .bar u:first-child { border-color: #ffce3a; }
+  .scrim { position: absolute; inset: 0; background: rgba(4, 9, 20, .72); }
+  .lt .scrim { background: rgba(9, 24, 48, .55); }
+
+  /* name gate */
+  .card { position: absolute; left: 20px; right: 20px; top: 190px; background: #1b2942; border: 1px solid #3a4d6e;
+    border-radius: 18px; padding: 20px 18px 18px; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+  .lt .card { background: #fff; border-color: #d5deec; box-shadow: 0 18px 50px rgba(9,24,48,.3); }
+  .chead { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+  .chead h2 { margin: 0; font-size: 26px; color: #fff; }
+  .lt .chead h2 { color: #14233a; }
+  .lnk { font-size: 16px; font-weight: 700; color: #f2f6fc; text-decoration: underline; text-underline-offset: 4px; }
+  .lt .lnk { color: #14233a; }
+  .f { display: flex; gap: 10px; }
+  .in { flex: 1; min-width: 0; height: 52px; border-radius: 12px; border: 1.5px solid #4a5f84; background: #0e1830;
+    color: #fff; font-size: 19px; padding: 0 14px; display: flex; align-items: center; }
+  .lt .in { background: #f5f8fc; border-color: #b9c6da; color: #14233a; }
+  .in.ph-t { color: #c5d2e6; }
+  .lt .in.ph-t { color: #4a5b74; }
+  .in.code { letter-spacing: .16em; }
+  .btn { height: 52px; border-radius: 12px; padding: 0 22px; font-size: 19px; font-weight: 800; display: flex; align-items: center;
+    background: #1769d4; color: #fff; }
+  .btn.gh { background: transparent; border: 1.5px solid #6f86a8; color: #f2f6fc; }
+  .lt .btn.gh { border-color: #8496b3; color: #14233a; }
+  .code-l { display: block; text-align: center; margin-top: 18px; }
+  .code-row { margin-top: 14px; }
+
+  /* install sheet */
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #22335a; border-top: 4px solid #ffce3a;
+    border-radius: 22px 22px 0 0; padding: 20px 20px 26px; box-shadow: 0 -14px 40px rgba(0,0,0,.6); }
+  .lt .sheet { background: #fff; box-shadow: 0 -14px 40px rgba(9,24,48,.35); }
+  .sheet h2 { margin: 0 44px 16px 0; font-size: 26px; color: #fff; }
+  .lt .sheet h2 { color: #14233a; }
+  .x { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 50%; background: #3a4f7c; color: #fff;
+    font-size: 24px; display: flex; align-items: center; justify-content: center; }
+  .lt .x { background: #e3e9f3; color: #14233a; }
+  .step { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; background: #2d4170; margin-top: 10px; }
+  .lt .step { background: #eef2f8; }
+  .n { width: 30px; height: 30px; border-radius: 50%; background: #ffce3a; color: #14233a; font-size: 17px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .step svg { width: 32px; height: 32px; flex: 0 0 auto; stroke: #fff; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .lt .step svg { stroke: #14233a; }
+  .step span { font-size: 19px; font-weight: 700; color: #fff; }
+  .lt .step span { color: #14233a; }
+  .btn.wide { width: 100%; justify-content: center; margin-top: 4px; }
+
+
+  /* linking steps */
+  .card.c { text-align: center; }
+  .card.c h2 { margin: 0 0 16px; font-size: 26px; color: #fff; }
+  .two { display: flex; gap: 10px; } .two .btn { flex: 1; justify-content: center; padding: 0 8px; }
+  .spin { width: 46px; height: 46px; border-radius: 50%; border: 5px solid #3a4d6e; border-top-color: #ffce3a; margin: 4px auto 18px; }
+  .sl { font-size: 17px; font-weight: 600; color: #f2f6fc; margin: 0 0 18px; } .sl b { color: #ffce3a; text-decoration: underline; text-underline-offset: 3px; }
+  .isyou { font-size: 18px; font-weight: 700; color: #f2f6fc; margin: 16px 0 10px; }
+
+
+
+
+  /* install sheet v2: pictures of where to tap */
+  .sheet h2 { margin-bottom: 14px; }
+  .st { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .pic { flex: 1; min-width: 0; height: 62px; border-radius: 14px; background: #16181d; border: 1px solid #454c5c;
+    display: flex; align-items: center; gap: 10px; padding: 0 12px; color: #fff; }
+  .pic svg { width: 28px; height: 28px; flex: 0 0 auto; stroke: #dfe5ee; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .pic.tb { justify-content: space-between; padding: 0 18px; }
+  .pic .url { flex: 1; min-width: 0; height: 38px; border-radius: 19px; background: #2c2f36; color: #dfe5ee; font-size: 15px;
+    display: flex; align-items: center; justify-content: center; }
+  .pic .dots { font-size: 22px; letter-spacing: 2px; color: #dfe5ee; font-weight: 800; }
+  .pic .row-t { flex: 1; font-size: 18px; font-weight: 600; color: #fff; white-space: nowrap; }
+  .ring { display: flex; align-items: center; justify-content: center; padding: 5px; border-radius: 12px;
+    outline: 3px solid #ffce3a; background: rgba(255, 206, 58, .16); }
+  .pic.hit { outline: 3px solid #ffce3a; outline-offset: -1px; background: #2c2f36; }
+  .ring svg, .hit svg { stroke: #fff; }
+
+  .ph { height: 874px; } .card { top: 300px; }
+  .pair { display: flex; gap: 14px; margin: 0 0 34px; }
+  .pair img { width: 402px; height: 874px; border-radius: 26px; border: 1px solid #2a3850; display: block; }
+  .row { gap: 56px; }
+</style></head><body>
+<template id="bg">
+  <div class="top"><b>Matt's Game Hub</b><span class="pill">En</span><span class="pill">v1758</span></div>
+  <div class="grid">
+    <div class="tile"><i style="background:#1F5FA8"></i><span>Connect Four</span></div>
+    <div class="tile"><i style="background:#c9d6e8"></i><span>Contexto</span></div>
+    <div class="tile"><i style="background:#3b2a22"></i><span>Cup Pong</span></div>
+    <div class="tile"><i style="background:#5a2f2a"></i><span>Darts</span></div>
+    <div class="tile"><i style="background:#c98f85"></i><span>Dominoes</span></div>
+    <div class="tile"><i style="background:#14264a"></i><span>Dots and Boxes</span></div>
+    <div class="tile"><i style="background:#178A7A"></i><span>Escoba</span></div>
+    <div class="tile"><i style="background:#3d4f8a"></i><span>Filler</span></div>
+    <div class="tile"><i style="background:#1f7a45"></i><span>Flick Soccer</span></div>
+    <div class="tile"><i style="background:#6a9a5a"></i><span>Golf</span></div>
+    <div class="tile"><i style="background:#274a66"></i><span>Gridlock</span></div>
+    <div class="tile"><i style="background:#3f6f9a"></i><span>Hill Climb</span></div>
+    <div class="tile"><i style="background:#E0532F"></i><span>Mancala</span></div>
+    <div class="tile"><i style="background:#56607a"></i><span>Minesweeper</span></div>
+    <div class="tile"><i style="background:#F2B705"></i><span>Murdoku</span></div>
+  </div>
+  <div class="bar"><u></u><u></u><u></u><u></u><u></u></div>
+  <div class="scrim"></div>
+</template>
+<h1>Name</h1><div class="row">
+<div class="pair"><figure><figcaption>1. First screen: now</figcaption><img src="now/gate-dark.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card">
+      <div class="chead"><h2>Choose a name</h2><span class="lnk">Español</span></div>
+      <div class="f"><div class="in ph-t">Name</div><div class="btn">Play</div></div>
+      <span class="lnk code-l">Already have an account?</span>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>2. "Already have an account?" tapped: now</figcaption><img src="now/gate-dark.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card">
+      <div class="chead"><h2>Sign in</h2></div>
+      <div class="f"><div class="in ph-t">Name or code</div><div class="btn">Sign in</div></div>
+      <span class="lnk code-l">Back</span>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>3. Typed a name someone has (made today): now</figcaption><img src="now/gate-isyou.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card c">
+      <h2>Test2 is taken</h2>
+      <div class="two"><div class="btn gh">Pick another</div><div class="btn">That's me</div></div>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>3. Typed a name someone has (older): now</figcaption><img src="now/gate-taken.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card c">
+      <h2>Test2 is taken</h2>
+      <div class="two"><div class="btn gh">Pick another</div><div class="btn">That's me</div></div>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>4. Waiting for Allow: now</figcaption><img src="now/gate-wait.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card c">
+      <h2>Check your other phone</h2>
+      <div class="spin"></div>
+      <p class="sl">No other phone? <b>Ask Matt</b></p>
+      <div class="btn gh wide">Cancel</div>
+    </div></div></figure></div>
+</div>
+<h1>Install sheet, after Play</h1><div class="row">
+<div class="pair"><figure><figcaption>5. iPhone, Safari: now</figcaption><img src="now/sheet-safari.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic tb"><svg viewBox="0 0 32 32"><path d="M20 6l-10 10 10 10"/></svg><svg viewBox="0 0 32 32" style="opacity:.4"><path d="M12 6l10 10-10 10"/></svg><span class="ring"><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg></span><svg viewBox="0 0 32 32"><path d="M16 9c-3-2-7-2-11-1v17c4-1 8-1 11 1 3-2 7-2 11-1V8c-4-1-8-1-11 1zM16 9v17"/></svg><svg viewBox="0 0 32 32"><rect x="5" y="10" width="17" height="17" rx="4"/><path d="M11 6h12a4 4 0 0 1 4 4v12"/></svg></div></div><div class="st"><div class="n">2</div><div class="pic hit"><span class="row-t">Add to Home Screen</span><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg></div></div></div></div></figure></div>
+<div class="pair"><figure><figcaption>5. iPhone, Chrome: now</figcaption><img src="now/sheet-dark.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic"><span class="ring"><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg></span><span class="url">mpowell95.github.io</span><span class="dots">•••</span></div></div><div class="st"><div class="n">2</div><div class="pic hit"><span class="row-t">Add to Home Screen</span><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg></div></div></div></div></figure></div>
+<div class="pair"><figure><figcaption>5. Android, Chrome: now</figcaption><img src="now/sheet-android-menu.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic"><span class="url">mpowell95.github.io</span><span class="ring"><span class="dots" style="letter-spacing:0;line-height:1;writing-mode:vertical-rl">•••</span></span></div></div><div class="st"><div class="n">2</div><div class="pic hit"><svg viewBox="0 0 32 32"><rect x="8" y="3" width="16" height="26" rx="3"/><path d="M16 11v8M12 15h8"/></svg><span class="row-t">Add to Home screen</span></div></div></div></div></figure></div>
+<div class="pair"><figure><figcaption>5. Android, Chrome, one tap: now</figcaption><img src="now/sheet-android.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="btn wide">Add</div></div></div></figure></div>
+</div>
+<h1>Light theme</h1><div class="row">
+<div class="pair"><figure><figcaption>1. First screen: now</figcaption><img src="now/gate-light.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph lt"><div class="card">
+      <div class="chead"><h2>Choose a name</h2><span class="lnk">Español</span></div>
+      <div class="f"><div class="in">Test2</div><div class="btn">Play</div></div>
+      <span class="lnk code-l">Already have an account?</span>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>5. iPhone, Safari: now</figcaption><img src="now/sheet-safari-light.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph lt"><div class="sheet"><div class="x">×</div><h2>Add to Home Screen</h2><div class="st"><div class="n">1</div><div class="pic tb"><svg viewBox="0 0 32 32"><path d="M20 6l-10 10 10 10"/></svg><svg viewBox="0 0 32 32" style="opacity:.4"><path d="M12 6l10 10-10 10"/></svg><span class="ring"><svg viewBox="0 0 32 32"><path d="M16 20V4M10 9l6-6 6 6M9 14H7v14h18V14h-2"/></svg></span><svg viewBox="0 0 32 32"><path d="M16 9c-3-2-7-2-11-1v17c4-1 8-1 11 1 3-2 7-2 11-1V8c-4-1-8-1-11 1zM16 9v17"/></svg><svg viewBox="0 0 32 32"><rect x="5" y="10" width="17" height="17" rx="4"/><path d="M11 6h12a4 4 0 0 1 4 4v12"/></svg></div></div><div class="st"><div class="n">2</div><div class="pic hit"><span class="row-t">Add to Home Screen</span><svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5"/><path d="M16 11v10M11 16h10"/></svg></div></div></div></div></figure></div>
+</div>
+<script>
+  const bg = document.getElementById('bg');
+  document.querySelectorAll('.ph').forEach((p) => { p.prepend(bg.content.cloneNode(true)); const g = p.querySelector('.grid'); [...g.children].slice(0, 6).forEach((t) => g.append(t.cloneNode(true))); });
+</script></body></html>

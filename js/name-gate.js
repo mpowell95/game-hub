@@ -67,6 +67,21 @@ function ensureCss() {
 // that made the name, and that tab cannot get notifications). Every other code: byte-for-byte today's gate.
 // Nothing here is written to the profile until the link is allowed, so a refused request changes nothing.
 
+// FIRST RUN, NEW LOOK (2026-12-11, Matt: "build it" on docs/mockups/first-run; PREVIEW ONLY until he says "release it"):
+// one name box + Play, a small language link, "Already have an account?" -> its own Sign in screen (name or
+// code), one "<name> is taken" screen for every taken name, "Ask Matt". Shown only to a browser opened once with
+// ?firstrun=new (kept in localStorage; ?firstrun=old ends it); everyone else gets today's gate, unchanged.
+// js/a2hs.js reads the same key for the new install sheet. To release: make firstRunV2 return true in both.
+const V2_KEY = 'gamehub.firstRunPreview.v1';
+export function firstRunV2() {
+  try {
+    const q = (typeof location !== 'undefined' && location.search) || '';
+    if (/[?&]firstrun=new\b/.test(q)) localStorage.setItem(V2_KEY, '1');
+    else if (/[?&]firstrun=old\b/.test(q)) localStorage.removeItem(V2_KEY);
+    return localStorage.getItem(V2_KEY) === '1';
+  } catch { return false; }
+}
+
 let _pending = null;   // the in-flight gate, so concurrent callers share ONE overlay
 
 /**
@@ -103,12 +118,15 @@ function mountGate(done) {
   box.className = 'ng-root';
   const th = themeAttr();
   if (th) box.setAttribute('data-ng-theme', th);
+  const v2 = firstRunV2();
+  if (v2) box.classList.add('ng-v2');
   box.innerHTML = `
     <div class="ng-scrim"></div>
     <div class="ng-card" role="dialog" aria-modal="true" aria-label="${esc(t('hub_fr_dialog_aria'))}">
       <div class="ng-step" data-role="ng-step" hidden></div>
       <div data-role="ng-main">
-      <h2 class="ng-h">${esc(t('hub_fr_title'))}</h2>
+      <div class="ng-head"><h2 class="ng-h">${esc(t('hub_fr_title'))}</h2>
+        <button type="button" class="ng-lnk2 ng-v2only" data-role="ng-lang2"></button></div>
       <p class="ng-lead">${esc(t('hub_fr_lead'))}</p>
       <div class="ng-row ng-langrow" role="group" aria-label="${esc(t('hub_fr_langrow_aria'))}">
         <button type="button" class="ng-btn ng-btn-ghost" data-role="ng-lang" data-lang="en">English</button>
@@ -119,12 +137,13 @@ function mountGate(done) {
         <button type="button" class="ng-btn ng-btn-primary" data-role="ng-save">${esc(t('hub_fr_save'))}</button>
       </div>
       <div class="ng-or">${esc(t('hub_fr_or'))}</div>
-      <div class="ng-row">
+      <div class="ng-row ng-coderow">
         <input class="ng-input" data-role="ng-code" type="text" maxlength="5" placeholder="${esc(t('hub_fr_code_placeholder'))}"
                autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:.16em">
         <button type="button" class="ng-btn ng-btn-ghost" data-role="ng-link">${esc(t('hub_fr_link'))}</button>
       </div>
       <p class="ng-msg" data-role="ng-msg" role="status" aria-live="polite"></p>
+      <button type="button" class="ng-lnk2 ng-acct ng-v2only" data-role="ng-acct"></button>
       <div class="ng-row ng-me" data-role="ng-me-row" hidden>
         <button type="button" class="ng-btn ng-btn-primary" data-role="ng-me">${esc(t('hub_fr_me'))}</button>
       </div>
@@ -169,6 +188,20 @@ function mountGate(done) {
   const paintLang = () => langBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === getLang())));
   paintLang();
   langBtns.forEach((b) => b.addEventListener('click', () => { setLang(b.dataset.lang); paintLang(); retitle(); }));
+  // New look: the language choice is one small link naming the OTHER language (in that language), and the
+  // code box lives on its own Sign in screen behind "Already have an account?".
+  const langLink = q('[data-role="ng-lang2"]');
+  const acctLink = q('[data-role="ng-acct"]');
+  const paintV2 = () => {
+    if (!v2) return;
+    langLink.textContent = getLang() === 'es' ? 'English' : 'Español';
+    acctLink.textContent = t('hub_fr_have_account');
+    saveBtn.textContent = t('hub_fr_play');
+    nameIn.placeholder = t('hub_fr_name_ph2');
+  };
+  paintV2();
+  langLink.addEventListener('click', () => { setLang(getLang() === 'es' ? 'en' : 'es'); paintLang(); retitle(); });
+  acctLink.addEventListener('click', () => showSignin());
 
   // Re-render the gate's own copy in the newly chosen language (it is on screen while the choice is
   // made, so it must not stay in the language the player just switched away from).
@@ -183,6 +216,7 @@ function mountGate(done) {
     meBtn.textContent = t('hub_fr_me');
     q('.ng-card').setAttribute('aria-label', t('hub_fr_dialog_aria'));
     say('');
+    paintV2();
   }
 
   saveBtn.addEventListener('click', async () => {
@@ -213,19 +247,10 @@ function mountGate(done) {
       // Claimed in the last day: almost always this same person's Safari tab, and an iPhone's Home
       // Screen app cannot see it (Matt, 2026-10-25: nobody understands the codes). Offer "That's me"
       // instead of asking for a code they were never shown. Older claims still need the code.
-      let claim = null;
-      try { claim = await usernameOwner(name); } catch { claim = null; }
-      // The claim's age by the SERVER's clock (2026-10-29): the phone's own clock set back made any old
-      // claim look fresh, so "That's me" handed over any name's code. No server time = no offer.
-      let now = liveNow();
-      if (now == null) { try { now = await whenLive(2500); } catch { now = null; } }
-      const age = claim && Number(claim.at) > 0 && now != null ? now - Number(claim.at) : -1;
-      // thatsMeRoute (js/signin-rules.js): under 24 h = 'link', exactly today's rule for every code. Only an
-      // older name of a code in the sign-in ask set asks for Allow (NOT cleared for players).
-      let route = thatsMeRoute({ gated: false, ageMs: age });
-      if (route === 'none' && claim && claim.code && await gatedFor(claim.code)) route = thatsMeRoute({ gated: true, ageMs: age });
+      const { route, claim } = await takenRoute(name);
       busy(false);
-      if (route === 'link') {
+      if (v2 && claim && claim.code && (route === 'link' || route === 'ask')) showTaken(name, claim.code, route);
+      else if (route === 'link') {
         say(t('hub_fr_msg_is_you'));
         meCode = claim.code;
         meRow.hidden = false;
@@ -242,6 +267,26 @@ function mountGate(done) {
     try { claimUsername(name, code, cur.name || ''); } catch { /* best-effort */ }
     finish();
   });
+
+  // Whose name it is and how "That's me" may link to it: 'link' (made in the last day), 'ask' (older: wait for
+  // Allow) or 'none'. One place, used by the name box and by Sign in.
+  async function takenRoute(name) {
+    // Claimed in the last day: almost always this same person's Safari tab, and an iPhone's Home
+    // Screen app cannot see it (Matt, 2026-10-25: nobody understands the codes). Offer "That's me"
+    // instead of asking for a code they were never shown. Older claims still need the code.
+    let claim = null;
+    try { claim = await usernameOwner(name); } catch { claim = null; }
+    // The claim's age by the SERVER's clock (2026-10-29): the phone's own clock set back made any old
+    // claim look fresh, so "That's me" handed over any name's code. No server time = no offer.
+    let now = liveNow();
+    if (now == null) { try { now = await whenLive(2500); } catch { now = null; } }
+    const age = claim && Number(claim.at) > 0 && now != null ? now - Number(claim.at) : -1;
+    // thatsMeRoute (js/signin-rules.js): under 24 h = 'link', exactly today's rule for every code. Only an
+    // older name of a code in the sign-in ask set asks for Allow.
+    let route = thatsMeRoute({ gated: false, ageMs: age });
+    if (route === 'none' && claim && claim.code && await gatedFor(claim.code)) route = thatsMeRoute({ gated: true, ageMs: age });
+    return { route, claim };
+  }
 
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
   codeIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') linkBtn.click(); });
@@ -317,12 +362,70 @@ function mountGate(done) {
   const onStep = (role, fn) => { const b = stepEl.querySelector(`[data-role="${role}"]`); if (b) b.addEventListener('click', fn); };
 
   // Screen 2: "<name> is taken" / Pick another, That's me.
-  function showTaken(name, code) {
+  function showTaken(name, code, route) {
     showStep(`<h2 class="ng-sh">${esc(tl('si_taken', '{name} is taken', { name }))}</h2>
       <div class="ng-row ng-wide"><button type="button" class="ng-btn ng-btn-ghost" data-role="ng-other">${esc(tl('si_pick_another', 'Pick another'))}</button>
       <button type="button" class="ng-btn ng-btn-primary" data-role="ng-ask-me">${esc(t('hub_fr_me'))}</button></div>`);
     onStep('ng-other', () => { backToMain(); nameIn.value = ''; try { nameIn.focus(); } catch { /* ignore */ } });
-    onStep('ng-ask-me', () => ask(code, name, '', 'thatsme'));
+    onStep('ng-ask-me', (e) => {
+      if (route !== 'link') { ask(code, name, '', 'thatsme'); return; }
+      e.currentTarget.disabled = true;          // a name made in the last day links at once, as "That's me" always has
+      linkTo(code, name);
+    });
+  }
+
+  // SIGN IN (new look): "Already have an account?" -> one box that takes the name OR the code.
+  // A code: the same two routes as Link (straight in, or wait for Allow). A name: the same rule as "That's
+  // me" (made in the last day = straight in, older = wait for Allow). Nothing new can be reached from here.
+  async function signinTarget(v) {
+    const code = canonicalizeCode(v);
+    if (code) {
+      let owner = null;
+      try { owner = await lookupCodeOwner(code); } catch { owner = null; }
+      if (owner && owner.name) {
+        return (await gatedFor(code)) ? { route: 'ask', code, name: owner.name, emoji: owner.emoji || '', via: 'link' } : { route: 'link', code, name: '' };
+      }
+    }
+    if (isPlaceholder(v)) return { err: 'hub_fr_msg_no_account' };
+    let status = 'offline';
+    try { status = await usernameStatus(v, ''); } catch { status = 'offline'; }
+    if (status === 'free') return { err: 'hub_fr_msg_no_account' };
+    if (status !== 'taken') return { err: 'hub_fr_msg_need_net' };
+    const { route, claim } = await takenRoute(v);
+    if (!claim || !claim.code) return { err: 'hub_fr_msg_need_net' };
+    if (route === 'link') return { route: 'link', code: claim.code, name: v };
+    if (route === 'ask') return { route: 'ask', code: claim.code, name: v, emoji: '', via: 'thatsme' };
+    return { err: 'hub_fr_msg_use_code' };
+  }
+  function showSignin() {
+    showStep(`<div class="ng-signin"><h2 class="ng-sh">${esc(t('hub_fr_signin_title'))}</h2>
+      <div class="ng-row"><input class="ng-input" data-role="ng-si-in" type="text" maxlength="20" placeholder="${esc(t('hub_fr_name_or_code'))}"
+        autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="button" class="ng-btn ng-btn-primary" data-role="ng-si-go">${esc(t('hub_fr_signin'))}</button></div>
+      <p class="ng-msg" data-role="ng-si-msg" role="status" aria-live="polite"></p></div>
+      <button type="button" class="ng-lnk2 ng-acct" data-role="ng-si-back">${esc(t('hub_fr_back'))}</button>`);
+    const inp = stepEl.querySelector('[data-role="ng-si-in"]');
+    const btn = stepEl.querySelector('[data-role="ng-si-go"]');
+    const msg = stepEl.querySelector('[data-role="ng-si-msg"]');
+    const here = () => box.isConnected && stepEl.contains(btn);
+    const go = async () => {
+      if (btn.disabled) return;
+      const v = (inp.value || '').trim();
+      if (!v) { msg.textContent = t('hub_fr_msg_enter_name_or_code'); return; }
+      btn.disabled = true;
+      msg.textContent = t('hub_fr_msg_checking');
+      const r = await signinTarget(v);
+      if (!here()) return;
+      if (r.err) { btn.disabled = false; msg.textContent = t(r.err); return; }
+      if (r.route === 'ask') { ask(r.code, r.name, r.emoji, r.via); return; }
+      msg.textContent = t('hub_fr_msg_linking');
+      await linkTo(r.code, r.name);
+      if (here()) { btn.disabled = false; msg.textContent = t('hub_fr_msg_code_unknown'); }   // linkTo refused it
+    };
+    btn.addEventListener('click', go);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    onStep('ng-si-back', () => { backToMain(); try { nameIn.focus(); } catch { /* ignore */ } });
+    setTimeout(() => { try { inp.focus(); } catch { /* ignore */ } }, 60);
   }
 
   // Link with a gated code: whose code it is (the same lookup linkTo makes), then ask.
@@ -356,7 +459,7 @@ function mountGate(done) {
     _done = false;
     showStep(`<h2 class="ng-sh">${esc(tl('si_check_other', 'Check your other phone'))}</h2>
       <div class="ng-wait"><div class="ng-spin" aria-hidden="true"></div></div>
-      <p class="ng-sl"><span class="ng-q">${esc(tl('si_no_other', 'No other phone?'))}</span> <button type="button" class="ng-lnk" data-role="ng-report">${esc(tl('si_report', 'Report to Matt'))}</button></p>
+      <p class="ng-sl"><span class="ng-q">${esc(tl('si_no_other', 'No other phone?'))}</span> <button type="button" class="ng-lnk" data-role="ng-report">${esc(v2 ? tl('si_ask_matt', 'Ask Matt') : tl('si_report', 'Report to Matt'))}</button></p>
       <div class="ng-row ng-wide"><button type="button" class="ng-btn ng-btn-ghost" data-role="ng-cancel">${esc(tl('si_cancel', 'Cancel'))}</button></div>`);
     onStep('ng-cancel', async (e) => {
       e.currentTarget.disabled = true;
@@ -409,7 +512,7 @@ function mountGate(done) {
 
   // A wait the app was closed in the middle of carries on where it was.
   si().then((m) => { const w = m.readWait(); if (w && box.isConnected) showWait(w); }).catch(() => {});
-  _testHooks = { showTaken, showWait, showEnd, toast };
+  _testHooks = { showTaken, showWait, showEnd, toast, showSignin };
 }
 
 // TEST SEAM (tools only, the screens check): the open gate's screens, drawn without a network.

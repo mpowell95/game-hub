@@ -122,3 +122,43 @@
 .ng-root[data-ng-theme="dark"] .ng-lnk { color: #ffce3a; }
 .ng-root[data-ng-theme="dark"] .ng-spin { border-color: #33445c; border-top-color: #ffce3a; }
 .ng-root[data-ng-theme="dark"] .ng-toast { background: #f2f6fb; color: #14202f; }
+
+/* FIRST RUN, NEW LOOK (2026-12-11, js/name-gate.js firstRunV2; docs/mockups/first-run). `.ng-v2` is on the root
+ * only in the preview; without it the new controls are hidden and nothing above changes.
+ * Matt's text rules: title 26px, body 17px+, links 16px+, light text near white. */
+.ng-root:not(.ng-v2) .ng-v2only { display: none; }
+.ng-root .ng-lnk2 { padding: 6px 2px; font: inherit; font-size: 16px; font-weight: 700; color: #14233a; background: none; border: 0;
+  text-decoration: underline; text-underline-offset: 4px; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+.ng-root .ng-acct { display: block; margin: 14px auto 0; }
+.ng-root .ng-signin { text-align: left; }
+
+.ng-root.ng-v2 .ng-lead, .ng-root.ng-v2 .ng-langrow, .ng-root.ng-v2 .ng-or, .ng-root.ng-v2 .ng-coderow { display: none; }
+.ng-root.ng-v2 .ng-scrim { background: rgba(9, 24, 48, .66); }
+.ng-root.ng-v2 .ng-card { padding: 20px 18px 16px; border-radius: 18px; border: 1px solid #d5deec; }
+.ng-root.ng-v2 .ng-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.ng-root.ng-v2 .ng-h { margin: 0; font-size: 26px; line-height: 1.15; }
+.ng-root.ng-v2 .ng-row { gap: 10px; }
+.ng-root.ng-v2 .ng-input { height: 52px; padding: 0 14px; font-size: 19px; border-width: 1.5px; border-color: #b9c6da; border-radius: 12px; }
+.ng-root.ng-v2 .ng-input::placeholder { color: #4a5b74; opacity: 1; }
+.ng-root.ng-v2 .ng-btn { min-height: 52px; padding: 0 20px; font-size: 19px; font-weight: 800; border-radius: 12px; white-space: nowrap; touch-action: manipulation; }
+.ng-root.ng-v2 .ng-wide .ng-btn { padding: 0 10px; font-size: 18px; }
+.ng-root.ng-v2 .ng-msg { margin: 12px 0 0; min-height: 0; font-size: 17px; font-weight: 700; color: #14233a; }
+.ng-root.ng-v2 .ng-msg:empty { display: none; }
+.ng-root.ng-v2 .ng-me { margin-top: 10px; }
+
+@media (prefers-color-scheme: dark) {
+  .ng-root.ng-v2:not([data-ng-theme="light"]) .ng-scrim { background: rgba(4, 9, 20, .72); }
+  .ng-root.ng-v2:not([data-ng-theme="light"]) .ng-card { background: #1b2942; border-color: #3a4d6e; color: #fff; box-shadow: 0 18px 50px rgba(0, 0, 0, .55); }
+  .ng-root.ng-v2:not([data-ng-theme="light"]) .ng-lnk2 { color: #f2f6fc; }
+  .ng-root.ng-v2:not([data-ng-theme="light"]) .ng-input { background: #0e1830; border-color: #4a5f84; }
+  .ng-root.ng-v2:not([data-ng-theme="light"]) .ng-input::placeholder { color: #c5d2e6; }
+  .ng-root.ng-v2:not([data-ng-theme="light"]) .ng-msg { color: #f2f6fc; }
+  .ng-root.ng-v2:not([data-ng-theme="light"]) .ng-btn-ghost { background: transparent; border: 1.5px solid #6f86a8; color: #f2f6fc; }
+}
+.ng-root.ng-v2[data-ng-theme="dark"] .ng-scrim { background: rgba(4, 9, 20, .72); }
+.ng-root.ng-v2[data-ng-theme="dark"] .ng-card { background: #1b2942; border-color: #3a4d6e; color: #fff; box-shadow: 0 18px 50px rgba(0, 0, 0, .55); }
+.ng-root.ng-v2[data-ng-theme="dark"] .ng-lnk2 { color: #f2f6fc; }
+.ng-root.ng-v2[data-ng-theme="dark"] .ng-input { background: #0e1830; border-color: #4a5f84; }
+.ng-root.ng-v2[data-ng-theme="dark"] .ng-input::placeholder { color: #c5d2e6; }
+.ng-root.ng-v2[data-ng-theme="dark"] .ng-msg { color: #f2f6fc; }
+.ng-root.ng-v2[data-ng-theme="dark"] .ng-btn-ghost { background: transparent; border: 1.5px solid #6f86a8; color: #f2f6fc; }
