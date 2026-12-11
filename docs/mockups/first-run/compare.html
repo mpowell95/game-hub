@@ -72,6 +72,15 @@
   .btn.wide { width: 100%; justify-content: center; margin-top: 4px; }
 
 
+  /* linking steps */
+  .card.c { text-align: center; }
+  .card.c h2 { margin: 0 0 16px; font-size: 26px; color: #fff; }
+  .two { display: flex; gap: 10px; } .two .btn { flex: 1; justify-content: center; padding: 0 8px; }
+  .spin { width: 46px; height: 46px; border-radius: 50%; border: 5px solid #3a4d6e; border-top-color: #ffce3a; margin: 4px auto 18px; }
+  .sl { font-size: 17px; font-weight: 600; color: #f2f6fc; margin: 0 0 18px; } .sl b { color: #ffce3a; text-decoration: underline; text-underline-offset: 3px; }
+  .isyou { font-size: 18px; font-weight: 700; color: #f2f6fc; margin: 16px 0 10px; }
+
+
   /* install sheet v2: pictures of where to tap */
   .sheet h2 { margin-bottom: 14px; }
   .st { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
@@ -118,18 +127,41 @@
 <h1>Name gate</h1><div class="row">
 <div class="pair"><figure><figcaption>Dark: now</figcaption><img src="now/gate-dark.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card">
       <div class="chead"><h2>Choose a name</h2><span class="lnk">Español</span></div>
-      <div class="f"><div class="in ph-t">Name</div><div class="btn">Save</div></div>
+      <div class="f"><div class="in ph-t">Name</div><div class="btn">Play</div></div>
       <span class="lnk code-l">Already have an account?</span>
     </div></div></figure></div>
 <div class="pair"><figure><figcaption>Spanish: now</figcaption><img src="now/gate-es.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card">
       <div class="chead"><h2>Elige un nombre</h2><span class="lnk">English</span></div>
-      <div class="f"><div class="in ph-t">Nombre</div><div class="btn">Guardar</div></div>
+      <div class="f"><div class="in ph-t">Nombre</div><div class="btn">Jugar</div></div>
       <span class="lnk code-l">¿Ya tienes cuenta?</span>
     </div></div></figure></div>
 <div class="pair"><figure><figcaption>Light: now</figcaption><img src="now/gate-light.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph lt"><div class="card">
       <div class="chead"><h2>Choose a name</h2><span class="lnk">Español</span></div>
-      <div class="f"><div class="in">Test2</div><div class="btn">Save</div></div>
+      <div class="f"><div class="in">Test2</div><div class="btn">Play</div></div>
       <span class="lnk code-l">Already have an account?</span>
+    </div></div></figure></div>
+</div>
+<h1>Already have an account</h1><div class="row">
+<div class="pair"><figure><figcaption>Code box: now</figcaption><img src="now/gate-dark.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card">
+      <div class="chead"><h2>Choose a name</h2><span class="lnk">Español</span></div>
+      <div class="f"><div class="in ph-t">Name</div><div class="btn">Play</div></div>
+      <div class="f code-row"><div class="in ph-t">Name or code</div><div class="btn gh">Link</div></div>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>Name made today: now</figcaption><img src="now/gate-isyou.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card">
+      <div class="chead"><h2>Choose a name</h2><span class="lnk">Español</span></div>
+      <div class="f"><div class="in">Test2</div><div class="btn">Play</div></div>
+      <div class="isyou">Is this you?</div>
+      <div class="btn wide">That's me</div>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>Older name: now</figcaption><img src="now/gate-taken.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card c">
+      <h2>Test2 is taken</h2>
+      <div class="two"><div class="btn gh">Pick another</div><div class="btn">That's me</div></div>
+    </div></div></figure></div>
+<div class="pair"><figure><figcaption>Waiting for Allow: now</figcaption><img src="now/gate-wait.png" alt=""></figure><figure><figcaption>New</figcaption><div class="ph"><div class="card c">
+      <h2>Check your other phone</h2>
+      <div class="spin"></div>
+      <p class="sl">No other phone? <b>Report to Matt</b></p>
+      <div class="btn gh wide">Cancel</div>
     </div></div></figure></div>
 </div>
 <h1>Install sheet</h1><div class="row">

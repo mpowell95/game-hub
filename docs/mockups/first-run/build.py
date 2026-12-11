@@ -59,6 +59,7 @@ extra='''
   .row { gap: 56px; }
 '''
 pairs=[('Name gate',[('Dark','now/gate-dark.png','Dark'),('Spanish','now/gate-es.png','Spanish_gate'),('Light','now/gate-light.png','Light_gate')]),
+       ('Already have an account',[('Code box','now/gate-dark.png','"Already have an account?" tapped'),('Name made today','now/gate-isyou.png','Name made today'),('Older name','now/gate-taken.png','Older name'),('Waiting for Allow','now/gate-wait.png','Waiting for Allow')]),
        ('Install sheet',[('iPhone, Safari','now/sheet-safari.png','iPhone, Safari'),('iPhone, Chrome','now/sheet-dark.png','iPhone, Chrome'),
         ('Android, Chrome','now/sheet-android-menu.png','Android, Chrome'),('Android, Chrome, one tap','now/sheet-android.png','Android, Chrome, one tap'),
         ('Spanish','now/sheet-es.png','Spanish'),('Light','now/sheet-safari-light.png','Light')])]
