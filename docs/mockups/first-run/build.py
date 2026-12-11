@@ -58,13 +58,13 @@ extra='''
   .row { gap: 56px; }
 '''
 pairs=[('Name',[('1. First screen','now/gate-dark.png','First screen'),
-        ('2. "Already have an account?" tapped','now/gate-dark.png','"Already have an account?" tapped'),
-        ('3. Their name was made today','now/gate-isyou.png','Name made today'),
-        ('4. Their name is older','now/gate-taken.png','Older name'),
-        ('5. Waiting for Allow','now/gate-wait.png','Waiting for Allow')]),
-       ('Install sheet, after Play',[('6. iPhone, Safari','now/sheet-safari.png','iPhone, Safari'),('6. iPhone, Chrome','now/sheet-dark.png','iPhone, Chrome'),
-        ('6. Android, Chrome','now/sheet-android-menu.png','Android, Chrome'),('6. Android, Chrome, one tap','now/sheet-android.png','Android, Chrome, one tap')]),
-       ('Light theme',[('1. First screen','now/gate-light.png','Light_gate'),('6. iPhone, Safari','now/sheet-safari-light.png','Light')])]
+        ('2. "Already have an account?" tapped','now/gate-dark.png','Sign in'),
+        ('3. Typed a name someone has (made today)','now/gate-isyou.png','Name is taken'),
+        ('3. Typed a name someone has (older)','now/gate-taken.png','Name is taken'),
+        ('4. Waiting for Allow','now/gate-wait.png','Waiting for Allow')]),
+       ('Install sheet, after Play',[('5. iPhone, Safari','now/sheet-safari.png','iPhone, Safari'),('5. iPhone, Chrome','now/sheet-dark.png','iPhone, Chrome'),
+        ('5. Android, Chrome','now/sheet-android-menu.png','Android, Chrome'),('5. Android, Chrome, one tap','now/sheet-android.png','Android, Chrome, one tap')]),
+       ('Light theme',[('1. First screen','now/gate-light.png','Light_gate'),('5. iPhone, Safari','now/sheet-safari-light.png','Light')])]
 # the gate's Spanish / Light frames share captions with the sheet's: take the first match for the gate
 allf=re.findall(r'<figure><figcaption>(.*?)</figcaption>\s*(<div class="ph.*?)\s*</figure>',s,re.S)
 first={}
