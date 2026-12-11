@@ -397,7 +397,7 @@ function mountGate(done) {
     if (route === 'ask') return { route: 'ask', code: claim.code, name: v, emoji: '', via: 'thatsme' };
     return { err: 'hub_fr_msg_use_code' };
   }
-  function showSignin() {
+  function showSignin(typed) {
     showStep(`<div class="ng-signin"><h2 class="ng-sh">${esc(t('hub_fr_signin_title'))}</h2>
       <div class="ng-row"><input class="ng-input" data-role="ng-si-in" type="text" maxlength="20" placeholder="${esc(t('hub_fr_name_or_code'))}"
         autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -407,6 +407,7 @@ function mountGate(done) {
     const inp = stepEl.querySelector('[data-role="ng-si-in"]');
     const btn = stepEl.querySelector('[data-role="ng-si-go"]');
     const msg = stepEl.querySelector('[data-role="ng-si-msg"]');
+    if (typed) inp.value = typed;
     const here = () => box.isConnected && stepEl.contains(btn);
     const go = async () => {
       if (btn.disabled) return;
@@ -417,7 +418,7 @@ function mountGate(done) {
       const r = await signinTarget(v);
       if (!here()) return;
       if (r.err) { btn.disabled = false; msg.textContent = t(r.err); return; }
-      if (r.route === 'ask') { ask(r.code, r.name, r.emoji, r.via); return; }
+      if (r.route === 'ask') { ask(r.code, r.name, r.emoji, r.via, v); return; }
       msg.textContent = t('hub_fr_msg_linking');
       await linkTo(r.code, r.name);
       if (here()) { btn.disabled = false; msg.textContent = t('hub_fr_msg_code_unknown'); }   // linkTo refused it
@@ -438,12 +439,13 @@ function mountGate(done) {
     ask(code, owner.name, owner.emoji || '', 'link');
   }
 
-  async function ask(code, name, emoji, via) {
+  async function ask(code, name, emoji, via, back) {
     busy(true);
     const m = await si();
     const r = await m.createRequest(code, { name, via });
     if (!r.ok) { backToMain(); say(t('hub_fr_msg_need_net')); return; }
     const w = { code, id: r.id, name, emoji, via, t: Date.now() };
+    if (back) w.back = back;            // what was typed on Sign in: Cancel returns there, box filled
     m.saveWait(w);
     showWait(w);
   }
@@ -467,13 +469,18 @@ function mountGate(done) {
       await m.cancelRequest(w.code, w.id);
       m.clearWait();
       backToMain();
+      if (v2 && w.back) showSignin(w.back);
     });
     onStep('ng-report', async (e) => {
       const b = e.currentTarget;
       if (b.disabled) return;
       b.disabled = true;
+      const label = b.textContent;
+      if (v2) b.textContent = tl('si_sending', 'Sending...');
       const ok = await m.reportToMatt(w.name, w.code);
       b.disabled = false;
+      if (v2 && ok) { b.textContent = tl('si_sent', 'Sent to Matt'); return; }   // said where it was tapped
+      if (v2) b.textContent = label;
       toast(ok ? tl('si_sent', 'Sent to Matt') : tl('si_not_sent', "Didn't send. Try again."));
     });
     let last = null;
