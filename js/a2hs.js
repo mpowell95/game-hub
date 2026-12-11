@@ -9,17 +9,17 @@ import STRINGS from './strings.js';
 
 const t = makeT(STRINGS);
 
-// NEW LOOK (2026-12-11, Matt: "build it" on docs/mockups/first-run; PREVIEW ONLY until "release it"): a sheet
+// NEW LOOK (2026-12-11, Matt: "build it" on docs/mockups/first-run; RELEASED the same day, "release it"): a sheet
 // that stands out from the launcher, "Add to Home Screen", and each step drawn as the browser's own bar or menu
-// row with the thing to tap ringed, EN/ES. Same switch as the name gate (js/name-gate.js firstRunV2: a browser
-// opened once with ?firstrun=new); read here directly so this file does not pull the gate's imports.
+// row with the thing to tap ringed, EN/ES. Same switch as the name gate (js/name-gate.js firstRunV2: on for
+// everyone; ?firstrun=old puts one browser back); read here directly so this file does not pull the gate's imports.
 function v2On() {
   try {
     const q = location.search || '';
-    if (/[?&]firstrun=new\b/.test(q)) localStorage.setItem('gamehub.firstRunPreview.v1', '1');
-    else if (/[?&]firstrun=old\b/.test(q)) localStorage.removeItem('gamehub.firstRunPreview.v1');
-    return localStorage.getItem('gamehub.firstRunPreview.v1') === '1';
-  } catch { return false; }
+    if (/[?&]firstrun=old\b/.test(q)) localStorage.setItem('gamehub.firstRunPreview.v1', '0');
+    else if (/[?&]firstrun=new\b/.test(q)) localStorage.setItem('gamehub.firstRunPreview.v1', '1');
+    return localStorage.getItem('gamehub.firstRunPreview.v1') !== '0';
+  } catch { return true; }
 }
 
 const DISMISS_KEY = 'hub-a2hs-dismissed-v1';

@@ -67,19 +67,19 @@ function ensureCss() {
 // that made the name, and that tab cannot get notifications). Every other code: byte-for-byte today's gate.
 // Nothing here is written to the profile until the link is allowed, so a refused request changes nothing.
 
-// FIRST RUN, NEW LOOK (2026-12-11, Matt: "build it" on docs/mockups/first-run; PREVIEW ONLY until he says "release it"):
-// one name box + Play, a small language link, "Already have an account?" -> its own Sign in screen (name or
-// code), one "<name> is taken" screen for every taken name, "Ask Matt". Shown only to a browser opened once with
-// ?firstrun=new (kept in localStorage; ?firstrun=old ends it); everyone else gets today's gate, unchanged.
-// js/a2hs.js reads the same key for the new install sheet. To release: make firstRunV2 return true in both.
+// FIRST RUN, NEW LOOK (2026-12-11, Matt: "build it" on docs/mockups/first-run; RELEASED to everyone the same day,
+// Matt: "release it"): one name box + Play, a small language link, "Already have an account?" -> its own Sign in
+// screen (name or code), one "<name> is taken" screen for every taken name, "Ask Matt". On for every browser.
+// ?firstrun=old puts ONE browser back on the earlier gate and sheet (kept below as the way back if a phone shows a
+// problem); ?firstrun=new ends that. js/a2hs.js reads the same key for the install sheet.
 const V2_KEY = 'gamehub.firstRunPreview.v1';
 export function firstRunV2() {
   try {
     const q = (typeof location !== 'undefined' && location.search) || '';
-    if (/[?&]firstrun=new\b/.test(q)) localStorage.setItem(V2_KEY, '1');
-    else if (/[?&]firstrun=old\b/.test(q)) localStorage.removeItem(V2_KEY);
-    return localStorage.getItem(V2_KEY) === '1';
-  } catch { return false; }
+    if (/[?&]firstrun=old\b/.test(q)) localStorage.setItem(V2_KEY, '0');
+    else if (/[?&]firstrun=new\b/.test(q)) localStorage.setItem(V2_KEY, '1');
+    return localStorage.getItem(V2_KEY) !== '0';
+  } catch { return true; }
 }
 
 let _pending = null;   // the in-flight gate, so concurrent callers share ONE overlay
