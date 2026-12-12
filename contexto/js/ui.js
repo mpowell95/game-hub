@@ -370,6 +370,9 @@ class ContextoUI {
   submitGuess(raw) {
     const text = String(raw || '').trim();
     if (!text || !this.model) return;
+    // A finished puzzle takes no more guesses (2026-12-12): typing the answer shown by a give-up used to log a
+    // "win" and turn the save's give-up into a win (King of Games, Dec 11). It shows the result instead.
+    if (this.rec.done) { this.openResult(); return; }
     const idx = this.model.lookup(text);
     if (idx < 0) { this._log('guess', text.slice(0, 40), 'unknown'); this._msg = t('msg_unknown', { word: text }); this._refreshPlay(); return; }
     const canon = this.model.words[idx];
@@ -387,6 +390,7 @@ class ContextoUI {
 
   doHint() {
     if (!this.model) return;
+    if (this.rec.done) { this.openResult(); return; }   // finished: no hints (2026-12-12)
     const best = this._bestRank();
     const taken = this._takenRanks();
     const hr = hintRank(best, taken);
@@ -401,6 +405,7 @@ class ContextoUI {
   }
 
   _finish(kind) {
+    if (this.rec.done) return;   // a finished puzzle's result never changes (2026-12-12)
     const id = this._log(kind === 'won' ? 'win' : 'giveup');
     this.rec.done = kind === 'won' ? 'won' : 'gave';
     this.rec.doneAt = Date.now();
@@ -681,6 +686,7 @@ class ContextoUI {
   }
 
   openGiveUp() {
+    if (this.rec && this.rec.done) { this.openResult(); return; }   // finished: nothing to give up (2026-12-12)
     this._overlay = 'giveup';
     this._openOverlay(`
       <div class="gh-modal" role="dialog" aria-modal="true">
