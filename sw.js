@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1761';
+const CACHE = 'game-hub-v1762';
 
 const ASSETS = [
   './',
@@ -1058,7 +1058,7 @@ const REST_MANIFEST = {
   './contexto/': 'f21845855b',
   './contexto/index.html': 'f21845855b',
   './contexto/css/contexto.css': 'abcf107a31',
-  './contexto/js/ui.js': 'de46c2f5f3',
+  './contexto/js/ui.js': '45e854a277',
   './contexto/js/engine.js': '7699703139',
   './contexto/js/strings.js': 'e3ddf5db70',
   './contexto/data/en.json': 'f14db885ab',
