@@ -2082,7 +2082,19 @@ console.log('\n-- 14. EVERY hole on BOTH courses can actually be finished --');
         const ft = distYd(ball, hole.pin) * 3;
         const rangeFt = SH.puttRangeFt();
         const aim = Math.atan2(hole.pin[0] - ball[0], hole.pin[1] - ball[1]);
-        const r = SH.simulatePutt({ hole, from: ball, aimRad: aim, power: SH.puttPowerFor(ft, rangeFt), rangeFt });
+        // A person putts softer down a slope (2026-12-12): with Worcester 4's tee fixed (it was on fringe, so this robot
+        // "putted" off the tee), its full-pace 36 ft putt down that green ran 29 yd past. Like the full shots above, it
+        // tries a few paces and lines and keeps a holed one, else the one that stops nearest the cup.
+        const pw = SH.puttPowerFor(ft, rangeFt);
+        let r = null;
+        for (const mul of [1, 0.85, 0.7, 0.55, 0.4, 0.3]) {
+          for (const dA of [0, 2, -2, 4, -4]) {
+            const q = SH.simulatePutt({ hole, from: ball, aimRad: aim + dA * DEGR, power: Math.min(1, pw * mul), rangeFt });
+            if (!r || q.holed || (!r.holed && distYd(q.rest, hole.pin) < distYd(r.rest, hole.pin))) r = q;
+            if (r.holed) break;
+          }
+          if (r.holed) break;
+        }
         if (r.holed) return n;
         ball = r.rest;
         continue;
@@ -4517,6 +4529,28 @@ console.log('\n-- a cart path bounces like pavement --');
   const uiT2 = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
   ok('the screen draws the big hops and names the bounce', /groundPoint\(q, len, r\.apex, r\.landedOn, !!r\.onPath\)/.test(uiT2) && /a\.res\.onPath && !a\.res\.holed\) this\._showBanner\(t\('cart_path'\), ''\)/.test(uiT2)
     && STRINGS.en.cart_path === 'Cart path' && !!STRINGS.es.cart_path);
+}
+
+// TEE BOXES ON TOP (2026-12-12, a bug report from play): on Worcester 4 the game's collar round hole 3's green covered
+// the tee box and the ball started on "fringe". Every hole's ball starts on its tee, and no tee box on a real course map
+// has anything painted over it (world.js courseMap puts the tees last).
+{
+  console.log('\n-- tee boxes on top --');
+  for (const c of COURSES) {
+    if (!REAL_COURSES.has(c.id)) continue;
+    const off = c.holes.filter((h) => surfaceAt(h, h.tee[0], h.tee[1]) !== 'tee').map((h) => h.n);
+    ok(`${c.id}: every hole's ball starts on its tee box${off.length ? ` (not: ${off.join(', ')})` : ''}`, !off.length);
+    const S = c.holes[0].map.surfaces; const covered = [];
+    S.forEach((t, i) => {
+      if (t.kind !== 'tee') return;
+      const b = bboxOf(t.poly);
+      for (let x = b.minX; x <= b.maxX; x += 1) for (let y = b.minY; y <= b.maxY; y += 1)
+        if (pointInPoly([x, y], t.poly) && S.slice(i + 1).some((q) => q.kind !== 'tee' && pointInPoly([x, y], q.poly))) { covered.push(i); return; }
+    });
+    ok(`${c.id}: no tee box is painted over${covered.length ? ` (${covered.length})` : ''}`, !covered.length);
+  }
+  const W4 = COURSES.find((c) => c.id === 'worcester');
+  if (W4) ok('Worcester 4 tees off the tee box (it played from fringe)', surfaceAt(W4.holes[3], 0, 5) === 'tee');
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);

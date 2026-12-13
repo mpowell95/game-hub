@@ -31,8 +31,11 @@ function open() {
 
 /** The key prefix of one course version, e.g. `bayclub@c28125e87e07|`. Null when the course has no
  *  version (a course bundled with the game: its pictures are quick to draw and are not saved). */
+// The DRAWING's own version (2026-12-12): raise it when the game draws a course differently with the course files
+// unchanged (tee boxes on top, world.js), so a phone's saved pictures are drawn again. Older pictures are pruned.
+export const PIC_DRAW = 2;
 export function picPrefix(course) {
-  return course && course.v ? `${course.id}@${course.v}|` : null;
+  return course && course.v ? `${course.id}@${course.v}|d${PIC_DRAW}|` : null;
 }
 
 /** Every saved picture of one course version, as ImageBitmaps: Map(key without prefix -> bitmap). */
