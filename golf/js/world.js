@@ -25,8 +25,12 @@ import { treesOf, worldToHole, decodeTerrain, grassReader } from './holes.js';
 export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
   const greens = M.greens.map((g) => g.poly);
   const collars = M.greens.map((g) => (g.n ? collar(g.poly) : null));
-  const surfaces = M.surfaces.map((s) => (s.of == null ? s
+  const surfaces0 = M.surfaces.map((s) => (s.of == null ? s
     : { kind: s.kind, poly: s.kind === 'fringe' ? collars[s.of] : greens[s.of], of: s.of }));
+  // TEE BOXES ON TOP (2026-12-12, a bug report from play): the collar drawn round every green is the game's, not the
+  // map's, and on Worcester 4 it covered 71 % of the tee box beside hole 3's green, so the ball started on "fringe".
+  // Tees go last, as on a designed hole ("the tee polygon is painted LAST"): painted on top and they win the lie.
+  const surfaces = surfaces0.filter((s) => s.kind !== 'tee').concat(surfaces0.filter((s) => s.kind === 'tee'));
   const terrain = decodeTerrain(M.terrain);
   const deepAt = deepReader(M.deep);
   // The grass types (2026-12-03): long rough, fescue and pine straw, as even-odd loops on the map.

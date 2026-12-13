@@ -371,7 +371,7 @@ class ContextoUI {
     const text = String(raw || '').trim();
     if (!text || !this.model) return;
     // A finished puzzle takes no more guesses (2026-12-12): typing the answer shown by a give-up used to log a
-    // "win" and turn the save's give-up into a win (King of Games, Dec 11). It shows the result instead.
+    // "win" and turn the save's give-up into a win. It shows the result instead.
     if (this.rec.done) { this.openResult(); return; }
     const idx = this.model.lookup(text);
     if (idx < 0) { this._log('guess', text.slice(0, 40), 'unknown'); this._msg = t('msg_unknown', { word: text }); this._refreshPlay(); return; }
