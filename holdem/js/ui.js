@@ -20,9 +20,10 @@ import { deviceId, recordResult, recordHoldemBank, recordHoldemHand, holdemLedge
  *  or its public view (both carry `cfg` and `players`). Computer speed (pace) is a look, not a rule. */
 const modeOf = (g) => {
   const cfg = (g && g.cfg) || {};
-  return { n: g && Array.isArray(g.players) ? g.players.length : 0, tier: cfg.tier || 'free', speed: cfg.speed || 'normal' };
+  // `ai: 'old'` only on a tournament dealt with the old computers (2026-12-14), so every other game's mode is unchanged.
+  return { n: g && Array.isArray(g.players) ? g.players.length : 0, tier: cfg.tier || 'free', speed: cfg.speed || 'normal', ...(cfg.ai === 'old' ? { ai: 'old' } : {}) };
 };
-import { corrections } from '../../js/admin-config.js';
+import { corrections, isAdminDevice } from '../../js/admin-config.js';
 import { correctHoldemLedger } from '../../js/stats-corrections.js';
 import { diffShapeSVG } from '../../js/difficulty-tiers.js';
 import * as net from '../../js/net.js';
@@ -239,6 +240,8 @@ function loadSettings() {
     netBots: Math.max(0, Math.min(7, s.netBots | 0)),
     netSkill: [1, 2, 3].includes(s.netSkill) ? s.netSkill : 2,
     netTier: typeof s.netTier === 'string' ? s.netTier : null,
+    // Admin devices only (2026-12-14): deal the computers from before 2026-12-07 (no bet reading).
+    oldAi: s.oldAi === true,
   };
 }
 
@@ -483,6 +486,7 @@ class Game {
           }).join('')}
         </div>
         ${broke ? '' : `<p class="pk-hint pk-center-text">${esc(t('prize_rule', { n }))}</p>`}
+        ${isAdminDevice() ? `<button type="button" class="pk-btn pk-btn-sm pk-oldai${this.settings.oldAi ? ' is-on' : ''}" data-act="old-ai" aria-pressed="${this.settings.oldAi ? 'true' : 'false'}">${this.settings.oldAi ? '&#x2713; ' : ''}${esc(t('old_ai'))}</button>` : ''}
       </div>`;
   }
 
@@ -1277,6 +1281,7 @@ class Game {
       }
       case 'deal': return this._newSolo(b.dataset.tier);
       case 'to-setup-tab': this.screen = 'setup'; return this.render(true);
+      case 'old-ai': this.settings.oldAi = !this.settings.oldAi; this._saveSettings(); return this.render(true);
       case 'nettier': {
         // The host can only choose a table they can afford themselves; none = just for fun.
         const bal = this.bank();
@@ -1581,7 +1586,7 @@ class Game {
     const human = { name: (prof && prof.name) || t('you'), emoji: (prof && prof.emoji) || '\u{1F642}', bot: 0, dev: deviceId() };
     const skill = tier ? tier.skill : s.skill;
     const players = [human, ...botRoster(s.bots, skill, tier && tier.id)];
-    const state = newGame(players, { speed: s.speed, buyin: alley || !tier ? 0 : tier.buyin, tier: tier ? tier.id : null, ...(stackOf(tier) || {}) });
+    const state = newGame(players, { speed: s.speed, buyin: alley || !tier ? 0 : tier.buyin, tier: tier ? tier.id : null, ...(stackOf(tier) || {}), ai: isAdminDevice() && s.oldAi ? 'old' : null });
     state.gid = rid();
     state.skill = skill;
     // The seat is paid for the moment the cards are dealt, before anything else can happen: money

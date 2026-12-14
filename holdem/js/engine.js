@@ -173,7 +173,7 @@ export function newGame(players, cfg = {}) {
   const scale = cfg.scale > 0 ? +cfg.scale : START_SCALE;
   return {
     v: 1,
-    cfg: { speed, chips, scale, buyin: cfg.buyin > 0 ? Math.floor(cfg.buyin) : 0, tier: cfg.tier || null, pv: PAYOUT_V },
+    cfg: { speed, chips, scale, buyin: cfg.buyin > 0 ? Math.floor(cfg.buyin) : 0, tier: cfg.tier || null, pv: PAYOUT_V, ...(cfg.ai === 'old' ? { ai: 'old' } : {}) },
     players: players.slice(0, MAX_PLAYERS).map((p, i) => ({
       id: i,
       name: String(p.name || 'Player').slice(0, 20),

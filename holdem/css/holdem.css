@@ -739,3 +739,7 @@
 @media (max-height: 720px) { .pk-root .pk-setup { gap: 8px; } }
 .pk-root .pk-tab { font-size: 17px; }
 .pk-root .pk-tab.is-on { font-weight: 800; }
+
+/* Old computers switch, admin devices only (2026-12-14). On = gold border + a check mark, not colour alone. */
+.pk-root .pk-oldai { display: block; margin: 10px auto 0; font-size: 17px; }
+.pk-root .pk-oldai.is-on { border: 2px solid #ffce3a; color: #ffce3a; }
