@@ -249,7 +249,10 @@ export function decide(state, skill = 2, rand = Math.random, opts = {}) {
   const nOpp = Math.max(1, opps.length);
   const known = peek >= 0 ? [h.holes[peek]] : [];
   let eq;
-  const reads = peek < 0 && skill >= 2 ? readRanges(state, i, skill) : null;
+  // OLD COMPUTERS (2026-12-14, Matt: "I want to be [able to] play the old way"): a tournament dealt with
+  // cfg.ai 'old' (admin devices only, ui.js) plays the brain from before 2026-12-07: no bet reading.
+  const classic = !!(state.cfg && state.cfg.ai === 'old');
+  const reads = peek < 0 && skill >= 2 && !classic ? readRanges(state, i, skill) : null;
   if (reads && opps.some((j) => reads[j] < 0.999)) eq = rangeEquity(h.holes[i], h.board, opps.map((j) => reads[j]), S.sims, rand);
   else eq = equity(h.holes[i], h.board, Math.max(0, opps.length - known.length), S.sims, rand, known);
   eq = Math.min(1, Math.max(0, eq + (rand() * 2 - 1) * S.noise));

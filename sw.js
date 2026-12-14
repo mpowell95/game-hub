@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1763';
+const CACHE = 'game-hub-v1764';
 
 const ASSETS = [
   './',
@@ -1288,13 +1288,13 @@ const REST_MANIFEST = {
   './air-hockey/net-test.html': 'd82e2fca5b',
   './holdem/': '12bd65a437',
   './holdem/index.html': '12bd65a437',
-  './holdem/css/holdem.css': 'a3b206436c',
-  './holdem/js/ui.js': '26ccf59ddf',
-  './holdem/js/engine.js': 'b9e54a0c01',
-  './holdem/js/ai.js': '86f231510e',
+  './holdem/css/holdem.css': '2986ff30af',
+  './holdem/js/ui.js': 'de8e8d3c9c',
+  './holdem/js/engine.js': '41e68cec9f',
+  './holdem/js/ai.js': '6550cc8631',
   './holdem/js/table.js': '1bd3d97111',
   './holdem/js/net-table.js': '287aa65964',
-  './holdem/js/strings.js': 'e64024dbba',
+  './holdem/js/strings.js': '50d024ac0e',
   './hill-climb/': 'd18c5a70b7',
   './hill-climb/index.html': 'd18c5a70b7',
   './hill-climb/css/hill-climb.css': 'dbc5e1a9a5',
