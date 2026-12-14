@@ -241,7 +241,8 @@ function loadSettings() {
     netSkill: [1, 2, 3].includes(s.netSkill) ? s.netSkill : 2,
     netTier: typeof s.netTier === 'string' ? s.netTier : null,
     // Admin devices only (2026-12-14): deal the computers from before 2026-12-07 (no bet reading).
-    oldAi: s.oldAi === true,
+    // ON unless switched off (2026-12-14, Matt: "I want the old way back admin only").
+    oldAi: s.oldAi !== false,
   };
 }
 

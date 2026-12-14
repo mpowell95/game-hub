@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1764';
+const CACHE = 'game-hub-v1765';
 
 const ASSETS = [
   './',
@@ -1289,7 +1289,7 @@ const REST_MANIFEST = {
   './holdem/': '12bd65a437',
   './holdem/index.html': '12bd65a437',
   './holdem/css/holdem.css': '2986ff30af',
-  './holdem/js/ui.js': 'de8e8d3c9c',
+  './holdem/js/ui.js': '2b91a905da',
   './holdem/js/engine.js': '41e68cec9f',
   './holdem/js/ai.js': '6550cc8631',
   './holdem/js/table.js': '1bd3d97111',
