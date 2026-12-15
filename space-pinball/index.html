@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <script src="../js/no-zoom.js"></script>
+  <title>Pinball</title>
+  <link rel="stylesheet" href="css/space-pinball.css">
+  <style>body { margin: 0; background: #07071a; }</style>
+</head>
+<body>
+  <div id="space-pinball"></div>
+  <script type="module">
+    // The app is not playable without a name (see js/name-gate.js): this standalone page is a
+    // door into the hub too. `requireName()` is a no-op once this device has a name.
+    import { requireName } from '../js/name-gate.js';
+    import { init } from './js/ui.js';
+    await requireName();
+    init(document.getElementById('space-pinball'));
+  </script>
+</body>
+</html>

@@ -1247,6 +1247,21 @@ export const GAME_ART = {
               <rect x="46" y="76" width="70" height="12" rx="3" fill="none" stroke="#f2b705" stroke-width="2" stroke-dasharray="4 3"/>
             </g>
           </svg>`,
+  // Pinball (2026-12-15, space-pinball/): the NEBULA table's top half, its arch, three pop bumpers, the flippers and the ball.
+  'space-pinball': `<svg viewBox="0 0 160 90" aria-hidden="true">
+            <defs><radialGradient id="spTileSky" cx=".3" cy=".15" r="1"><stop offset="0" stop-color="#43208a"/><stop offset=".55" stop-color="#151048"/><stop offset="1" stop-color="#070620"/></radialGradient>
+              <radialGradient id="spTileBall" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#a3adbf"/><stop offset="1" stop-color="#262a35"/></radialGradient>
+              <radialGradient id="spTileCap" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffd0f4"/><stop offset=".6" stop-color="#e93dbb"/><stop offset="1" stop-color="#6b0f63"/></radialGradient></defs>
+            <rect width="160" height="90" fill="url(#spTileSky)"/>
+            <g fill="#fff" opacity=".7"><circle cx="12" cy="14" r=".9"/><circle cx="148" cy="22" r="1"/><circle cx="30" cy="62" r=".7"/><circle cx="136" cy="70" r=".8"/><circle cx="118" cy="10" r=".7"/><circle cx="44" cy="30" r=".6"/></g>
+            <ellipse cx="80" cy="66" rx="34" ry="7" fill="none" stroke="rgba(255,190,130,.45)" stroke-width="2" transform="rotate(-10 80 66)"/>
+            <path d="M20 90V44A60 38 0 0 1 140 44V90" fill="none" stroke="#b6bfd2" stroke-width="3.2"/>
+            <path d="M68 12v9M80 10v9M92 12v9" stroke="#28e6ff" stroke-width="2.4" stroke-linecap="round"/>
+            <g stroke="#f4f1ea" stroke-width="2.2" fill="url(#spTileCap)"><circle cx="66" cy="36" r="7.5"/><circle cx="94" cy="36" r="7.5"/><circle cx="80" cy="50" r="7.5"/></g>
+            <path d="M44 76l22 8" stroke="#e8243a" stroke-width="7" stroke-linecap="round"/><path d="M44 76l22 8" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M116 76l-22 8" stroke="#e8243a" stroke-width="7" stroke-linecap="round"/><path d="M116 76l-22 8" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round"/>
+            <circle cx="104" cy="60" r="5" fill="url(#spTileBall)"/>
+          </svg>`,
   // Tower (2026-11-01, tower/): a stack of slabs at dusk, the next block sliding in off-centre.
   'tower': `<svg viewBox="0 0 160 90" aria-hidden="true">
             <defs><linearGradient id="twTileSky" x1="0" y1="0" x2="0" y2="1">

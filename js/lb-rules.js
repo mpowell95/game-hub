@@ -56,6 +56,7 @@ export const LB_RULES = {
   wordweaver: { by: 'points' },
   wordladder: { by: 'points' },   // admin only until released: band x stars per level (js/word-ladder-points.js, 2026-11-19)
   shoveoff: { by: 'wins' },       // admin only: online challenges + vs the computer (easy/medium/hard)
+  spacepinball: { by: 'best' },   // admin only: best score per difficulty (byMode hi)
   yahtzee: { by: 'wins' },
 };
 
