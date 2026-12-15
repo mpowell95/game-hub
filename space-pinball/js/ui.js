@@ -70,8 +70,8 @@ function helpSVG() {
     <g fill="#28e6ff"><circle cx="120" cy="62" r="7"/><circle cx="150" cy="58" r="7"/><circle cx="180" cy="62" r="7"/></g>
     ${lab(150, 40, 'help_lanes', 'middle')}
     <g fill="#e93dbb"><circle cx="120" cy="105" r="13"/><circle cx="180" cy="105" r="13"/><circle cx="150" cy="135" r="13"/></g>
-    <g fill="#ffd21f"><rect x="118" y="168" width="18" height="7"/><rect x="141" y="168" width="18" height="7"/><rect x="164" y="168" width="18" height="7"/></g>
-    ${lab(150, 196, 'help_drops', 'middle')}
+    <g fill="#ffd21f"><rect x="146" y="168" width="16" height="7"/><rect x="166" y="168" width="16" height="7"/><rect x="186" y="168" width="16" height="7"/></g>
+    ${lab(174, 196, 'help_drops', 'middle')}
     <circle cx="232" cy="160" r="9" fill="#000" stroke="#aab3c7" stroke-width="2.5"/>
     ${lab(232, 186, 'help_scoop', 'middle')}
     <path d="M44 250 L44 130" stroke="#ff3cdc" stroke-width="3" fill="none"/>
