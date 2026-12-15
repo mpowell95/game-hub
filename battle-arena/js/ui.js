@@ -27,6 +27,10 @@ const modeOf = (s) => ({ ...teamMode(s, 0), first: s && s.first === 1 ? 'them' :
 /** Rules v6 (2026-12-03, Matt: "Go. Admin only"): ADMIN DEVICES ONLY, matches vs the computer, until Matt says "release it".
  *  Online matches and every other phone stay on RULES_VERSION. Plan: game-hub-server docs/BATTLE-ARENA-REDESIGN-2026-12-03.md. */
 const v6On = () => { try { return isAdminDevice(); } catch { return false; } };
+/** Display fixes from the 2026-12-15 test play, ADMIN DEVICES ONLY until Matt says "release it" (screen only: no rule, move,
+ *  record or save changes). On every other phone the screen is exactly what it was. */
+let ADM_MOUNT = null;   // read ONCE per mount (the hub can re-check admins/ mid-session; the .ba-adm class and these must agree)
+const admFix = () => { if (ADM_MOUNT != null) return ADM_MOUNT; try { return isAdminDevice(); } catch { return false; } };
 const screenRv = () => (v6On() ? NEXT_RULES : RULES_VERSION);
 import { playAttack, evolveScene } from './attacks.js';
 import { noteTipShown, noteTipDone } from '../../js/tips-log.js';
@@ -149,7 +153,8 @@ const ICONS = {
 };
 
 /** One line per special effect, for the monster card. */
-function effectLines(sp) {
+function effectLines(sp, rv = 1) {
+  const to7 = rv >= 6 && admFix();   // v6+: Thornpaw turns pieces into its PARTNER's colour, not leaf (admin fix 2026-12-15)
   const out = [];
   if (sp.dmg) out.push(t('fx_dmg', { n: sp.dmg }));
   if (sp.heal) out.push(t('fx_heal', { n: sp.heal }));
@@ -160,7 +165,7 @@ function effectLines(sp) {
   if (sp.curse) out.push(t('fx_curse', { n: sp.curse.tick, k: sp.curse.turns }));
   if (sp.chain) out.push(t('fx_chain', { n: sp.chain }));
   if (sp.rows) out.push(sp.rows === 1 ? t('fx_rows1') : t('fx_rowsN', { n: sp.rows }));
-  if (sp.convert) out.push(t('fx_convert', { n: sp.convert }));
+  if (sp.convert) out.push(t(to7 ? 'fx_convert7' : 'fx_convert', { n: sp.convert }));
   if (sp.col) out.push(sp.col === 1 ? t('fx_col1') : t('fx_colN', { n: sp.col }));
   if (sp.block) out.push(t('fx_block', { n: sp.block }));
   return out;
@@ -178,7 +183,8 @@ function ownLine(state, team) {
   return false;
 }
 
-function tileLines(sp) {
+function tileLines(sp, rv = 1) {
+  const to7 = rv >= 6 && admFix();
   const out = [];
   if (sp.dmg) out.push(t('tx_dmg', { n: sp.dmg }));
   if (sp.heal) out.push(t('tx_heal', { n: sp.heal }));
@@ -189,7 +195,7 @@ function tileLines(sp) {
   if (sp.curse) out.push(t('tx_curse', { n: sp.curse.tick, k: sp.curse.turns }));
   if (sp.chain) out.push(t('tx_chain', { n: sp.chain }));
   if (sp.rows) out.push(sp.rows === 1 ? t('tx_rows') : t('tx_rowsN', { n: sp.rows }));
-  if (sp.convert) out.push(t('tx_convert', { n: sp.convert }));
+  if (sp.convert) out.push(t(to7 ? 'tx_convert7' : 'tx_convert', { n: sp.convert }));
   if (sp.col) out.push(sp.col === 1 ? t('tx_col') : t('tx_colN', { n: sp.col }));
   if (sp.block) out.push(t('tx_block', { n: sp.block }));
   return out;
@@ -228,8 +234,8 @@ const HELP_PICS = {
   helpBerry: () => `${helpGem('berry', 4, 4)}${helpGem('berry', 34, 4)}${helpGem('berry', 4, 34)}${helpGem('berry', 34, 34)}
     ${helpArrow(70, 32)}${helpMon(94, 0, 64, true)}`,
   // a match next to a bomb sets it off
-  helpBomb: () => `${helpGem('fire', 0, 18, 28)}${helpGem('fire', 30, 18, 28)}${helpGem('fire', 60, 18, 28)}
-    ${helpBurst(110, 32, 30)}${helpGem('bomb', 92, 14, 36, 5)}`,
+  helpBomb: (n = 5) => `${helpGem('fire', 0, 18, 28)}${helpGem('fire', 30, 18, 28)}${helpGem('fire', 60, 18, 28)}
+    ${helpBurst(110, 32, 30)}${helpGem('bomb', 92, 14, 36, n)}`,
 };
 
 /** Rules v7's How to play rows (admin devices): every rule the playtest said was missing, one picture each. */
@@ -265,6 +271,9 @@ function fitText(el, max = 15) {
     el.style.fontSize = size + 'px';
   }
 }
+
+/** What counts as a back step's popup (the bomb-pieces card on admin devices is not one: `.ba-pot-ov`). */
+const POPUPS = '.gh-overlay:not(.ba-pot-ov), .ba-result-ov';
 
 /** Whether this player had a match going at the last look (this page's life only), so the first paint opens on the tab it settles on. */
 let ACTIVE_HINT = false;
@@ -352,6 +361,9 @@ class BattleArena {
     await ensureCSS();
     if (this.disposed) return;
     this.root.classList.add('ba-root');
+    ADM_MOUNT = null;
+    ADM_MOUNT = admFix();
+    if (ADM_MOUNT) this.root.classList.add('ba-adm');   // admin-only display fixes (2026-12-15), CSS under .ba-root.ba-adm
     if (TEST_MODE) { this.root.classList.add('is-test'); this.root.dataset.test = t('test'); }
     // Read-only hook for headless drivers (Cup Pong's `__cpTest` precedent). Never read by the game.
     exposeSeam('__baTest', this);
@@ -420,12 +432,12 @@ class BattleArena {
   }
   /** The open popup on top (help, a card, the menu, a "Resign?", the result card...), or null. */
   topPopup() {
-    const list = this.root.querySelectorAll('.gh-overlay, .ba-result-ov');
+    const list = this.root.querySelectorAll(POPUPS);
     return list.length ? list[list.length - 1] : null;
   }
   backLevel() {
     const base = !this.screen || this.screen === 'home' || this.screen === 'battle' ? 0 : 1;
-    return base + this.root.querySelectorAll('.gh-overlay, .ba-result-ov').length;
+    return base + this.root.querySelectorAll(POPUPS).length;
   }
   /** Keep history and the hub's button in step with what is on screen. */
   syncBack() {
@@ -562,6 +574,24 @@ class BattleArena {
       || (menu && menu.lastElementChild && menu.lastElementChild.getBoundingClientRect().bottom
         > menu.getBoundingClientRect().bottom - parseFloat(getComputedStyle(menu).paddingBottom) + 1)
       || (hero && hero.scrollHeight > hero.clientHeight + 6);   // 2px is the art's own negative margin, not overflow (2026-11-13)
+    const lines0 = [...home.querySelectorAll('.ba-title-a, .ba-title-b')];
+    if (admFix()) {
+      // Admin fix (2026-12-15, UI review): on a short screen the big logo covered the VS monsters, and at 320x568 they were hidden.
+      // Here the logo gives way first: smaller under 700px tall, then the monsters to 64px, tighter gaps, the logo down to half,
+      // the monsters to 48px, and only then do they go.
+      const base0 = lines0.map((el) => parseFloat(el.style.fontSize) || parseFloat(getComputedStyle(el).fontSize));
+      const scale = (f) => lines0.forEach((el, i) => { el.style.fontSize = (base0[i] * f).toFixed(1) + 'px'; });
+      let f = window.innerHeight < 700 ? 0.8 : 1;
+      if (f < 1) scale(f);
+      if (!over() || !mon) { this.spreadHome(home, menu, mon); return; }
+      let hm = Math.round(mon.getBoundingClientRect().width);
+      while (over() && hm > 64) { hm -= 8; home.style.setProperty('--ba-hm', hm + 'px'); }
+      if (over()) home.classList.add('is-tight');
+      while (over() && f > 0.5) { f -= 0.1; scale(f); }
+      while (over() && hm > 48) { hm -= 8; home.style.setProperty('--ba-hm', hm + 'px'); }
+      if (over() && art) art.hidden = true;
+      return;
+    }
     if (!over() || !mon) { this.spreadHome(home, menu, mon); return; }
     let hm = Math.round(mon.getBoundingClientRect().width);
     while (over() && hm > 64) { hm -= 8; home.style.setProperty('--ba-hm', hm + 'px'); }
@@ -716,6 +746,7 @@ class BattleArena {
         </div>
       </div>`;
     this.paintDraft();
+    this.armPickArt();
     const grid = this.root.querySelector('.ba-grid');
     const open = (e) => {
       const c = e.target.closest('.ba-pick');
@@ -796,6 +827,31 @@ class BattleArena {
     if (rnd && this.alt) rnd.disabled = this.picks.length >= 2;
   }
 
+  /** Admin fix (2026-12-15, UI review): every tile's picture ONE size on the team pick and Monsters (it followed the 1-3 text
+   *  lines, 7-45px against 90px locked silhouettes). The text block reserves 3 lines (CSS, .ba-adm); this sets the one size
+   *  every picture gets, the smallest an unlocked tile can hold, so all 12 still fit without scrolling. */
+  sizePickArt() {
+    const grid = this.root.querySelector('.ba-draft .ba-grid');
+    if (!grid || !admFix()) return;
+    // Rows size to their content (CSS, .ba-adm): first measure them with no picture, then share what is left of the grid's
+    // height equally as ONE picture size for all four rows (a locked row needs only the lock line, so it gives the rest away).
+    grid.style.setProperty('--ba-pick-art', '0px');
+    const H = grid.clientHeight;
+    if (!H) return;
+    const rows = new Map();
+    for (const c of grid.querySelectorAll('.ba-pick')) { const r = c.getBoundingClientRect(); const k = Math.round(r.top); rows.set(k, Math.max(rows.get(k) || 0, r.height)); }
+    const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+    const used = [...rows.values()].reduce((a, h) => a + h, 0) + gap * Math.max(0, rows.size - 1);
+    const a = Math.floor((H - used) / Math.max(1, rows.size)) - 1;
+    grid.style.setProperty('--ba-pick-art', Math.max(16, Math.min(90, a)) + 'px');
+  }
+  armPickArt() {
+    if (!admFix()) return;
+    this.sizePickArt();
+    requestAnimationFrame(() => { if (!this.disposed) this.sizePickArt(); });
+    if (!this.offViewport) this.offViewport = onViewportResize(() => this.sizePickArt());
+  }
+
   /** One monster tile (the draft, Monsters). Locked: a black silhouette, a lock and the wins still to
    *  go; no name, no element. `named`: the name under the art (Monsters). */
   tileHTML(m, named = false) {
@@ -806,7 +862,7 @@ class BattleArena {
         <div class="ba-pick-art">${monsterSVG(m.id)}</div>
         ${locked ? '' : `<span class="ba-pick-gem">${elementBadge(m.el)}</span>`}
         ${locked ? `<span class="ba-pick-name is-lock">${ICONS.lock}${more}</span>` : named ? `<span class="ba-pick-name">${escapeHTML(m.name)}</span>
-        <span class="ba-pick-pow">${tileLines(specialOf(m.id, false, screenRv())).map((l) => `<span>${escapeHTML(l)}</span>`).join('')}</span>` : ''}
+        <span class="ba-pick-pow">${tileLines(specialOf(m.id, false, screenRv()), screenRv()).map((l) => `<span>${escapeHTML(l)}</span>`).join('')}</span>` : ''}
       </div>`;
   }
 
@@ -828,6 +884,7 @@ class BattleArena {
         <div class="ba-grid">${MONSTERS.map((m) => this.tileHTML(m, true)).join('')}</div>
       </div>`;
     for (const n of this.root.querySelectorAll('.ba-pick-name:not(.is-lock)')) fitText(n, 15);
+    this.armPickArt();
     const grid = this.root.querySelector('.ba-grid');
     const open = (e) => {
       const c = e.target.closest('.ba-pick');
@@ -850,7 +907,7 @@ class BattleArena {
     let evo = !!evolved;
     const body = () => {
       const sp = specialOf(id, evo, rv);
-      const fx = effectLines(sp);
+      const fx = effectLines(sp, rv);
       if (m.el === 'all') fx.push(t('fx_half'));
       return `
         <div class="ba-card-art${evo ? ' is-evo' : ''}">${monsterSVG(id, evo)}</div>
@@ -1059,7 +1116,7 @@ class BattleArena {
             <span class="ba-chatslot"><span class="ba-presence" hidden></span></span>
             <span class="ba-rowgap"></span>
             ${(this.state.rv || 1) >= 6 && !this.link ? `<button type="button" class="ba-iconbtn ba-shopbtn" aria-label="${escapeHTML(t('shop'))}">${ICONS.berry}<b class="ba-shop-n"></b></button>` : ''}
-            <button type="button" class="ba-iconbtn ba-stagebtn" aria-label="${escapeHTML(t('stage'))}">${(this.state.rv || 1) >= 7 ? ICONS.flag : gemSVG('bomb', 5)}</button>
+            <button type="button" class="ba-iconbtn ba-stagebtn" aria-label="${escapeHTML(t('stage'))}">${(this.state.rv || 1) >= 7 ? ICONS.flag : gemSVG('bomb', this.calmBombs() ? null : 5)}</button>
             <button type="button" class="ba-iconbtn ba-menu" aria-label="${t('menu')}">${ICONS.menu}</button>
           </div>
           <div class="ba-teamrow">
@@ -1509,7 +1566,9 @@ class BattleArena {
       if (el) return { id: 'doEvolve', rows: [t('tip_doEvolve', { name: nm(mi) })], tg: { tap: mi, parts: [{ el, point: true }] } };
     }
     // 11. A bomb the player set off.
-    if (may('boom') && this._sawBoom) return { id: 'boom', rows: [t('tip_boom1'), t('tip_boom2'), NEXT], tg: prompt({ parts: [{ el: root.querySelector('.ba-board') }] }) };
+    // v6+ bombs have no countdown (admin fix 2026-12-15): the "reaches 0" line is left out there.
+    const noZero = (s.rv || 1) >= 6 && admFix();
+    if (may('boom') && this._sawBoom) return { id: 'boom', rows: noZero ? [t('tip_boom1'), NEXT] : [t('tip_boom1'), t('tip_boom2'), NEXT], tg: prompt({ parts: [{ el: root.querySelector('.ba-board') }] }) };
     // The guided steps for later turns (one a turn).
     if (guidedTurn && may('doExtra') && !this._sawExtra && !s.extraUsed) {
       const mv = this.tipMove({ min: 4, longest: true });
@@ -1528,7 +1587,7 @@ class BattleArena {
           const r = Math.floor(at / E.COLS), c = at % E.COLS, row = [], col = [];
           for (let k = 0; k < E.COLS; k++) row.push(r * E.COLS + k);
           for (let k = 0; k < E.ROWS; k++) col.push(k * E.COLS + c);
-          return { id: 'doBomb', rows: [t('tip_bomb1'), t('tip_boom2')], tg: { parts: [{ cells: row, line: true }, { cells: col, line: true }, { cells: [at], round: true, point: true }] } };
+          return { id: 'doBomb', rows: noZero ? [t('tip_bomb1')] : [t('tip_bomb1'), t('tip_boom2')], tg: { parts: [{ cells: row, line: true }, { cells: col, line: true }, { cells: [at], round: true, point: true }] } };
         }
       }
     }
@@ -1567,7 +1626,7 @@ class BattleArena {
     if (!m || !el) return Promise.resolve();
     if (this._tip) this.hideTip(false);
     const name = monName(m.id, m.evo);
-    const words = tileLines(specialOf(m.id, m.evo, this.state.rv || 1)).join(', ');
+    const words = tileLines(specialOf(m.id, m.evo, this.state.rv || 1), this.state.rv || 1).join(', ');
     return new Promise((res) => {
       this.showTip('power', { parts: [{ el, point: true }] }, [t('tip_power1'), t('tip_power2', { name, what: words }), t('tip_power3')]);
       if (this._tip && this._tip.id === 'power') this._tip.onDone = res; else res();
@@ -1791,7 +1850,7 @@ class BattleArena {
    *  Evolve (it costs a move). Shows THIS match's numbers (its rules version). X / outside = not now. */
   showEvolve(mi) {
     const s = this.state, rv = s.rv || 1, m = s.sides[ME].mons[mi], id = m.id;
-    const now = tileLines(specialOf(id, false, rv)), next = tileLines(specialOf(id, true, rv));
+    const now = tileLines(specialOf(id, false, rv), rv), next = tileLines(specialOf(id, true, rv), rv);
     const col = (evo, lines, other) => `
       <div class="ba-evc${evo ? ' is-evo' : ''}">
         <div class="ba-evc-art">${monsterSVG(id, evo)}</div>
@@ -1862,7 +1921,10 @@ class BattleArena {
   showPot(n) {
     const sd = this.state.sides[ME];
     const el = document.createElement('div');
-    el.className = 'gh-overlay ba-overlay';
+    // Admin fix (2026-12-15): the bomb-pieces card has no X (the move waits for the answer), so it is no back step: a back
+    // step used to remove it and leave the match stuck. ‹ Hub / the phone's back leave the match as from any battle (saved;
+    // the card comes back on resume).
+    el.className = 'gh-overlay ba-overlay' + (admFix() ? ' ba-pot-ov' : '');
     const rv = this.state.rv || 1;
     const gets = (m) => (rv >= 7 ? Math.min(n, BY_ID[m.id].el === 'all' ? costOf(m.id, rv) * 2 : costOf(m.id, rv)) : n);
     const monBtn = (m, mi) => `<button type="button" class="ba-potbtn" data-to="${mi}" style="--ba-el:${ELEMENT_COLOR[BY_ID[m.id].el] || '#C9A2F0'}">
@@ -2042,6 +2104,7 @@ class BattleArena {
     if (bob.dataset.evo !== (m.evo ? '1' : '0')) { bob.innerHTML = monsterSVG(m.id, m.evo); bob.dataset.evo = m.evo ? '1' : '0'; }
     const cost = costOf(m.id, this.state.rv || 1);
     const e = energyOverride != null ? energyOverride : m.energy;
+    if (admFix()) el.dataset.shownE = String(e);   // what the bar reads now (the special keeps showing it full, below)
     el.querySelector('.ba-bar-fill').style.transform = `scaleX(${Math.min(1, e / cost)})`;
     el.querySelector('.ba-bar-txt').textContent = e > cost ? `${cost}/${cost} +${e - cost}` : `${e}/${cost}`;   // v6: kept past full
     el.classList.toggle('is-full', e >= cost);
@@ -2072,15 +2135,18 @@ class BattleArena {
   }
 
   /** The STAGE button: the arena's name and its rule (the reference's stage card). */
+  /** v6+ bombs have no countdown: on admin devices (fix 2026-12-15) the stage's bomb pictures carry no number either. */
+  calmBombs() { return !!(this.state && (this.state.rv || 1) >= 6) && admFix(); }
+
   showStage() {
     const el = document.createElement('div');
     el.className = 'gh-overlay ba-overlay';
     el.innerHTML = `
       <div class="gh-modal ba-stagecard" role="dialog" aria-modal="true" aria-label="${escapeHTML(t('stage_boiler'))}">
         <button type="button" class="gh-modal__close" data-role="close" aria-label="${t('close')}">&times;</button>
-        <div class="ba-stage-hex">${gemSVG('bomb', 5)}</div>
+        <div class="ba-stage-hex">${gemSVG('bomb', this.calmBombs() ? null : 5)}</div>
         <b class="ba-stage-name">${escapeHTML(t('stage_boiler'))}</b>
-        <div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${HELP_PICS.helpBomb()}</svg><span>${escapeHTML(t('stageBomb'))}</span></div>
+        <div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${HELP_PICS.helpBomb(this.calmBombs() ? null : 5)}</svg><span>${escapeHTML(t('stageBomb'))}</span></div>
         ${(this.state && (this.state.rv || 1) >= 6) ? "" : `<div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${STAGE_ZERO()}</svg><span>${escapeHTML(t('stageZero'))}</span></div>`}
       </div>`;
     this.root.appendChild(el);
@@ -2197,7 +2263,7 @@ class BattleArena {
    *  name is shown ON them, then they open on the arena. Reduced motion: the name alone, no doors. */
   async stageIntro() {
     const doors = this.root.querySelector('.ba-doors');
-    const stageHTML = `<div class="ba-stage-hex">${gemSVG('bomb', 5)}</div><b class="ba-stage-name">${escapeHTML(t('stage_boiler'))}</b>`;
+    const stageHTML = `<div class="ba-stage-hex">${gemSVG('bomb', this.calmBombs() ? null : 5)}</div><b class="ba-stage-name">${escapeHTML(t('stage_boiler'))}</b>`;
     if (!doors) {
       const d = this.fx('ba-stage', stageHTML);
       if (!d) return;
@@ -2469,13 +2535,16 @@ class BattleArena {
           if (e.side === ME && this._sawPower == null) this._sawPower = e.mon;   // the tutorial's "power" tip
           await landed;
           if (gen !== this.gen) return;
-          this.paintMon(e.side, e.mon);
+          // Admin fix (2026-12-15): the bar used to be painted from the state AFTER the special (0/5, or v6's leftover) just
+          // as "Full bar!" and the banner showed; it now stays as full as it read until the attack spends it.
+          const shownE = (() => { const el = this.monEl(e.side, e.mon); const m = this.state.sides[e.side].mons[e.mon]; const n = el ? Number(el.dataset.shownE) : NaN; return admFix() && m && Number.isFinite(n) ? Math.max(n, costOf(m.id, this.state.rv || 1)) : null; })();
+          this.paintMon(e.side, e.mon, shownE);
           const mon = this.monEl(e.side, e.mon);
           if (mon) mon.classList.add('is-full');
           if (e.side === ME) { await this.powerPause(e.mon); if (gen !== this.gen) return; }   // the tutorial: before the attack
           await this.specialBanner(e.side, e.mon, e.id, e.evo);
           if (gen !== this.gen) return;
-          this.paintMon(e.side, e.mon, 0);
+          this.paintMon(e.side, e.mon, shownE != null ? Math.max(0, shownE - costOf(this.state.sides[e.side].mons[e.mon].id, this.state.rv || 1)) : 0);
           // The monster's OWN attack (attacks.js); the damage, heal, shield that follow land on its impact.
           await playAttack(this, e.side, e.mon, e.id, e.evo);
           if (gen !== this.gen) return;
@@ -2905,7 +2974,8 @@ class BattleArena {
     this.clearTimers();
     this.unbindAll();
     if (this.offViewport) { try { this.offViewport(); } catch {} this.offViewport = null; }
-    this.root.classList.remove('ba-root', 'is-test');
+    this.root.classList.remove('ba-root', 'is-test', 'ba-adm');
+    ADM_MOUNT = null;
     delete this.root.dataset.test;
     this.root.innerHTML = '';
     this.tiles = new Map();

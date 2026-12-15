@@ -2140,6 +2140,9 @@ export function drawFrame(ctx, map, hole, cam, st) {
       pixelDisc(ctx, bx, by, sz);
       ctx.restore();
     } else {
+      // A DARK RIM IN FLIGHT (admin devices only, `st.ballRim`, 2026-12-15 test-play: the 6 px white ball was hard
+      // to follow over light fairway and wind streaks). The same 6 px white ball, one dark pixel round it; no trail.
+      if (st.ballRim && lift > 1) { ctx.fillStyle = 'rgba(11, 16, 6, 0.85)'; pixelDisc(ctx, bx, by - lift, BALL_PX + 2); }
       ctx.fillStyle = pal.ball;
       pixelDisc(ctx, bx, by - lift, BALL_PX);
     }

@@ -1319,3 +1319,31 @@ html.gh-deskpg .gf-root .gf-setup2:not(.is-online) > .gf-sheet > .gf-setup__foot
   background: transparent; border: none; box-shadow: none; color: #e9eef5; font-size: 15px; font-weight: 600;
   text-decoration: underline; text-underline-offset: 3px;
 }
+
+/* ============================================================================================
+   ADMIN DEVICES ONLY (2026-12-15 overnight test-play; `.gf-adm` is set by ui.js from isAdminDevice()).
+   Not cleared for players: a player's phone never gets the class, so nothing below applies to it.
+   ============================================================================================ */
+/* UNDER 356 PX WIDE THE METER TRAY COVERED THE CONTROLS: the left cluster (168 px) and the tray
+   (164 px) plus their 10 px margins need 352 px, so on a 320 px phone the tray sat over the ">" aim
+   button and the club up/down buttons (measured: elementFromPoint at their centres was the tray, in
+   Chromium and WebKit). Both clusters shrink from their outer corners so every button is reachable. */
+@media (max-width: 355px) {
+  .gf-root.gf-adm .gf-bl { transform: scale(.88); transform-origin: left bottom; }
+  .gf-root.gf-adm .gf-br { transform: scale(.88); transform-origin: right bottom; }
+}
+/* "Worcester CC" ran 4 px past its chip at 320 px wide (bold, selected: 117 px of text in a 107 px box). */
+@media (max-width: 335px) {
+  .gf-root.gf-adm .gf-setup .gf-seg.gf-courseseg.is-many .gf-btn { padding-left: 2px; padding-right: 2px; letter-spacing: -.3px; }
+}
+/* Under par on the hole card: gold title and a gold star (shape and colour). */
+.gf-root.gf-adm .gf-result__name.is-under { color: #ffce3a; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.gf-root.gf-adm .gf-result__star { width: 26px; height: 26px; flex: 0 0 26px; fill: #ffce3a; stroke: #3a2a00; stroke-width: 1.2; stroke-linejoin: round; }
+/* Pause was 40 px tall: 44 px, the tap floor. */
+.gf-root.gf-adm .gf-pausebtn { height: 44px; min-height: 44px; }
+/* The ball marker (`_ballOverHud`): a white ball with a dark rim, and a gold arrow round it pointing at the real ball. */
+.gf-root .gf-ballmark { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; pointer-events: none; }
+.gf-root .gf-ballmark[hidden] { display: none; }
+.gf-root .gf-ballmark i { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 3px solid #0b1006; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85), 0 2px 6px rgba(0, 0, 0, .6); }
+.gf-root .gf-ballmark b { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.gf-root .gf-ballmark b::after { content: ''; position: absolute; left: 13px; top: -9px; width: 0; height: 0; border-left: 15px solid #ffce3a; border-top: 9px solid transparent; border-bottom: 9px solid transparent; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .95)); }

@@ -1020,3 +1020,44 @@ html[lang="es"] .ba-root .ba-pop.is-extra { font-size: min(36px, 6.4vw); }   /* 
 .ba-root .ba-shopbtn.is-on { opacity: 1; box-shadow: 0 0 0 2px #ffce3a; }
 .ba-root .ba-shopbtn b { position: absolute; right: -4px; bottom: -4px; min-width: 20px; height: 20px; border-radius: 10px; background: #ffce3a; color: #000; font-size: 15px; font-weight: 900; line-height: 20px; text-align: center; }
 .ba-root .ba-stagebtn svg { color: #f4efe6; }
+
+/* --- admin-only display fixes (2026-12-15 test play; .ba-adm is set on admin devices only, until Matt says "release it") --- */
+/* The team pick and Monsters: every picture ONE size on every phone (it followed the 1-3 text lines: 7-45px pictures against
+   90px locked silhouettes, the element gem over the name). The text block always holds 3 lines, so every unlocked tile's
+   rows size to their content and ui.js sizePickArt() shares the height left as ONE --ba-pick-art for every picture, locked ones too.
+   The gem sits in the picture's top-right corner, off the name line. */
+.ba-root.ba-adm .ba-draft .ba-pick { justify-content: flex-start; }
+.ba-root.ba-adm .ba-draft .ba-pick-name { line-height: 1.1; }
+.ba-root.ba-adm .ba-draft .ba-pick-pow { min-height: calc(3 * 15px * 1.12 + 3px); justify-content: flex-start; gap: 0; padding-bottom: 3px; }
+.ba-root.ba-adm .ba-draft .ba-pick-pow span { line-height: 1.12; }
+.ba-root.ba-adm .ba-draft .ba-grid { grid-template-rows: repeat(4, auto); align-content: center; }
+.ba-root.ba-adm .ba-draft .ba-pick-art { flex: 0 0 auto; height: var(--ba-pick-art, 40px); min-height: 0; }
+.ba-root.ba-adm .ba-draft .ba-pick-art svg { height: 100%; max-height: none; }
+.ba-root.ba-adm .ba-draft .ba-pick-art::before { height: 100%; }
+/* Short phones: a smaller gem; in the one-at-a-time pick the four slots are a little smaller. */
+@media (max-height: 740px) {
+  .ba-root.ba-adm .ba-draft .ba-pick-gem, .ba-root.ba-adm .ba-draft .ba-pick-gem svg { width: 22px; height: 22px; }
+  .ba-root.ba-adm .ba-draft .ba-pick-gem { top: 2px; right: 2px; }
+  .ba-root.ba-adm .ba-draft.is-alt .ba-slot, .ba-root.ba-adm .ba-draft.is-alt .ba-slot.is-empty { width: 54px; height: 60px; }
+  .ba-root.ba-adm .ba-draft.is-alt .ba-slot-art svg { width: 44px; height: 44px; }
+}
+/* Battle HUD (UI review): "Your Turn" sat against the avatar's pulsing ring; under 380px the counts were clipped and the turn
+   pill cut ("our Turn"). A little more room by the ring, and on narrow phones a smaller avatar, hexes and gaps. Only the name
+   ever shortens (ellipsis); the pill keeps its whole width. */
+.ba-root.ba-adm .ba-counts { gap: 4px; }
+.ba-root.ba-adm .ba-team[data-side="0"] .ba-yourturn { margin-right: 4px; }   /* clear of the avatar's pulsing ring */
+.ba-root.ba-adm .ba-badges:empty { display: none; }   /* an empty badge row no longer adds a gap that pushed the berries out */
+.ba-root.ba-adm .ba-yourturn { flex: 0 0 auto; }
+@media (max-width: 380px) {
+  .ba-root.ba-adm .ba-teamrow { gap: 3px; padding-left: 4px; padding-right: 4px; }
+  .ba-root.ba-adm .ba-team { gap: 5px; }
+  .ba-root.ba-adm .ba-avatar { width: 30px; height: 30px; font-size: 17px; border-width: 2px; }
+  .ba-root.ba-adm .ba-counts { gap: 3px; }
+  .ba-root.ba-adm .ba-stat-hp b { font-size: 20px; }
+  .ba-root.ba-adm .ba-stat-hp svg { width: 16px; height: 16px; }
+  .ba-root.ba-adm .ba-hex svg { width: 20px; height: 22px; }
+  .ba-root.ba-adm .ba-yourturn { padding: 0 5px; }
+}
+/* The back monster's "Evolve!" pill was centred on it and ran off the right edge (Spanish "¡Evoluciona!" on every phone under
+   402px wide): it now ends at the monster's right edge, inside the screen. */
+.ba-root.ba-adm .ba-mon[data-side="0"].is-back .ba-evo-pill { right: 2px; transform-origin: 100% 50%; }   /* its throb grows leftward */
