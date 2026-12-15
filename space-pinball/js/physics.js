@@ -293,7 +293,9 @@ export function createWorld(T, opts = {}) {
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
       if (b.held) continue;
-      if (b.y > DRAIN_Y) { balls.splice(i, 1); onEvent('drain', { ball: b }); continue; }
+      // the drain is the playfield's only: a ball in the plunger lane sits on the tip, and a full pull takes
+      // the tip below this line (2026-12-15: a full pull used to drain the ball before it was launched)
+      if (b.y > DRAIN_Y && b.x < PL.x0 - 2) { balls.splice(i, 1); onEvent('drain', { ball: b }); continue; }
       if (!(b.x > 0 && b.x < T.W && b.y > -20) || !Number.isFinite(b.x + b.y)) {
         // never expected (the probe checks it never happens): return the ball to the plunger
         b.x = PL.ballX; b.y = PL.y - BALL_R; b.vx = 0; b.vy = 0;
