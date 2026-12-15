@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1765';
+const CACHE = 'game-hub-v1766';
 
 const ASSETS = [
   './',
@@ -874,7 +874,7 @@ const REST_MANIFEST = {
   './css/hub.css': 'bd1d4ba0c4',
   './css/name-gate.css': 'a642aae5ae',
   './css/ui.css': '967c4f25e3',
-  './js/hub.js': '7ee8e91856',
+  './js/hub.js': '4594689588',
   './js/new-dock-log.js': '4d32e770a7',
   './js/name-gate.js': '4874f23df9',
   './js/signin-ask.js': '85f21e8a5d',
@@ -891,7 +891,7 @@ const REST_MANIFEST = {
   './js/theme.js': 'e8b40b1bc2',
   './js/layout.js': '1d8dc93ca3',
   './js/back-stack.js': 'e9ee5ac036',
-  './js/lb-rules.js': 'ca0cc0911e',
+  './js/lb-rules.js': '03aac399aa',
   './js/lb-points.js': 'b55af9f2d1',
   './js/lb-points-sheet.js': '9ed01a5f23',
   './js/lb-rank-sheet.js': '1b96ea409f',
@@ -901,15 +901,15 @@ const REST_MANIFEST = {
   './js/tabbar-fix.js': 'ee9e1bf920',
   './js/desk-preview.js': 'c230b735be',
   './js/viewport.js': '756ba19ed9',
-  './js/strings.js': '69784d5cbb',
+  './js/strings.js': '6da40ce9bc',
   './js/profile-store.js': '33523b1fdd',
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
   './js/firebase-config.js': '66cb4bbdb3',
-  './js/game-stats.js': '7ae7c6fdfe',
+  './js/game-stats.js': 'd645252be8',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'd044a4b073',
-  './js/game-stats-ui.js': '35c58956ae',
+  './js/game-stats-ui.js': '5cb2a31901',
   './js/stats-net.js': 'aad550277e',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
@@ -940,7 +940,7 @@ const REST_MANIFEST = {
   './js/play-log-queue.js': '0598563eb1',
   './js/play-log.js': 'f304f3e524',
   './js/seams.js': '4c27ccaeae',
-  './js/integrity-view.js': '8881edbe98',
+  './js/integrity-view.js': 'adb3e4c00f',
   './js/name-history.js': '5a5f607cdc',
   './js/play-voids.js': '665020c979',
   './js/open-log.js': 'e3fe2ad39c',
@@ -954,10 +954,10 @@ const REST_MANIFEST = {
   './js/bee-board.js': '4f8c4124f7',
   './js/install-state.js': '697e4dc90b',
   './js/players-agg.js': 'ea4dae4dda',
-  './js/game-art.js': 'd9a1ab181c',
+  './js/game-art.js': '19e3106fd4',
   './js/hidden-players.js': 'acb66a6163',
   './js/automation.js': '788dc38547',
-  './js/leaderboard-ui.js': '9398978b3b',
+  './js/leaderboard-ui.js': '5954d08a44',
   './js/leaderboard2-ui.js': 'ee095e3623',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',

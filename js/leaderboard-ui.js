@@ -193,6 +193,8 @@ const GAME_META = [
   { id: 'wordladder', labelKey: 'game_title_wordladder' },
   // Shove Off (2026-11-18, shove-off/): admin only at first; the row ships with the game (OFF_THE_BOARD stays empty).
   { id: 'shoveoff', labelKey: 'game_title_shoveoff' },
+  // Pinball (2026-12-15, space-pinball/): admin only at first; the row ships with the game (OFF_THE_BOARD stays empty).
+  { id: 'spacepinball', labelKey: 'game_title_spacepinball' },
   // Tower (2026-11-01, tower/): admin only at first; the row ships with the game.
   { id: 'tower', labelKey: 'game_title_tower' },
   { id: 'parchis', labelKey: 'game_title_parchis' },

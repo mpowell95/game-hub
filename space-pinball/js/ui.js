@@ -1,0 +1,539 @@
+// space-pinball/js/ui.js - Pinball's DOM shell: the setup card (over the table's attract demo, the
+// robot playing), the dot-matrix display, the pause / game-over / how-to-play cards, input, the
+// clock, and stats. The rules are game.js, the ball's world physics.js, the picture render.js.
+//
+// isInProgress(): the LITERAL meaning (no mid-game resume, the same class as Brick Breaker and Snake):
+// true while a game is live or paused, so the hub confirms before leaving. A game left with points on
+// the board is still RECORDED (destroy() finishes it), so a back tap never loses a score.
+//
+// Input: a touch on the LEFT half of the screen is the left flipper, the RIGHT half the right one
+// (each touch tracked by its pointer id, so both thumbs work at once). While the ball waits on the
+// plunger, the right half pulls the plunger instead: hold, let go to launch. Keys: Left / Z / left
+// Shift, Right / M / slash / right Shift, Space / Down / Enter for the plunger, P or Escape pauses.
+
+import { createGame, DIFFS, TUNING, fmt } from './game.js';
+import { createRenderer } from './render.js';
+import { createDmd } from './dmd.js';
+import { TABLE, W, H } from './table.js';
+import { STRINGS } from './strings.js';
+import { makeT, onLangChange } from '../../js/i18n.js';
+import { onViewportResize } from '../../js/viewport.js';
+import { recordResult, loadStats, withMode } from '../../js/game-stats.js';
+import { diffShapeSVG, tierOf } from '../../js/difficulty-tiers.js';
+import { exposeSeam } from '../../js/seams.js';
+
+const t = makeT(STRINGS);
+const STATS_ID = 'spacepinball';
+const SETTINGS_KEY = 'gamehub.spacepinball.v1';
+const MODE = () => ({ t: 'nebula' });
+
+function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }
+function loadSettings() {
+  const s = readJSON(SETTINGS_KEY) || {};
+  return { difficulty: DIFFS.includes(s.difficulty) ? s.difficulty : 'medium', helped: !!s.helped };
+}
+function saveSettings(s) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (err) { console.error('[pinball] settings save failed', err); }
+}
+/** The best score at a difficulty, read from the shared stats store (its byMode best), never a
+ *  local high-score table: one home for a score. */
+function bestFor(diff) {
+  try {
+    const g = (loadStats().games || {})[STATS_ID] || {};
+    let best = 0;
+    for (const m of Object.values(g.byMode || {})) { const b = m && m[diff]; if (b && +b.hi > best) best = +b.hi; }
+    return best;
+  } catch { return 0; }
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** The display's words: English call-outs from game.js, translated where strings.js has them. */
+function tr(s) {
+  if (s == null) return '';
+  const str = String(s);
+  if (/^dmd_/.test(str)) return t(str);
+  const key = 'dmd:' + str;
+  const v = t(key);
+  if (v !== key) return v;
+  const m = /^(LEVEL|LOCK) (\d+)$/.exec(str);
+  if (m) { const k = 'dmd:' + m[1]; const w = t(k); return (w !== k ? w : m[1]) + ' ' + m[2]; }
+  return str;
+}
+
+const X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
+const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>';
+
+/** How to play: a mini table, every shot an icon and one or two words. */
+function helpSVG() {
+  const lab = (x, y, k, anchor = 'start') => `<text x="${x}" y="${y}" text-anchor="${anchor}" class="sp-hl">${esc(t(k))}</text>`;
+  return `<svg class="sp-help-svg" viewBox="0 0 300 330" role="img" aria-hidden="true">
+    <path d="M20 150 A130 130 0 0 1 280 150 L280 330 M20 150 L20 330" fill="none" stroke="#8d97ad" stroke-width="4"/>
+    <g fill="#28e6ff"><circle cx="120" cy="62" r="7"/><circle cx="150" cy="58" r="7"/><circle cx="180" cy="62" r="7"/></g>
+    ${lab(150, 40, 'help_lanes', 'middle')}
+    <g fill="#e93dbb"><circle cx="120" cy="105" r="13"/><circle cx="180" cy="105" r="13"/><circle cx="150" cy="135" r="13"/></g>
+    <g fill="#ffd21f"><rect x="118" y="168" width="18" height="7"/><rect x="141" y="168" width="18" height="7"/><rect x="164" y="168" width="18" height="7"/></g>
+    ${lab(150, 196, 'help_drops', 'middle')}
+    <circle cx="232" cy="160" r="9" fill="#000" stroke="#aab3c7" stroke-width="2.5"/>
+    ${lab(232, 186, 'help_scoop', 'middle')}
+    <path d="M44 250 L44 130" stroke="#ff3cdc" stroke-width="3" fill="none"/>
+    <path d="M28 120 L44 100 L60 120" stroke="#28e6ff" stroke-width="3" fill="none"/>
+    ${lab(56, 236, 'help_orbit')}
+    <g fill="#ff8a1f"><rect x="52" y="150" width="5" height="14"/><rect x="52" y="170" width="5" height="14"/><rect x="52" y="190" width="5" height="14"/></g>
+    ${lab(64, 182, 'help_stand')}
+    <path d="M100 300 L140 316" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
+    <path d="M200 300 L160 316" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
+    <rect x="262" y="210" width="12" height="110" fill="#1a1d29" stroke="#8d97ad"/>
+    <path d="M268 240 l-5 -8 M268 240 l5 -8" stroke="#ffd23c" stroke-width="2.5" fill="none"/>
+    ${lab(256, 274, 'help_skill', 'end')}
+  </svg>`;
+}
+
+let instance = null;
+
+class PinballUI {
+  constructor(container) {
+    this.host = container;
+    this.settings = loadSettings();
+    this.screen = 'setup';           // setup | game | paused | over | help
+    this.live = false;               // a real game is running (not the demo)
+    this.recorded = false;
+    this.raf = 0;
+    this.last = 0;
+    this.reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+    this.reduce = this.reduceMQ.matches;
+    this._onReduce = (e) => { this.reduce = e.matches; };
+    if (this.reduceMQ.addEventListener) this.reduceMQ.addEventListener('change', this._onReduce);
+    this.pointers = new Map();       // pointerId -> 'L' | 'R' | 'P'
+    this.keys = { L: false, R: false, P: false };
+    this._ensureCss();
+    this._build();
+
+    this.game = createGame({
+      onDmd: (m) => this.dmd.show(m),
+      onGameOver: (s) => this._gameOver(s),
+      onFx: (type, d) => this._fx(type, d),
+    });
+    this.renderer = createRenderer(this.canvas);
+    this.dmd = createDmd(this.dmdCanvas);
+
+    this._onKey = (e) => this._keyDown(e);
+    this._onKeyUp = (e) => this._keyUp(e);
+    this._onVis = () => { if (document.hidden) { this._releaseAll(); if (this.screen === 'game') this._pause(); this._stop(); } else this._start(); };
+    this._onBlur = () => this._releaseAll();
+    document.addEventListener('keydown', this._onKey);
+    document.addEventListener('keyup', this._onKeyUp);
+    document.addEventListener('visibilitychange', this._onVis);
+    window.addEventListener('blur', this._onBlur);
+    this._offResize = onViewportResize(() => this._layout());
+    this._stageSize = '';
+    this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      const k = this.stage.clientWidth + 'x' + this.stage.clientHeight + ':' + this.dmdBox.clientWidth;
+      if (k !== this._stageSize) this._layout();
+    }) : null;
+    if (this._ro) { this._ro.observe(this.stage); this._ro.observe(this.dmdBox); }
+    this._offLang = onLangChange(() => this._relabel());
+
+    this.game.attract();
+    this._layout();
+    this._showSetup();
+    this._start();
+  }
+
+  _ensureCss() {
+    const href = new URL('../css/space-pinball.css', import.meta.url).href;
+    if (![...document.styleSheets].some((s) => s.href === href) && !document.querySelector(`link[href="${href}"]`)) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet'; link.href = href;
+      document.head.appendChild(link);
+    }
+  }
+
+  // --- DOM -------------------------------------------------------------------------------------
+  _build() {
+    this.host.innerHTML = `
+      <div class="sp-root">
+        <div class="sp-top">
+          <div class="sp-dmd" data-role="dmdBox"><canvas class="sp-dmd-cv" role="img"></canvas></div>
+          <button type="button" class="sp-ibtn" data-act="pause" data-la="pause">${PAUSE_SVG}</button>
+        </div>
+        <div class="sp-stage" data-role="stage">
+          <div class="sp-table" data-role="table">
+            <canvas class="sp-canvas" role="img"></canvas>
+            <div class="sp-hints" data-role="hints" hidden>
+              <span class="sp-hint sp-hint-l" data-l="hint_flip"></span>
+              <span class="sp-hint sp-hint-r" data-l="hint_flip"></span>
+              <span class="sp-hint sp-hint-p" data-l="hint_launch"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sp-ov sp-ov-setup" data-ov="setup">
+          <div class="sp-card sp-setup">
+            <h2 class="sp-logo" data-l="title"></h2>
+            <p class="sp-table-name" data-l="table"></p>
+            <div class="sp-segrow" role="group" data-role="diffs"></div>
+            <button type="button" class="sp-mbtn" data-act="play"><span data-l="play"></span></button>
+            <button type="button" class="sp-mbtn sp-alt" data-act="howto"><span data-l="howto"></span></button>
+            <p class="sp-best" data-role="setupBest"></p>
+          </div>
+        </div>
+
+        <div class="sp-ov" data-ov="pause" hidden>
+          <div class="sp-card">
+            <h2 class="sp-h2" data-l="paused"></h2>
+            <button type="button" class="sp-mbtn" data-act="resume"><span data-l="resume"></span></button>
+            <button type="button" class="sp-mbtn sp-alt" data-act="quit"><span data-l="quit"></span></button>
+          </div>
+        </div>
+
+        <div class="sp-ov" data-ov="over" hidden>
+          <div class="sp-card">
+            <button type="button" class="sp-x" data-act="menu" data-la="aria_close">${X_SVG}</button>
+            <h2 class="sp-h2" data-l="over_title"></h2>
+            <p class="sp-score" data-role="overScore"></p>
+            <p class="sp-record" data-role="overRecord" hidden></p>
+            <div class="sp-stats" data-role="overStats"></div>
+            <button type="button" class="sp-mbtn" data-act="again"><span data-l="play_again"></span></button>
+            <button type="button" class="sp-mbtn sp-alt" data-act="menu"><span data-l="menu"></span></button>
+          </div>
+        </div>
+
+        <div class="sp-ov" data-ov="help" hidden>
+          <div class="sp-card sp-help" role="dialog" aria-modal="true">
+            <button type="button" class="sp-x" data-act="helpClose" data-la="aria_close">${X_SVG}</button>
+            <h2 class="sp-h2" data-l="howto"></h2>
+            <p class="sp-help-line" data-l="help_flip"></p>
+            <p class="sp-help-line" data-l="help_launch"></p>
+            <div data-role="helpSvg"></div>
+            <button type="button" class="sp-mbtn sp-alt" data-act="helpClose"><span data-l="help_close"></span></button>
+          </div>
+        </div>
+        <p class="sp-sr" aria-live="polite" data-role="live"></p>
+      </div>`;
+    const q = (s) => this.host.querySelector(s);
+    this.root = q('.sp-root');
+    this.stage = q('[data-role="stage"]');
+    this.tableEl = q('[data-role="table"]');
+    this.canvas = q('.sp-canvas');
+    this.dmdBox = q('[data-role="dmdBox"]');
+    this.dmdCanvas = q('.sp-dmd-cv');
+    this.hints = q('[data-role="hints"]');
+    this.liveEl = q('[data-role="live"]');
+    this.ov = {};
+    this.root.querySelectorAll('[data-ov]').forEach((el) => { this.ov[el.dataset.ov] = el; });
+
+    this.root.addEventListener('click', (e) => this._click(e));
+    // Flipper touches: pointer events on the whole root (the table and the margins round it), so a
+    // thumb anywhere on its half flips. Buttons and cards are excluded in _pointerDown.
+    this._onDown = (e) => this._pointerDown(e);
+    this._onUp = (e) => this._pointerUp(e);
+    this.root.addEventListener('pointerdown', this._onDown);
+    this.root.addEventListener('pointerup', this._onUp);
+    this.root.addEventListener('pointercancel', this._onUp);
+    this.root.addEventListener('lostpointercapture', this._onUp);
+    // iOS: rapid taps must never start a text selection or a scroll (docs/BUILDING-A-GAME.md Part 0).
+    this._onTouch = (e) => { if (this.screen === 'game' && !(e.target.closest && e.target.closest('button'))) e.preventDefault(); };
+    this.root.addEventListener('touchstart', this._onTouch, { passive: false });
+    this.root.addEventListener('touchmove', this._onTouch, { passive: false });
+    this._onSel = (e) => { if (this.screen === 'game') e.preventDefault(); };
+    this.root.addEventListener('selectstart', this._onSel);
+    this._relabel();
+  }
+
+  _relabel() {
+    this.root.querySelectorAll('[data-l]').forEach((el) => { el.textContent = t(el.dataset.l); });
+    this.root.querySelectorAll('[data-la]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.la)); });
+    this.canvas.setAttribute('aria-label', t('aria_canvas'));
+    this.dmdCanvas.setAttribute('aria-label', t('aria_dmd'));
+    this.root.querySelector('[data-role="helpSvg"]').innerHTML = helpSVG();
+    const d = this.settings.difficulty;
+    const row = this.root.querySelector('[data-role="diffs"]');
+    row.innerHTML = DIFFS.map((id) => `
+      <button type="button" class="sp-seg${d === id ? ' is-on' : ''}" data-diff="${id}" aria-pressed="${d === id}">
+        ${diffShapeSVG(tierOf(id))}<span>${esc(t('diff_' + id))}</span><small>${esc(t('balls_n', { n: TUNING[id].balls }))}</small></button>`).join('');
+    this._syncSetupBest();
+    if (this.screen === 'over' && this._lastOver) this._fillOver(this._lastOver);
+  }
+  _syncSetupBest() {
+    const b = bestFor(this.settings.difficulty);
+    const el = this.root.querySelector('[data-role="setupBest"]');
+    el.textContent = b > 0 ? t('best', { n: fmt(b) }) : '';
+  }
+  _showOnly(name) {
+    for (const k of Object.keys(this.ov)) this.ov[k].hidden = k !== name;
+    // the touch hints belong to the table only while it is played
+    if (name) this.hints.hidden = true;
+    this.root.classList.toggle('is-setup', name === 'setup' || (name === 'help' && !this.live));
+  }
+  _showSetup() {
+    this.screen = 'setup';
+    this._syncSetupBest();
+    this._showOnly('setup');
+  }
+
+  // --- layout ----------------------------------------------------------------------------------
+  _layout() {
+    const sw = this.stage.clientWidth, sh = this.stage.clientHeight;
+    if (!sw || !sh) { requestAnimationFrame(() => { if (instance === this) this._layout(); }); return; }
+    const dpr = window.devicePixelRatio || 1;
+    const s = Math.min(sw / W, sh / H);
+    const w = Math.floor(W * s), h = Math.floor(H * s);
+    this.tableEl.style.width = w + 'px';
+    this.tableEl.style.height = h + 'px';
+    this.renderer.resize(w, h, dpr);
+    this._tableScale = s;
+    const bw = this.dmdBox.clientWidth, bh = this.dmdBox.clientHeight;
+    const dw = Math.min(bw, bh * 4), dh = Math.round(dw / 4);
+    this.dmd.resize(Math.floor(dw), dh, dpr);
+    this._stageSize = sw + 'x' + sh + ':' + bw;
+    this._placeHints();
+    this._draw(0);
+  }
+  _placeHints() {
+    const s = this._tableScale || 1;
+    const P = TABLE.plunger;
+    this.hints.style.setProperty('--sp-px', (P.ballX * s) + 'px');
+    this.hints.style.setProperty('--sp-py', ((P.y - 300) * s) + 'px');
+  }
+
+  // --- the game's lifecycle ----------------------------------------------------------------------
+  _play() {
+    this._releaseAll();
+    this.live = true;
+    this.recorded = false;
+    this.screen = 'game';
+    this._showOnly(null);
+    this.dmd.reset();
+    this.game.start(this.settings.difficulty);
+    this._runBest = bestFor(this.settings.difficulty);
+    this.hints.hidden = !!this.settings.helped;
+    this._start();
+  }
+  _pause() {
+    if (this.screen !== 'game') return;
+    this._releaseAll();
+    this.screen = 'paused';
+    this._showOnly('pause');
+  }
+  _resume() {
+    if (this.screen !== 'paused') return;
+    this.screen = 'game';
+    this._showOnly(null);
+    this.hints.hidden = !!this.settings.helped || !this.game.ballOnPlunger();
+    this.last = performance.now();
+    this._start();
+  }
+  /** Record the game, once. A game that ended always records; one left mid-game only if it scored. */
+  _finish(ended) {
+    if (!this.live || this.recorded) return false;
+    this.recorded = true;
+    this.live = false;
+    const g = this.game;
+    const s = g.summary();
+    if (!ended && !(s.score > 0)) return false;
+    const d = g.diff;
+    const before = bestFor(d);
+    try {
+      const st = withMode(MODE, d,
+        () => recordResult(STATS_ID, d, null),
+        () => ({
+          hi: s.score,
+          detail: () => ({ orbits: s.loops, jackpots: s.jackpots, multiball: s.multiballs }),
+          log: () => ({ ...g.privateLog, end: ended ? 'over' : 'left' }),
+        }));
+      if (!st) console.warn('[pinball] result not recorded (rate gate or store refused it)');
+    } catch (err) { console.error('[pinball] recording the result failed', err); }
+    return s.score > before;
+  }
+  _gameOver(s) {
+    this._releaseAll();
+    const rec = this._finish(true);
+    this._lastOver = { ...s, rec };
+    this.screen = 'over';
+    this._fillOver(this._lastOver);
+    this._showOnly('over');
+    this.liveEl.textContent = t('say_over', { n: fmt(s.score) });
+  }
+  _fillOver(o) {
+    const q = (r) => this.root.querySelector(`[data-role="${r}"]`);
+    q('overScore').textContent = fmt(o.score);
+    q('overRecord').hidden = !o.rec;
+    q('overRecord').textContent = t('new_best');
+    q('overStats').innerHTML = [['stat_orbits', o.loops], ['stat_jackpots', o.jackpots], ['stat_multiball', o.multiballs]]
+      .map(([k, v]) => `<span><b>${fmt(v)}</b><small>${esc(t(k))}</small></span>`).join('');
+  }
+  _toMenu() {
+    this._finish(false);
+    this._releaseAll();
+    this.game.attract();
+    this.dmd.reset();
+    this.hints.hidden = true;
+    this._showSetup();
+    this._start();
+  }
+
+  // --- effects -----------------------------------------------------------------------------------
+  _fx(type, d) {
+    const R = this.renderer, b = d && d.ball, rd = this.reduce;
+    const at = (id) => TABLE.bumpers.find((x) => x.id === id);
+    if (type === 'bumper') { const bp = at(d.id); if (bp && b) R.burst((bp.x + b.x) / 2, (bp.y + b.y) / 2, 'magenta', 8, 260, rd); }
+    else if (type === 'sling' && b) R.burst(b.x, b.y, 'cyan', 6, 200, rd);
+    else if (type === 'drop' && b) R.burst(b.x, b.y - 10, 'yellow', 10, 240, rd);
+    else if (type === 'orbit') R.pop(150, 610, '+' + fmt(2500 * Math.max(1, this.game.combo)), R.COLORS.cyan, 17);
+    else if (type === 'scoop') { const sc = TABLE.scoop; R.burst(sc.x, sc.y, 'magenta', 12, 220, rd); }
+    else if (type === 'jackpot') { if (!rd) R.flash('gold', 0.6); R.burst(300, 520, 'gold', 30, 420, rd); }
+    else if (type === 'multiball') { if (!rd) R.flash('magenta', 0.7); }
+    else if (type === 'skill') { if (!rd) R.flash('cyan', 0.5); R.burst(300, 128, 'cyan', 20, 320, rd); }
+    else if (type === 'kick') R.burst(TABLE.kickback.x, 900, 'green', 14, 300, rd);
+    else if (type === 'lanes') R.burst(300, 160, 'cyan', 16, 260, rd);
+  }
+
+  // --- input -------------------------------------------------------------------------------------
+  _click(e) {
+    const seg = e.target.closest('[data-diff]');
+    if (seg) {
+      this.settings.difficulty = seg.dataset.diff;
+      saveSettings(this.settings);
+      this.root.querySelectorAll('.sp-seg').forEach((x) => { x.classList.toggle('is-on', x === seg); x.setAttribute('aria-pressed', String(x === seg)); });
+      this._syncSetupBest();
+      return;
+    }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'play' || act === 'again') this._play();
+    else if (act === 'howto') { this.screen = 'help'; this._showOnly('help'); }
+    else if (act === 'helpClose') this._showSetup();
+    else if (act === 'pause') { if (this.screen === 'game') this._pause(); else if (this.screen === 'paused') this._resume(); }
+    else if (act === 'resume') this._resume();
+    else if (act === 'quit' || act === 'menu') this._toMenu();
+  }
+  /** Which control a touch at clientX is: the plunger takes the right half while the ball waits. */
+  _zone(clientX) {
+    const r = this.root.getBoundingClientRect();
+    const right = clientX >= r.left + r.width / 2;
+    if (right && this.game.ballOnPlunger() && this.game.world.balls.length === 1) return 'P';
+    return right ? 'R' : 'L';
+  }
+  _press(zone, on) {
+    if (zone === 'P') {
+      this.game.plunge(on);
+      if (!on && !this.settings.helped) {
+        // the first launch ever: the hint turns into "Flip" on both sides for a moment
+        this.settings.helped = true; saveSettings(this.settings);
+        this.hints.classList.add('is-flip');
+        clearTimeout(this._hintT);
+        this._hintT = setTimeout(() => { this.hints.hidden = true; this.hints.classList.remove('is-flip'); }, 2600);
+      } else if (!on && !this.hints.classList.contains('is-flip')) this.hints.hidden = true;
+    } else this.game.flip(zone, on);
+  }
+  _pointerDown(e) {
+    if (this.screen !== 'game') return;
+    if (e.target.closest && e.target.closest('button, .sp-card')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const zone = this._zone(e.clientX);
+    this.pointers.set(e.pointerId, zone);
+    try { this.root.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+    this._press(zone, true);
+  }
+  _pointerUp(e) {
+    const zone = this.pointers.get(e.pointerId);
+    if (!zone) return;
+    this.pointers.delete(e.pointerId);
+    // another finger may still hold the same flipper
+    if ([...this.pointers.values()].includes(zone) || (zone !== 'P' && this.keys[zone])) return;
+    this._press(zone, false);
+  }
+  _releaseAll() {
+    for (const z of new Set(this.pointers.values())) this._press(z, false);
+    this.pointers.clear();
+    for (const k of ['L', 'R']) { if (this.keys[k]) { this.keys[k] = false; this.game.flip(k, false); } }
+    if (this.keys.P) { this.keys.P = false; this.game.plunge(false); }
+  }
+  _keyOf(e) {
+    const k = e.key, c = e.code;
+    if (k === 'ArrowLeft' || k === 'z' || k === 'Z' || c === 'ShiftLeft') return 'L';
+    if (k === 'ArrowRight' || k === 'm' || k === 'M' || k === '/' || c === 'ShiftRight') return 'R';
+    if (k === ' ' || k === 'Spacebar' || k === 'ArrowDown' || k === 'Enter') return 'P';
+    return null;
+  }
+  _keyDown(e) {
+    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+      if (this.screen === 'game') this._pause(); else if (this.screen === 'paused') this._resume();
+      return;
+    }
+    if (this.screen !== 'game') return;
+    const z = this._keyOf(e);
+    if (!z) return;
+    e.preventDefault();
+    if (e.repeat || this.keys[z]) return;
+    this.keys[z] = true;
+    this._press(z, true);
+  }
+  _keyUp(e) {
+    const z = this._keyOf(e);
+    if (!z || !this.keys[z]) return;
+    this.keys[z] = false;
+    if (z !== 'P' && [...this.pointers.values()].includes(z)) return;
+    this._press(z, false);
+  }
+
+  // --- clock -------------------------------------------------------------------------------------
+  _start() {
+    if (this.raf || document.hidden) return;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame((n) => this._frame(n));
+  }
+  _stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+  _frame(now) {
+    this.raf = 0;
+    if (instance !== this) return;
+    let dt = Math.max(0, (now - this.last) / 1000); this.last = now;
+    if (dt > 0.05) dt = 0.05;
+    const paused = this.screen === 'paused' || this.screen === 'over';
+    if (!paused) this.game.update(dt);
+    this._draw(paused ? 0 : dt);
+    if (this.screen === 'paused') return;
+    this.raf = requestAnimationFrame((n) => this._frame(n));
+  }
+  _draw(dt) {
+    const g = this.game;
+    g.waitPlunge = g.ballOnPlunger() && !g.pulling && !g.demo;
+    this.renderer.frame(g, g.time, dt);
+    this.dmd.update(dt, g, tr, bestFor(this.settings.difficulty));
+  }
+
+  destroy() {
+    clearTimeout(this._hintT);
+    this._finish(false);
+    this._stop();
+    document.removeEventListener('keydown', this._onKey);
+    document.removeEventListener('keyup', this._onKeyUp);
+    document.removeEventListener('visibilitychange', this._onVis);
+    window.removeEventListener('blur', this._onBlur);
+    if (this.reduceMQ.removeEventListener) this.reduceMQ.removeEventListener('change', this._onReduce);
+    if (this._offResize) this._offResize();
+    if (this._ro) this._ro.disconnect();
+    if (this._offLang) this._offLang();
+    this.host.innerHTML = '';
+  }
+}
+
+export function init(container) {
+  if (instance) destroy();
+  instance = new PinballUI(container);
+  // test tools only (localhost; the live site has no seam: js/seams.js)
+  exposeSeam('__spTest', { ui: () => instance, game: () => instance && instance.game });
+}
+export function destroy() {
+  if (!instance) return;
+  const i = instance;
+  instance = null;
+  i.destroy();
+}
+/** Literal meaning: a live game (playing or paused) would be lost by leaving. */
+export function isInProgress() {
+  return !!(instance && instance.live && (instance.screen === 'game' || instance.screen === 'paused'));
+}
+/** The hub covers the game (Leave? dialog, a sideways phone): pause, as when the app is hidden. */
+export function onCovered() { try { if (instance && instance.screen === 'game') instance._pause(); } catch (err) { console.warn('[pinball] pause', err); } }
+export default { init, destroy, isInProgress, onCovered };

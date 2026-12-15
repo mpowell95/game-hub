@@ -97,7 +97,7 @@ const tabSvg = (k) => `<svg class="hub-tab-ico" viewBox="0 0 24 24" aria-hidden=
 // mount as before (every rule is :not(.gh-ingame)). PHONE_GAMES = hub ids played by flicking, aiming or tilting.
 const DESK_MQ = '(min-width: 900px) and (hover: hover) and (pointer: fine)';
 const PHONE_GAMES = new Set(['air-hockey', 'ball-run', 'brick-blitz', 'hoops4', 'cuppong', 'darts', 'flick-soccer', 'golf',
-  'hill-climb', 'eight-ball', 'skeeball', 'snake', 'tower', 'archery', 'baseball', 'shove-off']);
+  'hill-climb', 'eight-ball', 'skeeball', 'snake', 'tower', 'archery', 'baseball', 'shove-off', 'space-pinball']);
 function deskOn() {
   // Admin > gear > Desktop view (js/desk-preview.js): a phone lays the launcher out as a computer would.
   try { return isCompact() && (matchMedia(DESK_MQ).matches || (isAdminDevice() && deskPreviewActive())); } catch { return false; }
@@ -835,6 +835,22 @@ export const GAMES = [
     immersive: true,
     accent: '#2a1712',
     art: GAME_ART['shove-off'],
+    // ADMIN ONLY until Matt says "release it": no `released` date.
+    devOnly: true,
+  },
+  {
+    // Pinball (2026-12-15, Matt: "Create a fully functional, professional looking pinball game ... Admin only"): the
+    // NEBULA table, a physics pinball with a dot-matrix display (space-pinball/CLAUDE.md). Hub id = folder
+    // `space-pinball`; stats id `spacepinball`. NOT the archived Pinball (`pinball`, `pinball2` keep their ids and data).
+    id: 'space-pinball',
+    added: '2026-12-15',            // sort-only (the launcher's Newest order); never the New pill
+    title: { en: 'Pinball', es: 'Pinball' },
+    blurb: { en: 'Flip, orbit, and lock balls for multiball.',
+      es: 'Golpea, orbita y atrapa bolas para la multibola.' },
+    module: '../space-pinball/js/ui.js',
+    immersive: true,
+    accent: '#140f45',
+    art: GAME_ART['space-pinball'],
     // ADMIN ONLY until Matt says "release it": no `released` date.
     devOnly: true,
   },
