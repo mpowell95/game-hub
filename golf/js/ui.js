@@ -161,6 +161,10 @@ function windArrow(deg, calm = true) {
   </svg>`;
 }
 const t = makeT(STRINGS);
+// ADMIN-ONLY DISPLAY FIXES (2026-12-15 overnight test-play, not cleared for players): every fix below is
+// guarded by this, so a player's phone runs exactly what it ran before.
+const admFix = () => { try { return isAdminDevice(); } catch { return false; } };
+const STAR_SVG = '<svg class="gf-result__star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
 
 // AIM, PER TAP. Was 1.5 deg, which at 215 yds moves the landing 5.6 yds - too coarse to place a
 // drive between two trees, and the only fix available to the player was to stop leaning on the
@@ -419,6 +423,8 @@ class GolfGame {
     // the viewport like Darts, under the hub's floating back pill; `_fitInsets` keeps the HUD and setup
     // clear of the pill and the home indicator by MEASUREMENT.
     if (this.inHub) this.rootEl.classList.add('gf-full');
+    // Admin devices only (2026-12-15 test-play): CSS fixes in golf.css are scoped under this class.
+    if (admFix()) this.rootEl.classList.add('gf-adm');
     // THE TOP PAD AND THE BOTTOM SAFE AREA ARE BOTH MEASURED IN `_fit()`, not assumed here.
     // This used to be a flat `--gf-top-pad: 46px` in the hub, on the grounds that "the hub's
     // floating back button lives in the top-left, so the HUD's own top row moves down out from
@@ -1421,6 +1427,7 @@ class GolfGame {
     this._dropStripObs();
     this.trace = null; this.lastFrom = null;
     this._pinMark = null;         // `_renderPlay` rebuilds the screen, and the marker with it
+    this._ballMark = null;        // the same for the admin-only ball marker (`_ballOverHud`)
     const hole = this.course.holes[this.holeIdxs[this.pos]];
     // TODAY'S PIN (2026-09-16). Matt: *"3-4 possible pin locations that the course randomly
     // chooses from each time it's played. That way the pin location and the wind could help make
@@ -2179,6 +2186,8 @@ class GolfGame {
     if (d === 0) return t('score_par');
     if (d === 1) return t('score_bogey');
     if (d === 2) return t('score_double');
+    // Admin devices only (2026-12-15): golf's own name for +3, then "+N" (was "N over par").
+    if (admFix()) return d === 3 ? t('score_triple') : `+${d}`;
     return t('score_over', { n: d });
   }
 
@@ -2317,12 +2326,14 @@ class GolfGame {
     const toParTxt = toPar === 0 ? t('to_par_even')
       : toPar < 0 ? t('to_par_under', { n: -toPar }) : t('to_par_over', { n: toPar });
 
+    // Under par: a gold title AND a star (shape and colour; admin devices only, 2026-12-15).
+    const underStar = admFix() && !this.tutorialRun && !this.pickedUp && strokes < hole.par;
     const el = document.createElement('div');
     el.className = 'gf-result';
     el.innerHTML = `
       <div class="gf-result__card gf-panel${practice ? '' : ' gf-result__card--sc'}">
         <button type="button" class="gf-result__x" data-role="res-close" aria-label="${esc(t('back'))}">&times;</button>
-        <div class="gf-result__name">${esc(this.tutorialRun ? t('tut_complete')
+        <div class="gf-result__name${underStar ? ' is-under' : ''}">${underStar ? STAR_SVG : ''}${esc(this.tutorialRun ? t('tut_complete')
     : this.pickedUp ? t('picked_up') : this._scoreName(strokes, hole.par))}</div>
         <div class="gf-result__sub">${esc(this.pickedUp
     ? t('picked_up_in', { n: strokes })
@@ -3045,6 +3056,8 @@ class GolfGame {
       : `${Math.round(d)}<small> ${t('yds')}</small>`;
     // Nor a distance ("0.0 ft" sat behind the result card).
     this.el.dist.hidden = open || !!this.holed;
+    // A holed ball left the box EMPTY, a bare dark strip over the result card (admin devices only).
+    if (admFix()) box.style.visibility = this.holed ? 'hidden' : '';
     this._paintGreenMap(d, putting, open);
 
     // THE SURFACE, IN WORDS, AND ITS POWER CAP, on ONE row ("Rough 82%"; Matt: "Do not have it say
@@ -3196,6 +3209,73 @@ class GolfGame {
     if (!this.el || !this.canvas || !cam || !this.hole) return;
     const [px, py] = cam.scr(this.hole.pin[0], this.hole.pin[1]);
     this._pinOverHud(px, py);
+    if (admFix()) this._ballOverHud(ballPos, cam);
+  }
+
+  /** THE BALL IS NEVER LOST UNDER THE CONTROLS OR OFF THE SCREEN (admin devices only, 2026-12-15 test-play: at
+   *  address the ball and golfer often sat under the meter tray, and after a free look the ball was off screen).
+   *  Display only, the camera is not moved: when the ball at rest is under a HUD box or outside the view, a small
+   *  ball marker sits at that box's edge (or the screen's edge) with an arrow pointing at the real ball. */
+  _ballOverHud(ballPos, cam) {
+    if (!this.el || !this.canvas || !ballPos) return;
+    let m = this._ballMark;
+    const show = !this.anim && !this.holed && !this.waterBeat && !this.dropEl;
+    let at = null; let ang = 0;
+    if (show) {
+      const [bx, by] = cam.scr(ballPos[0], ballPos[1]);
+      const W = this.canvas.clientWidth; const H = this.canvas.clientHeight;
+      // The boxes: `_pinOverHud`'s list, re-measured when it is, but the meter tray as ONE box (its padding too).
+      if (this._ballRectsOf !== this._hudRects) {
+        this._ballRectsOf = this._hudRects;
+        const v = this.canvas.getBoundingClientRect();
+        this._ballRects = [];
+        // THE SAFE AREA, as the HUD itself sits in it: the bottom clusters stand 10 px above the bottom inset
+        // (`--gf-safe-b`) and the top ones start under the top pad, so the marker keeps inside those lines.
+        { const bl = this.rootEl.querySelector('.gf-bl'); const tl = this.rootEl.querySelector('.gf-tl');
+          const bb = bl && bl.getBoundingClientRect(); const tb = tl && tl.getBoundingClientRect();
+          this._ballSafe = { b: bb && bb.height ? bb.bottom - v.top + 10 : v.height, t: tb && tb.height ? tb.top - v.top : 0 }; }
+        for (const k of ['bl', 'br', 'tl', 'tr']) {
+          const n = this.rootEl.querySelector(`.gf-${k}`);
+          if (!n || n.hidden) continue;
+          for (const c of (k === 'br' ? [n] : n.children)) {
+            const r = c.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) this._ballRects.push({ l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top });
+          }
+        }
+      }
+      const rects = this._ballRects || [];
+      const PAD = 4;
+      const inBox = (x, y) => rects.find((q) => x > q.l - PAD && x < q.r + PAD && y > q.t - PAD && y < q.b + PAD);
+      const off = bx < 0 || by < 0 || bx > W || by > H;
+      if (off || inBox(bx, by)) {
+        const M = 30;                               // the 24 px marker's half plus its arrow, so neither leaves the screen
+        const sf = this._ballSafe || { t: 0, b: H };
+        const T = Math.max(M, sf.t + M); const B = Math.min(H - M, sf.b - M);
+        let x = Math.min(W - M, Math.max(M, bx)); let y = Math.min(B, Math.max(T, by));
+        // Out of every box: to the nearest edge of the box it falls in that stays on screen.
+        for (let k = 0; k < 4; k++) {
+          const q = inBox(x, y); if (!q) break;
+          const c = [[q.l - M, y], [q.r + M, y], [x, q.t - M], [x, q.b + M]]
+            .filter(([cx, cy]) => cx >= M && cx <= W - M && cy >= T && cy <= B)
+            .sort((a1, b1) => Math.hypot(a1[0] - bx, a1[1] - by) - Math.hypot(b1[0] - bx, b1[1] - by));
+          if (!c.length) break;
+          [x, y] = c[0];
+        }
+        at = [x, y]; ang = Math.atan2(by - y, bx - x) * 180 / Math.PI;
+      }
+    }
+    if (at && !(m && m.isConnected)) {
+      m = document.createElement('div');
+      m.className = 'gf-ballmark';
+      m.setAttribute('aria-hidden', 'true');
+      m.innerHTML = '<b></b><i></i>';
+      this.rootEl.appendChild(m);
+      this._ballMark = m;
+    }
+    if (m) {
+      m.hidden = !at;
+      if (at) { m.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px)`; m.firstChild.style.transform = `rotate(${ang.toFixed(1)}deg)`; }
+    }
   }
 
   /** THE FLAG IS NEVER LOST UNDER THE CONTROLS (2026-12-03, the review: "the meter covers the pin on
@@ -3591,6 +3671,7 @@ class GolfGame {
       // drop, which is the whole of what Matt asked for. The rings are drawn at the splash point
       // and stop the instant the prompt goes up.
       hideBall: !!(this.waterBeat && this.waterBeat.hidden),
+      ballRim: admFix(),
       splash: (this.waterBeat && this.waterBeat.phase === 'splash')
         ? { at: this.waterBeat.w.splash, p: this.waterBeat.ripple || 0, sink: this.waterBeat.sink || 0 }
         : null,

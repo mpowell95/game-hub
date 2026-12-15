@@ -304,3 +304,41 @@
 .sb-root .sb-modal--fun .gh-modal__title { padding: 0 34px; text-align: center; }
 .sb-root .sb-bd-row.is-fun .sb-bd-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sb-root .sb-bd-row.is-fun .sb-fun-tag { flex: none; }
+
+/* --- admin devices only (2026-12-15, test pass): secondary text at least 15px --------------------- */
+.sb-root.sb-adm .sb-langbtn { font-size: 15px; }
+.sb-root.sb-adm .sb-dot.is-now { font-size: 15px; }
+.sb-root.sb-adm .sb-rank-date { font-size: 15px; }
+.sb-root.sb-adm .sb-cal-wk { font-size: 15px; }
+.sb-root.sb-adm .sb-grid, .sb-root.sb-adm .sb-two, .sb-root.sb-adm .sb-ylist { font-size: 15px; }
+.sb-root.sb-adm .sb-bd-lang { font-size: 15px; }
+.sb-root.sb-adm .sb-bd-n small { font-size: 15px; opacity: .75; }
+.sb-root.sb-adm .sb-fun-tag { font-size: 15px; }
+
+/* --- admin devices only, update 2 (2026-12-15): HUD vs the hub's Back button, tap targets, toasts, score float --- */
+.sb-root.sb-adm .sb-langbtn { min-width: 44px; height: 44px; padding: 0 6px; margin-right: 0; border: 0; background: transparent; position: relative; }
+.sb-root.sb-adm .sb-langbtn::before { content: ''; position: absolute; inset: 7px 2px; border: 1.5px solid currentColor; border-radius: 8px; }
+.sb-root.sb-adm .sb-langbtn { z-index: 0; }
+.sb-root.sb-adm .sb-iconbtn { width: 44px; height: 44px; padding: 10px; }
+.sb-root.sb-adm .sb-toast { font-size: 15px; }
+.sb-root.sb-adm .sb-plus { font-size: 17px; color: #000; }
+.gh-dark .sb-root.sb-adm .sb-plus { color: #fff; }
+@media (max-width: 370px) {
+  /* 351-370px: 44px icons overlap Back by 9px at 360, so 40px wide here (hit area 44 as below); <=350px 37px */
+  .sb-root.sb-adm .sb-hud { gap: 0; }
+  .sb-root.sb-adm .sb-iconbtn { width: 40px; padding: 8px; position: relative; }
+  .sb-root.sb-adm .sb-iconbtn::after, .sb-root.sb-adm .sb-langbtn::after { content: ''; position: absolute; top: 0; bottom: 0; left: -2px; right: -2px; }
+  .sb-root.sb-adm .sb-langbtn { min-width: 40px; width: 40px; padding: 0; }
+  .sb-root.sb-adm .sb-langbtn::before { inset: 7px 0; }
+}
+@media (max-width: 350px) {
+  /* one Hub row, no extra row: 36 + 5 x 37 = 221px fits beside Back; 44px hit areas overlap by 3px (::after) */
+  .sb-root.sb-adm .sb-hud { gap: 0; }
+  .sb-root.sb-adm .sb-iconbtn { width: 37px; padding: 6px; position: relative; }
+  .sb-root.sb-adm .sb-iconbtn::after, .sb-root.sb-adm .sb-langbtn::after { content: ''; position: absolute; top: 0; bottom: 0; left: -4px; right: -4px; }
+  .sb-root.sb-adm .sb-langbtn { min-width: 36px; width: 36px; padding: 0; }
+  .sb-root.sb-adm .sb-langbtn::before { inset: 7px 0; }
+}
+@keyframes sb-rise-adm { 0%, 55% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-12px); opacity: 0; } }
+.sb-root.sb-adm .sb-plus { animation: sb-rise-adm 1.05s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .sb-root.sb-adm .sb-plus { animation: none; } }

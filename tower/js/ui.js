@@ -21,8 +21,11 @@ import * as A from './art.js';
 import { noteError } from '../../js/error-log.js';
 import { LOOKS, slabOf, heroSVG, lookThumb, svgBlock } from './art.js';
 import { backStack } from '../../js/back-stack.js';
+import { isAdminDevice } from '../../js/admin-config.js';
 
 const t = makeT(STRINGS);
+// Admin-only polish (2026-12-15 overnight test): every change below is guarded by this; players see no change.
+const admFix = () => { try { return isAdminDevice(); } catch { return false; } };
 const KEY = 'gamehub.tower.v1';
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAUSE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>';
@@ -139,6 +142,7 @@ class Tower {
       </div>`;
     this.root = this.host.querySelector('.tw-root');
     this.canvas = this.root.querySelector('.tw-canvas');
+    if (admFix()) this.root.classList.add('tw-adm');
     this.ctx = this.canvas.getContext('2d');
     this.el = (r) => this.root.querySelector(`[data-role="${r}"]`);
     this.canvas.setAttribute('aria-label', t('aria_board'));

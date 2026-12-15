@@ -640,3 +640,31 @@
 .ww-root .ww-ptsbtn b { font-size: 24px; font-variant-numeric: tabular-nums; }
 .ww-root .ww-bal { display: inline-flex; align-items: center; gap: 4px; margin-left: 14px; vertical-align: middle; }
 .ww-root .ww-bal svg { width: 22px; height: 22px; color: var(--ww-path); }
+
+/* --- ADMIN DEVICES ONLY (2026-12-15 test-play): the root carries .ww-adm; nothing below applies anywhere else. --- */
+/* Top row on a short phone: the ? keeps 44 x 44, the counter shrinks; the level number / trophy moved to the back arrow's row. */
+.ww-root.ww-adm .ww-top { gap: 6px; }
+.ww-root.ww-adm .ww-help { flex: 0 0 44px; }
+.ww-root.ww-adm .ww-lang--top { flex: 0 0 auto; min-width: 44px; padding: 0 6px; }
+.ww-root.ww-adm .ww-chip { flex: 0 1 auto; min-width: 44px; padding: 0 9px 0 7px; gap: 4px; }
+.ww-root.ww-adm .ww-row2 { position: relative; }
+.ww-root.ww-adm .ww-row2 > .ww-lvl, .ww-root.ww-adm .ww-row2 > .ww-trophy { position: absolute; right: 12px; top: 12px; height: 44px; margin: 0; }
+.ww-root.ww-adm .ww-row2 > .ww-lvl { display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; }
+/* Light theme: dark ink where the sky is pale peach. */
+:root:not(.gh-dark) .ww-root.ww-adm .ww-done h2 { color: #1d2230; text-shadow: 0 1px 0 rgba(255, 255, 255, .35); }
+:root:not(.gh-dark) .ww-root.ww-adm .ww-star:not(.is-on) path { stroke: #1d2230; opacity: .7; }
+:root:not(.gh-dark) .ww-root.ww-adm .ww-link { background: rgba(29, 34, 48, .82); color: #fff; }
+/* Dark theme: a faint light rim so the wheel separates from the sky. */
+:root.gh-dark .ww-root.ww-adm .ww-disc { stroke: rgba(255, 255, 255, .2); stroke-width: 2.5; }
+/* "Bonus word!" sits inside the gold pill's row, never over the grid. */
+.ww-root.ww-adm .ww-bonustag { position: static; transform: none; bottom: auto; padding: 1px 8px; font-size: 15px; }
+/* Short screens: the setup screen tightens so "How to play" shows whole. */
+@media (max-height: 700px) {
+  .ww-root.ww-adm .ww-setup { gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+  .ww-root.ww-adm.is-immersive .ww-setup { padding-top: calc(var(--ww-top, 0px) + 50px); }
+  .ww-root.ww-adm .ww-head h1 { font-size: 28px; margin-bottom: 2px; }
+  .ww-root.ww-adm .ww-lang { margin-top: 6px; }
+  .ww-root.ww-adm .ww-lang--top { margin-top: 0; }
+  .ww-root.ww-adm .ww-seg { min-height: 50px; }
+  .ww-root.ww-adm .ww-play { min-height: 54px; }
+}

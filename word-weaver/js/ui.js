@@ -20,10 +20,13 @@ import { loadIndex, loadLevel, bonusCells, cellsOf, applyWord, claimCovered, hin
 import { today, dayNumber, dateOfDay, dailyAttempt, dailyAttempts, writeDailyAttempt, clockStart, clockPause, clockResume, clockSolve, perfNow } from './daily.js';
 import { postDaily, readMyStart, watchDaily, shownRows, fmtSec } from './board.js';
 import { myCode } from '../../js/messages.js';
+import { isAdminDevice } from '../../js/admin-config.js';
 import { loadProfile } from '../../js/profile-store.js';
 import STRINGS from './strings.js';
 
 const t = makeT(STRINGS);
+// Admin devices only (2026-12-15 test-play): the hub's back steps back inside the game (see `back()`); short-phone grid fit.
+const admFix = () => { try { return isAdminDevice(); } catch { return false; } };
 // The test seam (window.__wwTest) exists only on a dev server: on the live site it would let anyone
 // solve every level from the console (the way Gridlock's does not).
 const DEV_HOST = (() => { try { return /^(localhost|127\.0\.0\.1)$/.test(location.hostname); } catch { return false; } })();
@@ -278,6 +281,7 @@ class WordWeaver {
   mount() {
     this.container.innerHTML = '<div class="ww-root"></div>';
     this.root = this.container.querySelector('.ww-root');
+    if (admFix()) this.root.classList.add('ww-adm');   // admin devices only: the 2026-12-15 look fixes (css/word-weaver.css, .ww-adm)
     this._onClick = (ev) => this._handleClick(ev);
     this._onKey = (ev) => this._handleKey(ev);
     this._onDown = (ev) => this._pointerDown(ev);
@@ -346,7 +350,25 @@ class WordWeaver {
     this._loadCount();
   }
 
+  /** Admin devices only: the hub's back (button or swipe) closes a sheet or steps from a level back to the setup screen,
+   *  as Word Ladder's does, instead of leaving to the launcher. Returns true when it stepped back itself. Nothing is lost:
+   *  every word and hint is already saved. */
+  back() {
+    if (!admFix() || !this.root) return false;
+    const m = this.root.querySelector('.ww-modal');
+    if (m && !m.hidden) { this._closeModal(); return true; }
+    if (this.picking) { this._endPick(); return true; }
+    if (this.view !== 'setup') { this._toSetup(); return true; }
+    return false;
+  }
+  _backLabel(step) {
+    if (!admFix() || step === this._backStep) return;
+    this._backStep = step;
+    try { window.dispatchEvent(new CustomEvent('gamehub:backlabel', { detail: step })); } catch { /* old browser */ }
+  }
+
   destroy() {
+    if (this._ptsSet) { try { document.documentElement.style.removeProperty('--gh-ptsgain-top'); } catch { /* no DOM */ } }   // only if this (admin) game set it
     this._dailyHold();
     this._stopBoard();
     if (this._onVis) document.removeEventListener('visibilitychange', this._onVis);
@@ -659,6 +681,7 @@ class WordWeaver {
     this.picking = false;
     this.root.classList.remove('is-picking');
     const v = this.view, played = v === 'play' || v === 'done';
+    this._backLabel(v !== 'setup');
     const modal = '<div class="gh-overlay ww-modal" hidden></div>';
     this.root.classList.toggle('is-setup', v === 'setup');
     // A sky per difficulty (Matt, 2026-11-02): dawn, sunset, dusk, night; the setup screen shows the one picked.
@@ -670,13 +693,16 @@ class WordWeaver {
       try { delete window.__wwTest; } catch { /* no window */ }
       return;
     }
+    let cornerAdm = '';
     let top = `<button type="button" class="ww-lang ww-lang--top" data-act="lang" aria-label="${t('lang_aria')}">${this.lang === 'es' ? 'ES' : 'EN'}</button>`
       + `<button type="button" class="ww-help" data-act="help" aria-label="${t('help_aria')}">?</button>`;
     if (played) {
+      const corner = this.daily
+        ? `<button type="button" class="ww-help ww-trophy" data-act="board" aria-label="${t('board_aria')}">${ICON_TROPHY}</button>`
+        : `<span class="ww-lvl" aria-label="${t('level_aria', { n: this.n })}">${this.n}</span>`;
       top += `<button type="button" class="ww-chip" data-act="extras" aria-label="">${ICON_STAR}<span class="ww-prog"></span></button>`
-        + (this.daily
-          ? `<button type="button" class="ww-help ww-trophy" data-act="board" aria-label="${t('board_aria')}">${ICON_TROPHY}</button>`
-          : `<span class="ww-lvl" aria-label="${t('level_aria', { n: this.n })}">${this.n}</span>`);
+        + (admFix() ? '' : corner);
+      if (admFix()) cornerAdm = corner;   // admin: the level number / trophy sit on the back arrow's row, so a short phone's top row is not squashed
     }
     let stage = '', lower = '';
     if (played) {
@@ -691,7 +717,7 @@ class WordWeaver {
     }
     // The way back to the setup screen: TOP LEFT, on the row UNDER the Hub button, never beside it
     // (docs/BUILDING-A-GAME.md, Part 0; Gridlock's rule).
-    const back = `<div class="ww-row2"><button type="button" class="ww-back" data-act="menu" aria-label="${t('menu_aria')}">${ICON_BACK}</button></div>`;
+    const back = `<div class="ww-row2"><button type="button" class="ww-back" data-act="menu" aria-label="${t('menu_aria')}">${ICON_BACK}</button>${cornerAdm}</div>`;
     this.root.innerHTML = `<div class="ww-top">${top}</div>${back}<div class="ww-stage">${stage}</div>${lower ? `<div class="ww-lower">${lower}</div>` : ''}${modal}`;
     this._positionRoot();
     if (played) {
@@ -930,9 +956,20 @@ class WordWeaver {
     let cell = fit(wheel);
     cell = Math.max(18, cell);
     this.cell = cell;
+    if (admFix()) this._toastTop();
     grid.style.setProperty('--ww-cell', cell + 'px');
     grid.style.setProperty('--ww-gap', gap + 'px');
     grid.style.setProperty('--ww-fs', Math.round(cell * 0.72) + 'px');   // 0.58 until 2026-10-29 (Matt: bigger letters)
+  }
+
+  /** Admin devices only: the "+N pts" pill (js/points-toast.js, `--gh-ptsgain-top`) floats on the back arrow's row, where no
+   *  grid letter is, instead of its default place over the grid's top rows. Removed in destroy(). */
+  _toastTop() {
+    try {
+      const b = this.root && this.root.querySelector('.ww-back');
+      const r = b && b.getBoundingClientRect();
+      if (r && r.height) { document.documentElement.style.setProperty('--gh-ptsgain-top', Math.round(r.top + 3) + 'px'); this._ptsSet = true; }
+    } catch { /* no DOM */ }
   }
 
   // --- the wheel ----------------------------------------------------------------------------------
@@ -1547,4 +1584,6 @@ export function isInProgress() { return false; }
 /** A phone turned sideways (js/hub.js, js/sideways.js): the daily puzzle's clock holds as when the app is hidden, and runs
  *  on when upright (2026-11-12). */
 export function onSideways(on) { try { if (instance) { if (on) instance._dailyHold(); else instance._dailyRun(); } } catch (err) { console.warn('[word-weaver] clock', err); } }
-export default { init, destroy, isInProgress, onSideways };
+/** The hub's back: admin devices only, see the class's `back()`. */
+export function back() { try { return !!(instance && instance.back()); } catch { return false; } }
+export default { init, destroy, isInProgress, onSideways, back };

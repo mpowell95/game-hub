@@ -178,3 +178,38 @@
 .gh-dark .tw-root .tw-play, .gh-dark .tw-root .tw-new, .gh-dark .tw-root .tw-chk { color: #16243a; }
 /* Hard / Expert shapes are dark ink; light them in dark mode (the hub does this in hub.css, the standalone page needs it here). */
 .gh-dark .tw-root .lb-dshape-t3, .gh-dark .tw-root .lb-dshape-t4 { fill: #e6e9f0; }
+
+/* Admin devices only (.tw-adm, added by ui.js). Narrow phones: chips and look tiles fit by tighter text, never by taller rows. */
+.tw-root.tw-adm .tw-segs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.tw-root.tw-adm .tw-seg { min-width: 0; padding: 8px 0; }
+.tw-root.tw-adm .tw-looks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.tw-root.tw-adm .tw-look { min-width: 0; padding: 6px 1px; }
+.tw-root.tw-adm .tw-look b { max-width: 100%; white-space: nowrap; letter-spacing: -.4px; font-weight: 700; }
+@media (max-width: 430px) {
+  .tw-root.tw-adm .tw-seg-t { gap: 2px; letter-spacing: -.4px; }
+  .tw-root.tw-adm .tw-seg-t svg { width: 11px; height: 11px; }
+  .tw-root.tw-adm .tw-seg-t svg.lb-dshape-x2 { width: 18px; }
+}
+/* No scrolling on a short phone: trim the spacing above and between (tap targets stay 44 px+). */
+@media (max-height: 700px) {
+  .tw-root.tw-adm .tw-home { padding-top: calc(max(var(--gh-st, env(safe-area-inset-top, 0px)), 54px) + 40px); padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px); }
+  .tw-root.tw-adm .tw-hero { width: min(240px, 15dvh); }
+  .tw-root.tw-adm .tw-head { margin: 4px 0; }
+  .tw-root.tw-adm .tw-head h1 { font-size: 26px; line-height: 1.1; }
+  .tw-root.tw-adm .tw-card { padding: 10px; }
+  .tw-root.tw-adm .tw-segs { margin-top: 8px; }
+  .tw-root.tw-adm .tw-seg { padding: 5px 0; }
+  .tw-root.tw-adm .tw-play { margin-top: 8px; height: 50px; }
+  .tw-root.tw-adm .tw-lead { margin-top: 8px; padding-top: 2px; padding-bottom: 2px; }
+}
+/* The pause button had no backing against City's pale stone and Space's bright blocks; every look gets the dark one Ice and Toy have. */
+.tw-root.tw-adm .tw-pause { background: rgba(22,36,58,.7); border-color: rgba(255,255,255,.85); }
+/* The "?" keeps a 44 px tap area; the selected look's tick is 15 px. */
+.tw-root.tw-adm .tw-q { min-width: 44px; min-height: 44px; flex: none; }
+.tw-root.tw-adm .tw-chk { width: 24px; height: 24px; font-size: 15px; top: -9px; right: -9px; }
+@media (max-width: 340px) {
+  .tw-root.tw-adm .tw-home { padding-left: 8px; padding-right: 8px; }
+  .tw-root.tw-adm .tw-card { padding-left: 4px; padding-right: 4px; }
+  .tw-root.tw-adm .tw-seg-t { gap: 0; letter-spacing: -.6px; }
+  .tw-root.tw-adm .tw-seg-t svg.lb-dshape-x2 { width: 12px; }
+}

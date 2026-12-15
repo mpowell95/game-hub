@@ -26,6 +26,7 @@ import { logAction, flushLog, logConfirmed } from './log.js';
 import { myCode } from '../../js/messages.js';
 import { restoreFromServer } from './restore.js';
 import { loadProfile } from '../../js/profile-store.js';
+import { isAdminDevice } from '../../js/admin-config.js';
 
 const t = makeT(STRINGS);
 const CSS_MARK = 'data-spellingbee-css';
@@ -221,6 +222,8 @@ class SpellingBee {
   async mount() {
     this.container.innerHTML = `<div class="sb-root"><div class="sb-center">${esc(t('loading'))}</div></div>`;
     this.root = this.container.querySelector('.sb-root');
+    // Admin devices only: the text-size fixes in spelling-bee.css (.sb-adm), 2026-12-15 test pass.
+    try { if (isAdminDevice()) this.root.classList.add('sb-adm'); } catch { /* players: unchanged */ }
     this._positionRoot();
     this._offResize = onViewportResize(() => { this._positionRoot(); this._layoutPanel(); });
     this._onKey = (ev) => this._handleKey(ev);
