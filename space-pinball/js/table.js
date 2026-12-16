@@ -119,9 +119,30 @@ function buildTable() {
   T.bumpers.push({ id: 'b2', x: 300, y: 312, r: 29 });
 
   // ---- centre drop targets (faces down) ------------------------------------------------------
-  [254, 300, 346].forEach((x, i) => T.drops.push({ id: 'drop' + i, a: P(x - 18, 478), b: P(x + 18, 478), r: 5 }));
-  // a backing wall behind (above) the bank: a ball from the bumpers lands on it, never on a target's back
-  T.chains.push({ id: 'dropBack', kind: 'plastic', pts: [P(232, 467), P(300, 452), P(368, 467)], r: 4, e: 0.35, f: 0.004 });
+  [232, 270, 308].forEach((x, i) => T.drops.push({ id: 'drop' + i, a: P(x - 18, 478), b: P(x + 18, 478), r: 5 }));
+  // a backing wall behind (above) the bank: a ball from the bumpers lands on it, never on a target's back.
+  // It climbs to the ramp mouth's left rail (2026-12-16), so nothing can rest in a corner against the rail.
+  T.chains.push({ id: 'dropBack', kind: 'plastic', pts: [P(210, 467), P(270, 452), P(346, 432)], r: 4, e: 0.35, f: 0.004 });
+
+  // ---- the RAMP (2026-12-16, "add more things"): its mouth sits right of the drop targets, on the left
+  // flipper's ~15 degree shot (the drop bank sits left of centre to make room; 2026-12-16). A ball going up the mouth fast enough rides the wire ramp
+  // (scripted: game.js moves it along T.ramp.path, held off the playfield) round the top of the table
+  // and is dropped into the LEFT inlane, back to the left flipper: shoot it again for a ramp combo. Too
+  // slow, and it bounces off the mouth's back wall and rolls out.
+  T.chains.push({ id: 'rampL', kind: 'ramp', pts: [P(346, 490), P(346, 432)], r: 4, e: 0.35, f: 0.004 });
+  T.chains.push({ id: 'rampR', kind: 'ramp', pts: [P(402, 500), P(402, 432)], r: 4, e: 0.35, f: 0.004 });
+  T.chains.push({ id: 'rampBack', kind: 'ramp', pts: [P(346, 432), P(374, 416), P(402, 432)], r: 4, e: 0.2, f: 0.004 });
+  T.sensors.push({ id: 'rampIn', a: P(350, 462), b: P(398, 462) });
+  T.ramp = {
+    min: 560,      // the least upward speed at the mouth that makes the climb
+    speed: 900,    // units a second along the wire
+    path: smooth([P(374, 456), P(380, 380), P(410, 300), P(448, 220), P(452, 150), P(420, 96), P(330, 64), P(220, 66),
+      P(142, 108), P(92, 170), P(58, 260), P(52, 420), P(54, 560), P(68, 660), P(85, 738)], 6),
+    exit: P(0, 260),
+  };
+  // ---- the COMET: a moving target drifting across under the bumpers (game.js scores it; physics.js moves
+  // it and bounces balls off it). On the right flipper's middle shot as it passes the left half.
+  T.comet = { y: 398, x0: 160, x1: 288, r: 13, speed: 70 };
 
   // ---- standups on the orbit's inner wall (face right) ---------------------------------------
   [392, 438, 484].forEach((y, i) => T.standups.push({ id: 'stand' + i, a: P(86, y - 15), b: P(86, y + 15), r: 4 }));
@@ -169,9 +190,14 @@ function buildTable() {
   I({ id: 'scoopArrow', kind: 'arrow', x: 446, y: 612, r: 20, ang: -44, color: 'magenta' });
   I({ id: 'lock1', kind: 'circle', x: 412, y: 640, r: 9, color: 'magenta', label: '1' });
   I({ id: 'lock2', kind: 'circle', x: 434, y: 660, r: 9, color: 'magenta', label: '2' });
-  I({ id: 'extraBall', kind: 'oval', x: 440, y: 520, w: 58, h: 20, color: 'red', label: 'EXTRA' });
+  I({ id: 'extraBall', kind: 'oval', x: 470, y: 684, w: 58, h: 20, color: 'red', label: 'EXTRA' });
+  I({ id: 'rampArrow', kind: 'arrow', x: 372, y: 532, r: 20, ang: -90, color: 'cyan' });
+  I({ id: 'mission', kind: 'oval', x: 452, y: 496, w: 66, h: 20, color: 'gold', label: 'MISSION' });
+  // the five planets (missions): lit = done, blinking = the next one / running
+  [['p0', 'cyan'], ['p1', 'amber'], ['p2', 'red'], ['p3', 'violet'], ['p4', 'gold']].forEach(([id, c], i) =>
+    I({ id, kind: 'planet', x: 215 + i * 32, y: 572, r: 9, color: c }));
   // drop target arrows
-  [254, 300, 346].forEach((x, i) => I({ id: 'dropL' + i, kind: 'tri', x, y: 512, r: 9, color: 'yellow' }));
+  [232, 270, 308].forEach((x, i) => I({ id: 'dropL' + i, kind: 'tri', x, y: 512, r: 9, color: 'yellow' }));
   // standup lights
   [392, 438, 484].forEach((y, i) => I({ id: 'standL' + i, kind: 'circle', x: 112, y, r: 8, color: 'green' }));
   // top lane lights

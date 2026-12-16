@@ -3,6 +3,8 @@
 // table's call-outs (JACKPOT, MULTIBALL...) and the end-of-ball bonus count. It redraws only when its
 // dots change.
 
+import { MISSIONS } from './game.js';
+
 const COLS = 128, ROWS = 32;
 const F = {
   '0': [14, 17, 19, 21, 25, 17, 14], '1': [4, 12, 4, 4, 4, 4, 14], '2': [14, 17, 1, 2, 4, 8, 31], '3': [31, 2, 4, 2, 1, 17, 14],
@@ -82,10 +84,18 @@ export function createDmd(canvas) {
 
   // ---- screens -------------------------------------------------------------------------------------
   function scoreScreen(G, tr) {
-    const ballTxt = tr('dmd_ball') + ' ' + G.ball;
-    text(ballTxt, 1, 1, 1, 1);
-    if (G.mult > 1) { const s = G.mult + 'X'; text(s, COLS - 1 - textWidth(s), 1, 1, 1); }
-    if (G.saveT > 0) center(tr('dmd_save'), 1, 1, 1);
+    const mc = G.missions && G.missions.cur;
+    if (mc) {
+      // a mission running: its name and the seconds left, in place of the ball and multiplier
+      const line = tr(MISSIONS[mc.i].name) + '  ' + Math.max(0, Math.ceil(mc.t));
+      center(line, 1, 1, Math.ceil(mc.t) <= 5 && Math.floor(attractT * 4) % 2 ? 1 : 2);
+    } else if (G.nova) center('SUPERNOVA', 1, 1, Math.floor(attractT * 6) % 2 ? 1 : 2);
+    else {
+      const ballTxt = tr('dmd_ball') + ' ' + G.ball;
+      text(ballTxt, 1, 1, 1, 1);
+      if (G.mult > 1) { const s = G.mult + 'X'; text(s, COLS - 1 - textWidth(s), 1, 1, 1); }
+      if (G.saveT > 0) center(tr('dmd_save'), 1, 1, 1);
+    }
     const sc = fmt(G.score);
     const k = fitK(sc, 3);
     center(sc, k === 3 ? 10 : k === 2 ? 14 : 17, k, 2);

@@ -50,6 +50,68 @@ export function createRenderer(canvas) {
     scale = canvas.width / W;
     bg = makeCanvas(canvas.width, canvas.height);
     paintStatic(bg.getContext('2d'));
+    rampLayer = makeCanvas(canvas.width, canvas.height);
+    paintRamp(rampLayer.getContext('2d'));
+  }
+  let rampLayer = null;
+
+  // ---- the wire ramp (2026-12-16): its own layer, drawn over the playfield balls and under a riding one
+  function offsetLine(pts, d) {
+    return pts.map((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+      return { x: p.x - dy / l * d, y: p.y + dx / l * d };
+    });
+  }
+  function paintRamp(g) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, rampLayer.width, rampLayer.height);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    const P = T.ramp.path;
+    // the clear plastic floor, its shadow on the playfield first
+    g.save(); g.translate(6, 9); strokeChain(g, P, 30, 'rgba(0,0,0,0.22)'); g.restore();
+    strokeChain(g, P, 32, 'rgba(60,200,255,0.16)');
+    strokeChain(g, P, 22, 'rgba(120,230,255,0.10)');
+    // the two wire rails, and their ties
+    const A = offsetLine(P, 15), B = offsetLine(P, -15);
+    for (const side of [A, B]) {
+      strokeChain(g, side, 4.5, 'rgba(0,0,0,0.45)');
+      strokeChain(g, side, 3, '#c7d0e2');
+      strokeChain(g, side, 1.1, 'rgba(255,255,255,0.9)');
+    }
+    let run = 0;
+    for (let i = 1; i < P.length; i++) {
+      run += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
+      if (run < 44) continue;
+      run = 0;
+      g.beginPath(); g.moveTo(A[i].x, A[i].y); g.lineTo(B[i].x, B[i].y);
+      g.lineWidth = 2; g.strokeStyle = 'rgba(200,210,230,0.65)'; g.stroke();
+    }
+    // the entrance flap across the mouth
+    const m = P[0];
+    g.beginPath(); g.moveTo(m.x - 22, m.y + 4); g.lineTo(m.x + 22, m.y + 4);
+    g.lineWidth = 3; g.strokeStyle = 'rgba(40,230,255,0.9)'; g.stroke();
+  }
+  function drawComet(G, t) {
+    const c = G.world && G.world.comet;
+    if (!c) return;
+    const f = G.flash.comet ? 1 : 0;
+    const dir = Math.sign(c.vx) || 1;
+    // the tail streams behind it
+    const tl = ctx.createLinearGradient(c.x, c.y, c.x - dir * 70, c.y);
+    tl.addColorStop(0, 'rgba(160,230,255,0.75)'); tl.addColorStop(1, 'rgba(160,230,255,0)');
+    ctx.beginPath(); ctx.moveTo(c.x, c.y - c.r * 0.9); ctx.quadraticCurveTo(c.x - dir * 40, c.y - 2, c.x - dir * 74, c.y + 2);
+    ctx.quadraticCurveTo(c.x - dir * 40, c.y + 4, c.x, c.y + c.r * 0.9); ctx.closePath();
+    ctx.fillStyle = tl; ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    const gs = c.r * (f ? 9 : 6);
+    ctx.globalAlpha = f ? 1 : 0.6 + 0.15 * Math.sin(t * 6);
+    ctx.drawImage(glow.cyan, c.x - gs / 2, c.y - gs / 2, gs, gs);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    const ng = ctx.createRadialGradient(c.x - 3, c.y - 4, 1, c.x, c.y, c.r);
+    ng.addColorStop(0, '#ffffff'); ng.addColorStop(0.5, f ? '#ffffff' : '#bfefff'); ng.addColorStop(1, f ? '#9ff' : '#3fa9d8');
+    ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fillStyle = ng; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.stroke();
   }
 
   // ---- shapes ------------------------------------------------------------------------------------
@@ -108,6 +170,8 @@ export function createRenderer(canvas) {
       const r = ins.r + pad;
       for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r, a = (-90 + i * 36) * D2R; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
       g.closePath();
+    } else if (ins.kind === 'planet') {
+      g.arc(x, y, ins.r + pad, 0, 7);
     } else if (ins.kind === 'shield') {
       const r = ins.r + pad; g.moveTo(x, y - r); g.quadraticCurveTo(x + r, y - r, x + r, y - r * 0.2); g.quadraticCurveTo(x + r * 0.8, y + r * 0.7, x, y + r);
       g.quadraticCurveTo(x - r * 0.8, y + r * 0.7, x - r, y - r * 0.2); g.quadraticCurveTo(x - r, y - r, x, y - r); g.closePath();
@@ -195,6 +259,7 @@ export function createRenderer(canvas) {
       else if (ch.id.startsWith('laneGuide')) neonRail(g, ch.pts, 4, COLORS.cyan);
       else if (ch.id === 'dropBack' || ch.id === 'scoopGuide') neonRail(g, ch.pts, 3.5, COLORS.violet);
       else if (ch.id === 'rightSlant') neonRail(g, ch.pts, 4, COLORS.cyan);
+      else if (ch.kind === 'ramp') neonRail(g, ch.pts, 3.5, COLORS.cyan);
       else rail(g, ch.pts, ch.r);
     }
     for (const gt of T.gates) { strokeChain(g, [gt.a, gt.b], 3, 'rgba(210,220,240,0.7)'); }
@@ -286,7 +351,15 @@ export function createRenderer(canvas) {
     L.kick = G.kickLit ? 1 : 0;
     L.orbitArrow = G.multiball ? blink(4) : G.comboT > 0 ? blink(3) : G.flash.orbitArrow ? 1 : 0;
     L.jackpot = G.multiball ? blink(4) : 0;
-    L.scoopArrow = (G.lockLit || G.extraLit || G.superLit) ? blink(G.superLit ? 5 : 2) : G.flash.scoopArrow ? 1 : 0;
+    const M = G.missions || { done: [], lit: false, cur: null };
+    L.scoopArrow = (G.lockLit || G.extraLit || G.superLit || G.novaLit || (M.lit && !M.cur)) ? blink(G.superLit || G.novaLit ? 5 : 2) : G.flash.scoopArrow ? 1 : 0;
+    L.mission = G.novaLit ? blink(6) : (M.lit && !M.cur) ? blink(2) : M.cur ? 1 : 0;
+    const rampRun = M.cur && M.cur.i === 3;
+    L.rampArrow = rampRun ? blink(5) : G.rampComboT > 0 ? blink(3) : G.flash.rampArrow ? 1 : 0;
+    for (let i = 0; i < 5; i++) {
+      L['p' + i] = G.nova ? blink(8) : M.done[i] ? 1 : (M.cur && M.cur.i === i) ? blink(5) : 0;
+    }
+    if (M.cur && M.cur.i === 0) L.orbitArrow = blink(5);
     L.lock1 = G.locks >= 1 ? 1 : (G.lockLit && G.locks === 0 ? blink(2) : 0);
     L.lock2 = G.locks >= 2 ? 1 : (G.lockLit && G.locks === 1 ? blink(2) : 0);
     L.extraBall = G.extraLit ? blink(2) : 0;
@@ -330,7 +403,16 @@ export function createRenderer(canvas) {
     drawSlingFlash(G);
     drawPlunger(G);
     drawFlippers(G);
-    drawBalls(G, dt);
+    drawComet(G, t);
+    drawBalls(G, dt, false);
+    if (rampLayer) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(rampLayer, 0, 0); ctx.setTransform(scale, 0, 0, scale, 0, 0); }
+    drawBalls(G, dt, true);
+    if (G.nova) {
+      // supernova: the whole table pulses warm
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255,140,40,${0.05 + 0.04 * Math.sin(t * 5)})`; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     drawSparks(dt);
     drawPops(dt);
     if (flashT > 0) {
@@ -489,11 +571,19 @@ export function createRenderer(canvas) {
     ctx.arc(0, 0, r0, Math.PI / 2 - be, Math.PI * 1.5 + be, false);
     ctx.closePath();
   }
-  function drawBalls(G, dt) {
+  /** The playfield's balls (raised = false), then, over the ramp's layer, the balls riding it. */
+  function drawBalls(G, dt, raised) {
     if (!G.world) return;
     const seen = new Set();
     for (const b of G.world.balls) {
       seen.add(b.id);
+      if (!!b.onRamp !== raised) continue;
+      if (raised) {
+        const k = 1.14;
+        ctx.beginPath(); ctx.ellipse(b.x + 9, b.y + 13, BALL_R * k, BALL_R * 0.8 * k, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
+        ballBody(b.x, b.y, BALL_R * k);
+        continue;
+      }
       let tr = trails.get(b.id);
       if (!tr) { tr = []; trails.set(b.id, tr); }
       tr.push([b.x, b.y]); if (tr.length > 6) tr.shift();
@@ -509,16 +599,20 @@ export function createRenderer(canvas) {
       if (b.held) continue;
       // shadow
       ctx.beginPath(); ctx.ellipse(b.x + 4, b.y + 6, BALL_R, BALL_R * 0.85, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
-      const g = ctx.createRadialGradient(b.x - 4.5, b.y - 5, 0.5, b.x, b.y, BALL_R);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.2, '#eef2f8'); g.addColorStop(0.55, '#a3adbf'); g.addColorStop(0.85, '#4d5566'); g.addColorStop(1, '#262a35');
-      ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, 7); ctx.fillStyle = g; ctx.fill();
-      // the playfield's colours reflected in the bottom of the ball
-      ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R - 1.5, 0.25 * Math.PI, 0.75 * Math.PI);
-      ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(255,90,220,0.45)'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(b.x + 4, b.y - 2, 2.2, 0, 7); ctx.fillStyle = 'rgba(120,230,255,0.5)'; ctx.fill();
-      ctx.beginPath(); ctx.arc(b.x - 4.2, b.y - 4.8, 2.3, 0, 7); ctx.fillStyle = '#ffffff'; ctx.fill();
+      ballBody(b.x, b.y, BALL_R);
     }
-    for (const k of trails.keys()) if (!seen.has(k)) trails.delete(k);
+    if (raised) for (const k of trails.keys()) if (!seen.has(k)) trails.delete(k);
+  }
+  function ballBody(x, y, r) {
+    const k = r / BALL_R;
+    const g = ctx.createRadialGradient(x - 4.5 * k, y - 5 * k, 0.5, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.2, '#eef2f8'); g.addColorStop(0.55, '#a3adbf'); g.addColorStop(0.85, '#4d5566'); g.addColorStop(1, '#262a35');
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = g; ctx.fill();
+    // the playfield's colours reflected in the bottom of the ball
+    ctx.beginPath(); ctx.arc(x, y, r - 1.5, 0.25 * Math.PI, 0.75 * Math.PI);
+    ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(255,90,220,0.45)'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 4 * k, y - 2 * k, 2.2 * k, 0, 7); ctx.fillStyle = 'rgba(120,230,255,0.5)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x - 4.2 * k, y - 4.8 * k, 2.3 * k, 0, 7); ctx.fillStyle = '#ffffff'; ctx.fill();
   }
   function drawSparks(dt) {
     ctx.globalCompositeOperation = 'lighter';
