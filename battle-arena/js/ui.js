@@ -30,7 +30,8 @@ const v6On = () => { try { return isAdminDevice(); } catch { return false; } };
 /** Display fixes from the 2026-12-15 test play, ADMIN DEVICES ONLY until Matt says "release it" (screen only: no rule, move,
  *  record or save changes). On every other phone the screen is exactly what it was. */
 let ADM_MOUNT = null;   // read ONCE per mount (the hub can re-check admins/ mid-session; the .ba-adm class and these must agree)
-const admFix = () => { if (ADM_MOUNT != null) return ADM_MOUNT; try { return isAdminDevice(); } catch { return false; } };
+// RELEASED to everyone 2026-12-16 (Matt: "Make all live for everyone"): the 2026-12-15 fixes were admin devices only until then.
+const admFix = () => true;
 const screenRv = () => (v6On() ? NEXT_RULES : RULES_VERSION);
 import { playAttack, evolveScene } from './attacks.js';
 import { noteTipShown, noteTipDone } from '../../js/tips-log.js';

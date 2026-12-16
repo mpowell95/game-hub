@@ -20,13 +20,13 @@ import { loadIndex, loadLevel, bonusCells, cellsOf, applyWord, claimCovered, hin
 import { today, dayNumber, dateOfDay, dailyAttempt, dailyAttempts, writeDailyAttempt, clockStart, clockPause, clockResume, clockSolve, perfNow } from './daily.js';
 import { postDaily, readMyStart, watchDaily, shownRows, fmtSec } from './board.js';
 import { myCode } from '../../js/messages.js';
-import { isAdminDevice } from '../../js/admin-config.js';
 import { loadProfile } from '../../js/profile-store.js';
 import STRINGS from './strings.js';
 
 const t = makeT(STRINGS);
 // Admin devices only (2026-12-15 test-play): the hub's back steps back inside the game (see `back()`); short-phone grid fit.
-const admFix = () => { try { return isAdminDevice(); } catch { return false; } };
+// RELEASED to everyone 2026-12-16 (Matt: "Make all live for everyone"): the 2026-12-15 fixes were admin devices only until then.
+const admFix = () => true;
 // The test seam (window.__wwTest) exists only on a dev server: on the live site it would let anyone
 // solve every level from the console (the way Gridlock's does not).
 const DEV_HOST = (() => { try { return /^(localhost|127\.0\.0\.1)$/.test(location.hostname); } catch { return false; } })();

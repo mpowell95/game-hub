@@ -163,7 +163,8 @@ function windArrow(deg, calm = true) {
 const t = makeT(STRINGS);
 // ADMIN-ONLY DISPLAY FIXES (2026-12-15 overnight test-play, not cleared for players): every fix below is
 // guarded by this, so a player's phone runs exactly what it ran before.
-const admFix = () => { try { return isAdminDevice(); } catch { return false; } };
+// RELEASED to everyone 2026-12-16 (Matt: "Make all live for everyone"): the 2026-12-15 fixes were admin devices only until then.
+const admFix = () => true;
 const STAR_SVG = '<svg class="gf-result__star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
 
 // AIM, PER TAP. Was 1.5 deg, which at 215 yds moves the landing 5.6 yds - too coarse to place a

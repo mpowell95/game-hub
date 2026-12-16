@@ -21,11 +21,11 @@ import * as A from './art.js';
 import { noteError } from '../../js/error-log.js';
 import { LOOKS, slabOf, heroSVG, lookThumb, svgBlock } from './art.js';
 import { backStack } from '../../js/back-stack.js';
-import { isAdminDevice } from '../../js/admin-config.js';
 
 const t = makeT(STRINGS);
 // Admin-only polish (2026-12-15 overnight test): every change below is guarded by this; players see no change.
-const admFix = () => { try { return isAdminDevice(); } catch { return false; } };
+// RELEASED to everyone 2026-12-16 (Matt: "Make all live for everyone"): the 2026-12-15 fixes were admin devices only until then.
+const admFix = () => true;
 const KEY = 'gamehub.tower.v1';
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAUSE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>';

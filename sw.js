@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1767';
+const CACHE = 'game-hub-v1768';
 
 const ASSETS = [
   './',
@@ -1068,7 +1068,7 @@ const REST_MANIFEST = {
   './spelling-bee/': '747dba8977',
   './spelling-bee/index.html': '747dba8977',
   './spelling-bee/css/spelling-bee.css': 'f1506dbcd6',
-  './spelling-bee/js/ui.js': '4535ac51b7',
+  './spelling-bee/js/ui.js': 'f6c0ca82c9',
   './spelling-bee/js/engine.js': '59f6f80f6f',
   './spelling-bee/js/strings.js': 'e6e6993414',
   './spelling-bee/js/board.js': '339b6d7bf3',
@@ -1106,7 +1106,7 @@ const REST_MANIFEST = {
   './word-weaver/': '80f9e5cc7f',
   './word-weaver/index.html': '80f9e5cc7f',
   './word-weaver/css/word-weaver.css': 'e2c7a6a969',
-  './word-weaver/js/ui.js': '212a0a9b3f',
+  './word-weaver/js/ui.js': 'df5cbbc3d4',
   './word-weaver/js/engine.js': '158d12840e',
   './word-weaver/js/daily.js': '4bc8b1e063',
   './word-weaver/js/board.js': 'd23a562192',
@@ -1170,7 +1170,7 @@ const REST_MANIFEST = {
   './battle-arena/': '7ca18e3ee7',
   './battle-arena/index.html': '7ca18e3ee7',
   './battle-arena/css/battle-arena.css': '4e0f6e6ab5',
-  './battle-arena/js/ui.js': '8924b2a24e',
+  './battle-arena/js/ui.js': '7fed0b9051',
   './battle-arena/js/engine.js': '52dad86159',
   './battle-arena/js/monsters.js': 'f2d02e8841',
   './battle-arena/js/cpu.js': '5b9555502c',
@@ -1217,7 +1217,7 @@ const REST_MANIFEST = {
   './tower/': '5662cc0f3a',
   './tower/index.html': '5662cc0f3a',
   './tower/css/tower.css': '8c9599f1d9',
-  './tower/js/ui.js': '3d4af8be3c',
+  './tower/js/ui.js': '2c654a973f',
   './tower/js/engine.js': '0c67e6d1e0',
   './tower/js/art.js': '90a72590fc',
   './tower/js/strings.js': 'a8615ba14c',
@@ -1370,7 +1370,7 @@ const REST_MANIFEST = {
   './golf/': '0e376208dc',
   './golf/index.html': '0e376208dc',
   './golf/css/golf.css': 'e374f7d4b0',
-  './golf/js/ui.js': '39dcad972e',
+  './golf/js/ui.js': '36af816f09',
   './golf/js/strings.js': 'f93304255d',
   './golf/js/holes.js': 'da707c46de',
   './golf/js/world.js': 'f964e66ea1',
