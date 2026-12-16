@@ -9,12 +9,12 @@ export const WORCESTER_CARD = {
   name: 'Worcester CC',
   theme: 'pine',
   blurbKey: 'blurb_worcester',
-  v: '766ce4fb7b85',   // the course files this scorecard belongs with (worcester.js `V`)
+  v: '7eb52c8b7b93',   // the course files this scorecard belongs with (worcester.js `V`)
   holes: [
     { n: 1, par: 4, cardYards: 360.1, view: {"minX":-69,"maxX":69,"minY":-55,"maxY":424} },
     { n: 2, par: 5, cardYards: 513.4, view: {"minX":-67,"maxX":67,"minY":-55,"maxY":579} },
     { n: 3, par: 4, cardYards: 348.8, view: {"minX":-66,"maxX":66,"minY":-55,"maxY":416} },
-    { n: 4, par: 3, cardYards: 206.6, view: {"minX":-68,"maxX":66,"minY":-55,"maxY":274} },
+    { n: 4, par: 3, cardYards: 211.9, view: {"minX":-67,"maxX":67,"minY":-55,"maxY":280} },
     { n: 5, par: 5, cardYards: 443.4, view: {"minX":-67,"maxX":110,"minY":-55,"maxY":493} },
     { n: 6, par: 3, cardYards: 162.4, view: {"minX":-67,"maxX":67,"minY":-55,"maxY":231} },
     { n: 7, par: 4, cardYards: 393, view: {"minX":-69,"maxX":66,"minY":-55,"maxY":457} },

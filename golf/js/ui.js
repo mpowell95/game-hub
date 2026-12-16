@@ -293,6 +293,10 @@ const WATER_MOVE_MS = 450;
 const CARET_GAP = 3;
 /** Within this many yards of the pin the camera comes down to the green's zoom, on any ground (2026-12-04). */
 const NEAR_PIN_ZOOM_YD = 12;
+// The putting view (`_puttFrame`): yards kept round the ball for the golfer, and the widest view.
+const PUTT_GOLFER_PAD_YD = 3.5;
+const PUTT_VIEW_MAX_YDS = 95;
+const PUTT_COLLAR_PAD_YD = 2.5;   // the collar drawn round the green shows too
 const CARET_LEN = 11;
 const CARET_HALF = 5.5;
 /** How close (in radians of the dial) a caret has to be to a tick before that tick's LABEL steps
@@ -3344,7 +3348,12 @@ class GolfGame {
     const nearPin = this.ball && this.hole && distYd(this.ball, this.hole.pin) < NEAR_PIN_ZOOM_YD;
     // In the water the camera comes in on the ball, centred, so its going in is plain to see.
     const wet = !!(this.waterBeat && (this.waterBeat.phase === 'splash' || this.waterBeat.phase === 'ask'));
-    const wantW = wet ? WATER_VIEW_W_YDS : (this._mustPutt() || nearPin) ? VIEW_W_GREEN_YDS : VIEW_W_YDS;
+    // PUTTING SHOWS THE GOLFER, THE BALL, THE WHOLE GREEN, AND THE HOLE (2026-12-16, Matt: "when putting,
+    // the screen should move to make sure the player, ball, and full green and hole are all visible"):
+    // `_puttFrame` sizes and centres the view on all four, clear of the HUD boxes; never tighter than
+    // VIEW_W_GREEN_YDS. Null (no green, no room) = the old framing below.
+    const pf = !wet && !this.holed && (this._mustPutt() || this._putting()) ? this._puttFrame() : null;
+    const wantW = pf ? pf.w : wet ? WATER_VIEW_W_YDS : (this._mustPutt() || nearPin) ? VIEW_W_GREEN_YDS : VIEW_W_YDS;
     this.cam.setWidth(snap ? wantW : this.cam.widthYds + (wantW - this.cam.widthYds) * 0.18);
     // The ball sits LOW in the frame so the player sees up the hole toward the green. 0.5 puts it
     // about a quarter of the way up the screen, which is what makes the aim ladder's far dots
@@ -3357,8 +3366,8 @@ class GolfGame {
     // ON A COURSE MAP (world.js) "up the hole" may be across the screen - hole 3 at Bay Club plays
     // east, so its tee sits at the LEFT - and the offset is measured along the hole, as far as the
     // screen reaches that way (`reach`; on an unturned hole that is exactly halfH).
-    const want = wet ? [...this.ball] : this._ahead(this.ball, this._mustPutt() ? 0.12 : 0.5);
-    const c = wet ? want : this._keepBallAndCupClear(want);
+    const want = pf ? pf.c : wet ? [...this.ball] : this._ahead(this.ball, this._mustPutt() ? 0.12 : 0.5);
+    const c = pf || wet ? want : this._keepBallAndCupClear(want);
     // Across the screen the camera snaps to the ball (as it always has); up the screen it eases.
     const R = this.cam.right(); const U = this.cam.up();
     const turned = !!this.cam.phi;
@@ -3369,6 +3378,63 @@ class GolfGame {
     this.cam.x = R[0] * r + U[0] * u;
     this.cam.y = R[1] * r + U[1] * u;
     this.cam.clamp();
+  }
+
+  /** The screen band the HUD leaves clear, in canvas px: {top, bottom, w, h}, or null. */
+  _clearBand() {
+    if (!this.el || !this.canvas) return null;
+    const view = this.canvas.getBoundingClientRect();
+    if (view.height < 8 || view.width < 8) return null;
+    const M = 14;
+    let top = 0; let bottom = view.height;
+    for (const key of ['tl', 'tc', 'tr']) {
+      const n = this.el[key];
+      if (!n || n.hidden) continue;
+      const r = n.getBoundingClientRect();
+      if (r.height > 0) top = Math.max(top, r.bottom - view.top + M);
+    }
+    for (const key of ['bl', 'br']) {
+      const n = this.el[key];
+      if (!n || n.hidden) continue;
+      const r = n.getBoundingClientRect();
+      if (r.height > 0) bottom = Math.min(bottom, r.top - view.top - M);
+    }
+    return { top, bottom, w: view.width, h: view.height };
+  }
+
+  /** THE PUTTING VIEW: {c, w} = the camera centre and width (yards) that show the golfer, the ball,
+   *  the whole green, and the cup inside the band the HUD leaves clear. Width is at least
+   *  VIEW_W_GREEN_YDS and at most PUTT_VIEW_MAX_YDS (a ball far off a big green: the ball and the cup
+   *  win, the green's far edge may go). Null when there is no green or no clear band. */
+  _puttFrame() {
+    const g = this.hole && this.hole.green && this.hole.green.poly;
+    if (!this.cam || !this.ball || !Array.isArray(g) || g.length < 3) return null;
+    const band = this._clearBand();
+    if (!band || band.bottom - band.top < band.h * 0.25) return null;
+    const R = this.cam.right(); const U = this.cam.up();
+    const rOf = (p) => p[0] * R[0] + p[1] * R[1]; const uOf = (p) => p[0] * U[0] + p[1] * U[1];
+    const box = (pts, padYd) => {
+      let r0 = Infinity; let r1 = -Infinity; let u0 = Infinity; let u1 = -Infinity;
+      for (const [p, pad] of pts) { const r = rOf(p); const u = uOf(p); r0 = Math.min(r0, r - pad); r1 = Math.max(r1, r + pad); u0 = Math.min(u0, u - pad); u1 = Math.max(u1, u + pad); }
+      return { r0, r1, u0, u1 };
+    };
+    const SIDE = 12;   // px each side
+    const fit = (b, padPx) => {
+      const needW = (b.r1 - b.r0) * band.w / Math.max(8, band.w - 2 * SIDE - 2 * padPx);
+      const needH = (b.u1 - b.u0) * band.w / Math.max(8, band.bottom - band.top - 2 * padPx);
+      return Math.max(VIEW_W_GREEN_YDS, needW, needH);
+    };
+    // The golfer stands beside the ball, about his own height off it: PUTT_GOLFER_PAD_YD round the ball.
+    const must = [[this.ball, PUTT_GOLFER_PAD_YD], [this.hole.pin, 1]];
+    const all = [...must, ...g.map((p) => [p, PUTT_COLLAR_PAD_YD])];
+    let b = box(all); let w = fit(b, 0);
+    if (w > PUTT_VIEW_MAX_YDS) { b = box(must); w = Math.min(PUTT_VIEW_MAX_YDS, fit(b, 0)); }
+    if (w > PUTT_VIEW_MAX_YDS) return null;
+    const ppy = band.w / w;
+    const cr = (b.r0 + b.r1) / 2;
+    // Screen y = h/2 - (u - camU) x ppy: the box's middle sits at the clear band's middle.
+    const cu = (b.u0 + b.u1) / 2 + ((band.top + band.bottom) / 2 - band.h / 2) / ppy;
+    return { c: [R[0] * cr + U[0] * cu, R[1] * cr + U[1] * cu], w };
   }
 
   /** A camera centre `frac` of the view ahead of `p`, up the hole (the hole's +y). */
