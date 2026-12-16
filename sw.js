@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1768';
+const CACHE = 'game-hub-v1769';
 
 const ASSETS = [
   './',
@@ -958,7 +958,7 @@ const REST_MANIFEST = {
   './js/hidden-players.js': 'acb66a6163',
   './js/automation.js': '788dc38547',
   './js/leaderboard-ui.js': '5954d08a44',
-  './js/leaderboard2-ui.js': 'ee095e3623',
+  './js/leaderboard2-ui.js': '38fa8fe8d1',
   './js/leaderboard2-boards.js': '97be9b11eb',
   './js/leaderboard2-strings.js': 'd840d644ba',
   './js/leaderboard-rank.js': '518021c7aa',

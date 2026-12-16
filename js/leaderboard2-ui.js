@@ -720,7 +720,7 @@ function winsHTML() {
   const pin = `<div class="lb2-pin${me ? ' lb2-pin-auto' : ''}" style="grid-template-columns:${cols}"><span class="c num lb2-pinrank">${me ? (byPlayed ? plainRank(me.rank, me.tie) : rankCell(me, 'sm')) : '–'}</span>
     <span class="lb2-grow"><b class="lb2-nmt lb2-mine">${meName}</b>${me ? `<span class="lb2-gap num">${esc(t('lb_played_count', { n: fmt(me.played) }))}</span>` : `<span class="lb2-gap">${esc(t2('lb2_not_ranked'))}</span>`}</span>
     <span class="r lb2-val num">${me ? fmt(me.show) : ''}</span><span></span></div>`;
-  return `${headHTML(hofSeg() + winsCtrlHTML())}${head}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body">${list}</div></div>${pin}`;
+  return `${headHTML(hofSeg() + winsCtrlHTML())}${head}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body">${list}</div></div>`;
 }
 const hofSeg = () => seg([{ v: 'medals', label: t2('lb2_medals') }, { v: 'wins', label: t('lb_sort_wins') }, { v: 'pct', label: t2('lb2_winpct') }], _hofView, 'hofview');
 /** Medal Count > Win % (Matt's 12, 2026-11-02; info only): wins / (wins + losses) over the games with a loss
@@ -739,8 +739,9 @@ function pctHTML() {
   const pin = `<div class="lb2-pin${me ? ' lb2-pin-auto' : ''}" style="grid-template-columns:${cols}"><span class="c num lb2-pinrank">${me ? plainRank(me.rank, me.tie) : '–'}</span>
     <span class="lb2-grow"><b class="lb2-nmt lb2-mine">${meName}</b>${me ? '' : `<span class="lb2-gap">${esc(t2('lb2_not_ranked'))}</span>`}</span>
     <span class="r lb2-val lb2-pctv num">${me ? `<b>${pct(me)}</b><span class="lb2-wl">${rec(me)}</span>` : ''}</span><span></span></div>`;
-  return `${headHTML(hofSeg())}${head}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body">${list}</div></div>${pin}`;
+  return `${headHTML(hofSeg())}${head}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body">${list}</div></div>`;
 }
+// Medal Count shows NO pinned own row at the bottom (2026-12-16, Matt: "i don't like how my score pops up on the bottom"); `pin` is still built, unused.
 function hofHTML() {
   if (_hofView === 'wins') return winsHTML();
   if (_hofView === 'pct') return pctHTML();
@@ -763,7 +764,7 @@ function hofHTML() {
   const pin = `<div class="lb2-pin lb2-hof-cols${me ? ' lb2-pin-auto' : ''}" style="grid-template-columns:${cols}"><span class="c num lb2-pin lb2-hof-colsrank">${me ? med(me.rank, tie(me), 'sm') : '–'}</span>
     <span class="lb2-grow"><span class="lb2-nm"><b class="lb2-nmt lb2-mine">${meName}</b>${me ? mv(moveOf(bid, me)) : ''}</span><span class="lb2-gap num">${esc(gap)}</span></span>
     <span class="c num lb2-strong">${me ? fmt(me.firsts) : ''}</span><span class="c num">${me ? fmt(me.seconds) : ''}</span><span class="c num">${me ? fmt(me.thirds) : ''}</span><span></span></div>`;
-  return `${headHTML(hofSeg())}${head}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body">${list}</div></div>${pin}`;
+  return `${headHTML(hofSeg())}${head}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body">${list}</div></div>`;
 }
 /** "5 points for gold": the board's own number style (golf words, digit groups), the level's shape riding the
  *  number (round 4). `x` = { id, need } (lb2Records' Closest rows, lb2Gap). */
