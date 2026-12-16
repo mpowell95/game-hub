@@ -54,8 +54,10 @@ function tr(s) {
   const key = 'dmd:' + str;
   const v = t(key);
   if (v !== key) return v;
-  const m = /^(LEVEL|LOCK) (\d+)$/.exec(str);
+  const m = /^(LEVEL|LOCK|MISSION) (\d+)$/.exec(str);
   if (m) { const k = 'dmd:' + m[1]; const w = t(k); return (w !== k ? w : m[1]) + ' ' + m[2]; }
+  const more = /^(\d+) MORE$/.exec(str);
+  if (more) return t('dmd_more', { n: more[1] });
   return str;
 }
 
@@ -70,13 +72,19 @@ function helpSVG() {
     <g fill="#28e6ff"><circle cx="120" cy="62" r="7"/><circle cx="150" cy="58" r="7"/><circle cx="180" cy="62" r="7"/></g>
     ${lab(150, 40, 'help_lanes', 'middle')}
     <g fill="#e93dbb"><circle cx="120" cy="105" r="13"/><circle cx="180" cy="105" r="13"/><circle cx="150" cy="135" r="13"/></g>
-    <g fill="#ffd21f"><rect x="146" y="168" width="16" height="7"/><rect x="166" y="168" width="16" height="7"/><rect x="186" y="168" width="16" height="7"/></g>
-    ${lab(174, 196, 'help_drops', 'middle')}
-    <circle cx="232" cy="160" r="9" fill="#000" stroke="#aab3c7" stroke-width="2.5"/>
-    ${lab(232, 186, 'help_scoop', 'middle')}
+    <path d="M128 150 Q140 146 150 150 Q140 155 128 150 Z" fill="rgba(160,230,255,.6)"/><circle cx="152" cy="151" r="6" fill="#bfefff"/>
+    ${lab(124, 156, 'help_comet', 'end')}
+    <g fill="#ffd21f"><rect x="136" y="178" width="16" height="7"/><rect x="156" y="178" width="16" height="7"/><rect x="176" y="178" width="16" height="7"/></g>
+    ${lab(164, 205, 'help_drops', 'middle')}
+    <path d="M206 196 V180 Q216 172 226 180 V196" fill="none" stroke="#28e6ff" stroke-width="3"/>
+    ${lab(250, 228, 'help_ramp', 'end')}
+    <circle cx="258" cy="178" r="9" fill="#000" stroke="#aab3c7" stroke-width="2.5"/>
+    ${lab(278, 158, 'help_scoop', 'end')}
+    <g><circle cx="112" cy="252" r="6" fill="#28e6ff"/><circle cx="128" cy="252" r="6" fill="#ffb020"/><circle cx="144" cy="252" r="6" fill="#ff3648"/><circle cx="160" cy="252" r="6" fill="#aa6eff"/><circle cx="176" cy="252" r="6" fill="#ffd63c"/></g>
+    ${lab(144, 274, 'help_planets', 'middle')}
     <path d="M44 250 L44 130" stroke="#ff3cdc" stroke-width="3" fill="none"/>
     <path d="M28 120 L44 100 L60 120" stroke="#28e6ff" stroke-width="3" fill="none"/>
-    ${lab(56, 236, 'help_orbit')}
+    ${lab(52, 228, 'help_orbit')}
     <g fill="#ff8a1f"><rect x="52" y="150" width="5" height="14"/><rect x="52" y="170" width="5" height="14"/><rect x="52" y="190" width="5" height="14"/></g>
     ${lab(64, 182, 'help_stand')}
     <path d="M100 300 L140 316" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
@@ -337,7 +345,7 @@ class PinballUI {
         () => recordResult(STATS_ID, d, null),
         () => ({
           hi: s.score,
-          detail: () => ({ orbits: s.loops, jackpots: s.jackpots, multiball: s.multiballs }),
+          detail: () => ({ orbits: s.loops, jackpots: s.jackpots, multiball: s.multiballs, ramps: s.ramps | 0, missions: s.missions | 0, comets: s.comets | 0 }),
           log: () => ({ ...g.privateLog, end: ended ? 'over' : 'left' }),
         }));
       if (!st) console.warn('[pinball] result not recorded (rate gate or store refused it)');
@@ -358,7 +366,7 @@ class PinballUI {
     q('overScore').textContent = fmt(o.score);
     q('overRecord').hidden = !o.rec;
     q('overRecord').textContent = t('new_best');
-    q('overStats').innerHTML = [['stat_orbits', o.loops], ['stat_jackpots', o.jackpots], ['stat_multiball', o.multiballs]]
+    q('overStats').innerHTML = [['stat_ramps', o.ramps | 0], ['stat_missions', o.missions | 0], ['stat_jackpots', o.jackpots]]
       .map(([k, v]) => `<span><b>${fmt(v)}</b><small>${esc(t(k))}</small></span>`).join('');
   }
   _toMenu() {
@@ -385,6 +393,11 @@ class PinballUI {
     else if (type === 'skill') { if (!rd) R.flash('cyan', 0.5); R.burst(300, 128, 'cyan', 20, 320, rd); }
     else if (type === 'kick') R.burst(TABLE.kickback.x, 900, 'green', 14, 300, rd);
     else if (type === 'lanes') R.burst(300, 160, 'cyan', 16, 260, rd);
+    else if (type === 'ramp' && b) { R.burst(b.x, b.y, 'cyan', 14, 260, rd); R.pop(140, 720, '+' + fmt(5000 * Math.max(1, this.game.rampCombo)), R.COLORS.cyan, 17); }
+    else if (type === 'comet' && b) { R.burst(b.x, b.y - 8, 'white', 18, 320, rd); R.pop(b.x, b.y - 30, '+5,000', R.COLORS.cyan, 16); }
+    else if (type === 'mission') { if (!rd) R.flash('gold', 0.35); }
+    else if (type === 'missionDone') { if (!rd) R.flash('gold', 0.6); R.burst(279, 572, 'gold', 30, 380, rd); }
+    else if (type === 'supernova') { if (!rd) R.flash('amber', 0.9); R.burst(279, 600, 'amber', 40, 520, rd); }
   }
 
   // --- input -------------------------------------------------------------------------------------

@@ -84,6 +84,10 @@ export function createWorld(T, opts = {}) {
   const PL = T.plunger;
   const plunger = { pull: 0, pulling: false, fireT: 0, fireFrom: 0 };
 
+  // the comet: a moving target (table.js T.comet). It drifts between x0 and x1; a ball bounces off it
+  // with the comet's own speed counted in the impulse, like a flipper's.
+  const comet = T.comet ? { ...T.comet, x: (T.comet.x0 + T.comet.x1) / 2, vx: T.comet.speed, cd: 0, speedK: 1 } : null;
+
   const balls = [];
   let nextBallId = 1;
   const cooldown = {};   // collider id -> seconds left before it may fire again
@@ -198,6 +202,18 @@ export function createWorld(T, opts = {}) {
     }
     return true;
   }
+  function hitComet(b) {
+    const c = comet;
+    const dx = b.x - c.x, dy = b.y - c.y, R = BALL_R + c.r, d2 = dx * dx + dy * dy;
+    if (d2 >= R * R) return;
+    const d = Math.sqrt(d2) || 0.0001, nx = dx / d, ny = dy / d;
+    b.x = c.x + nx * (R + 0.01); b.y = c.y + ny * (R + 0.01);
+    const rvx = b.vx - c.vx, rvy = b.vy, vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      b.vx -= 1.7 * vn * nx; b.vy -= 1.7 * vn * ny;
+      if (-vn > 120 && c.cd <= 0) { c.cd = 0.4; onEvent('comet', { ball: b, speed: -vn }); }
+    }
+  }
   function crossH(b, sens) {
     // a horizontal sensor line: report the crossing direction
     const y0 = sens.a.y, xl = Math.min(sens.a.x, sens.b.x), xr = Math.max(sens.a.x, sens.b.x);
@@ -217,6 +233,12 @@ export function createWorld(T, opts = {}) {
       const prev = f.ang;
       if (Math.abs(target - f.ang) <= speed) f.ang = target; else f.ang += dir * speed;
       f.w = (f.ang - prev) / h;
+    }
+    if (comet) {
+      comet.x += comet.vx * comet.speedK * h;
+      if (comet.x > comet.x1) { comet.x = comet.x1; comet.vx = -Math.abs(comet.vx); }
+      if (comet.x < comet.x0) { comet.x = comet.x0; comet.vx = Math.abs(comet.vx); }
+      if (comet.cd > 0) comet.cd -= h;
     }
     if (plunger.fireT > 0) {
       plunger.fireT -= h;
@@ -245,6 +267,7 @@ export function createWorld(T, opts = {}) {
         if (c.t === 's') hitSeg(b, c); else hitCirc(b, c);
       }
       for (const f of flippers) hitFlipper(b, f);
+      if (comet && Math.abs(b.y - comet.y) < 40) hitComet(b);
       // walls again: a flipper can push a ball into a wall
       for (let i = 0; i < cell.length; i++) {
         const c = cols[cell[i]];
@@ -327,7 +350,7 @@ export function createWorld(T, opts = {}) {
   }
 
   return {
-    T, G, balls, flippers, plunger, dropState,
+    T, G, balls, flippers, plunger, dropState, comet,
     addBall, removeBall, step, flipper, onPlunger,
     setFlipper(id, on) { const f = flipper(id); if (f) f.pressed = !!on; },
     resetDrops() { for (const k in dropState) dropState[k] = true; },
