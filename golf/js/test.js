@@ -4270,9 +4270,34 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     const treeOnLine = (hh) => { const cl = CL.autoSelectClub(H.distYd(hh.tee, hh.pin), H.surfaceAt(hh, hh.tee[0], hh.tee[1])); const d = H.distYd(hh.tee, hh.pin);
       const r = SH.resolveShot({ hole: hh, from: hh.tee, aimRad: Math.atan2(hh.pin[0] - hh.tee[0], hh.pin[1] - hh.tee[1]), club: cl, power: 1, mishitDeg: 0 });
       return !!(r.blocked && r.blocked.tree && r.blocked.p * r.carry < Math.min(d, r.carry) - 2); };
-    const dMoved = COURSES.filter((c) => !REAL_COURSES.has(c.id)).flatMap((c) => aimMoves(c).map((hh) => [c.id, hh]));
+    // A par 4 or 5's tee shot aims at the fairway's middle (2026-12-16), so those are left out here.
+    const dMoved = COURSES.filter((c) => !REAL_COURSES.has(c.id)).flatMap((c) => aimMoves(c).filter((hh) => !SH.teeFairwayAim(hh, hh.tee, CL.autoSelectClub(H.distYd(hh.tee, hh.pin), 'tee'))).map((hh) => [c.id, hh]));
     ok(`a designed course starts aimed at the pin unless a tree is on that line (${dMoved.map(([c, hh]) => c + ' ' + hh.n).join(', ') || 'none moved'})`, dMoved.every(([, hh]) => treeOnLine(hh)));
     ok(`Fresh Pond 5 starts aimed along the fairway, not at the pond (${aimMoves(FP).map((hh) => hh.n).join(', ')})`, aimMoves(FP).some((hh) => hh.n === 5));
+    // TEE SHOTS AIM AT THE MIDDLE OF THE FAIRWAY (2026-12-16, Matt: "tee shots should auto aim you to the middle
+    // of the fairway, not directly at the hole"; Worcester 5 aimed into the rough). Every real course's par 4 and 5:
+    // the start aim's full clean strike lands on fairway, hits no tree, and stays dry.
+    {
+      const miss = [];
+      for (const c of COURSES.filter((cc) => REAL_COURSES.has(cc.id))) for (const hh of c.holes) {
+        if (hh.par < 4) continue;
+        const cl = CL.autoSelectClub(H.distYd(hh.tee, hh.pin), H.surfaceAt(hh, hh.tee[0], hh.tee[1]));
+        const a = SH.startAim(hh, hh.tee, cl);
+        const r = SH.resolveShot({ hole: hh, from: hh.tee, aimRad: a, club: cl, power: 1, mishitDeg: 0 });
+        const land = H.surfaceAt(hh, hh.tee[0] + Math.sin(a) * r.carry, hh.tee[1] + Math.cos(a) * r.carry);
+        if (land !== 'fairway' || r.water || r.oob || (r.blocked && r.blocked.tree)) miss.push(`${c.id} ${hh.n} ${land}`);
+      }
+      ok(`every real course's par 4 and 5 tee shot starts aimed at the fairway (${miss.join(', ') || 'all'})`, miss.length === 0);
+      const W5 = COURSES.find((cc) => cc.id === 'worcester').holes[4];
+      const a5 = SH.startAim(W5, W5.tee, CL.autoSelectClub(H.distYd(W5.tee, W5.pin), 'tee'));
+      ok('Worcester 5: the tee shot no longer starts at the pin', Math.abs(a5 - Math.atan2(W5.pin[0] - W5.tee[0], W5.pin[1] - W5.tee[1])) > 5 * Math.PI / 180);
+      // WORCESTER 4'S TEE IS A REAL TEE BOX, NOT AN APRON ON GREEN 3 (2026-12-16, Matt: "it looks like it's on the green of hole 3").
+      const W = COURSES.find((cc) => cc.id === 'worcester'); const W4 = W.holes[3]; const W3 = W.holes[2];
+      const g3 = W3.green.poly.map((q) => H.holeToWorld(W3.frame, q[0], q[1]));
+      const t4 = H.holeToWorld(W4.frame, W4.tee[0], W4.tee[1]);
+      const gap = Math.min(...g3.map((q) => Math.hypot(q[0] - t4[0], q[1] - t4[1])));
+      ok(`Worcester 4's tee is clear of green 3 (${gap.toFixed(1)} yd) and plays 212 yd to the green`, gap > 15 && Math.abs(W4.cardYards - 211.9) < 0.5);
+    }
   }
   {
     // BAY CLUB'S PLAYTEST (2026-12-03): "Drop +1" deep in a wood did nothing (no spot within 20 yd), and

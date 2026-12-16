@@ -739,6 +739,11 @@ export function oobDropSpot(hole, oob, back, pickClub) {
 export function startAim(hole, from, club) {
   const pinA = Math.atan2(hole.pin[0] - from[0], hole.pin[1] - from[1]);
   if (!club || isPutter(club)) return pinA;
+  // A TEE SHOT ON A PAR 4 OR 5 AIMS AT THE MIDDLE OF THE FAIRWAY (2026-12-16, Matt: "tee shots should
+  // auto aim you to the middle of the fairway, not directly at the hole"; Worcester 5's pin line went
+  // into the rough). Every course. A par 3 keeps the pin. No fairway in reach: the rules below.
+  const fw = teeFairwayAim(hole, from, club);
+  if (fw != null) return fw;
   const d = distYd(from, hole.pin);
   // NEVER START AIMED INTO A TREE (2026-12-04, Matt: "yes"; a screen test-play agent found the aim
   // pointing through trees). On EVERY course: when a clean full shot at the pin would hit a tree short
@@ -776,6 +781,62 @@ export function startAim(hole, from, club) {
     if (lands(a, dq) && (!best || left < best.left)) best = { a, left };
   }
   return best ? best.a : pinA;
+}
+
+/** The tee shot's aim at the fairway's middle where this club lands, or null (not a tee shot on a
+ *  par 4 or 5, no fairway, or no clean line to it). Along the playing line (`route`) at the club's carry
+ *  (stepping back 10 yd at a time to 60 % of it where the fairway has not started or has a gap), across
+ *  that line: the run of fairway nearest the line, and its middle. A tree short of it: the nearest clean
+ *  line within 30 deg that still lands on that fairway. Never into water or out of bounds. */
+export const TEE_AIM_SCAN_YD = 70;
+export function teeFairwayAim(hole, from, club) {
+  if (!hole || !(hole.par >= 4) || !hole.tee || !Array.isArray(hole.route) || hole.route.length < 2) return null;
+  if (distYd(from, hole.tee) > 8 || surfaceAt(hole, from[0], from[1]) !== 'tee') return null;
+  const carry = club.carry * lieOf('tee').power;
+  const route = hole.route;
+  // The point on the route at a straight distance `s` from the tee, and the route's heading there.
+  const onRoute = (s) => {
+    for (let i = 0; i < route.length - 1; i++) {
+      const a = route[i]; const b = route[i + 1];
+      const da = distYd(from, a); const db = distYd(from, b);
+      if (da <= s && db >= s) {
+        const t = db === da ? 0 : (s - da) / (db - da);
+        const dir = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], dir };
+      }
+    }
+    return null;
+  };
+  // A full, clean strike along `a`: lands on fairway, hits no tree, stays dry and in bounds.
+  const clean = (a) => {
+    const r = resolveShot({ hole, from, aimRad: a, club, power: 1, mishitDeg: 0 });
+    if (r.water || r.oob || (r.blocked && r.blocked.tree)) return false;
+    return surfaceAt(hole, from[0] + Math.sin(a) * r.carry, from[1] + Math.cos(a) * r.carry) === 'fairway';
+  };
+  for (let s = Math.min(carry, distYd(from, hole.pin) - 30); s >= carry * 0.6; s -= 10) {
+    const at = onRoute(s);
+    if (!at) continue;
+    const rt = [Math.cos(at.dir), -Math.sin(at.dir)];   // across the line, to its right
+    const fwAt = (o) => surfaceAt(hole, at.p[0] + rt[0] * o, at.p[1] + rt[1] * o) === 'fairway';
+    // The run of fairway nearest the line: grow out from the nearest fairway yard.
+    // Every run of fairway across the line; the one nearest it (at least 8 yd wide; a bunker in the
+    // fairway splits it into two runs).
+    const runs = []; let start = null;
+    for (let o = -TEE_AIM_SCAN_YD; o <= TEE_AIM_SCAN_YD + 1; o++) {
+      const f = o <= TEE_AIM_SCAN_YD && fwAt(o);
+      if (f && start == null) start = o;
+      if (!f && start != null) { runs.push([start, o - 1]); start = null; }
+    }
+    const wide = runs.filter(([lo, hi]) => hi - lo >= 8)
+      .sort((x, y) => Math.min(Math.abs(x[0]), Math.abs(x[1]), x[0] <= 0 && x[1] >= 0 ? 0 : 1e9) - Math.min(Math.abs(y[0]), Math.abs(y[1]), y[0] <= 0 && y[1] >= 0 ? 0 : 1e9));
+    if (!wide.length) continue;
+    const mid = (wide[0][0] + wide[0][1]) / 2;
+    const q = [at.p[0] + rt[0] * mid, at.p[1] + rt[1] * mid];
+    const a0 = Math.atan2(q[0] - from[0], q[1] - from[1]);
+    if (clean(a0)) return a0;
+    for (let k = 1; k <= 12; k++) for (const sgn of [1, -1]) { const a = a0 + sgn * k * 2.5 * DEG; if (clean(a)) return a; }
+  }
+  return null;
 }
 
 /** NO CLEAR LINE WITHIN 70 DEG: AIM BACK TO THE FAIRWAY (2026-12-04, Matt: "for those 3, the default
