@@ -52,7 +52,7 @@ const collar = (g) => {
 // bayclub-ground.js (the lidar heights). A phone keeps each and re-downloads only the one whose bytes
 // changed. Each part states its own content hash; this file checks them, so a phone can never play
 // a new hole list on an old map.
-if (MAP_HASH !== "b3088bb35627" || GROUND_HASH !== "eb808ed06a4f") throw new Error('[golf] Bay Club: a part of the course is out of date');
+if (MAP_HASH !== "ac833c1c8e48" || GROUND_HASH !== "eb808ed06a4f") throw new Error('[golf] Bay Club: a part of the course is out of date');
 
 const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, deep: DEEP, grass: GRASS, trees: TREES },
   { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 9100), collar, slopeFrom });
@@ -305,4 +305,4 @@ export const BAY_CLUB = {
 export default BAY_CLUB;
 
 /** This file's own content hash (before this line); bayclub-card.js names the one it expects. */
-export const V = 'c28125e87e07';
+export const V = '8e8a31f9d1d6';
