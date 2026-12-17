@@ -3,7 +3,7 @@
 // table's call-outs (JACKPOT, MULTIBALL...) and the end-of-ball bonus count. It redraws only when its
 // dots change.
 
-import { MISSIONS } from './game.js';
+import { MISSIONS, BONUS_LINE, BONUS_SKIP } from './game.js';
 
 const COLS = 128, ROWS = 32;
 const F = {
@@ -126,12 +126,12 @@ export function createDmd(canvas) {
   }
   function bonusScreen(B, tr) {
     const t = B.t;
-    const i = Math.min(B.lines.length, Math.floor(t / 0.42));
+    const i = Math.min(B.lines.length, Math.floor(t / BONUS_LINE));
     if (i < B.lines.length) {
       const [name, v] = B.lines[i];
       center(tr('dmd_' + name.toLowerCase()), 2, 2, 2);
       center(fmt(v), 18, 2, 2);
-    } else if (t < B.lines.length * 0.42 + 0.5) {
+    } else if (t < BONUS_SKIP) {
       center(tr('dmd_bonus') + ' ' + fmt(B.base), 2, 1, 2);
       center('X ' + B.mult, 14, 2, 2);
     } else {

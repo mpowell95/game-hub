@@ -280,8 +280,15 @@ class PinballUI {
 
   // --- layout ----------------------------------------------------------------------------------
   _layout() {
-    const sw = this.stage.clientWidth, sh = this.stage.clientHeight;
-    if (!sw || !sh) { requestAnimationFrame(() => { if (instance === this) this._layout(); }); return; }
+    // The CONTENT box: clientWidth/Height include the stage's padding (the bottom one holds the iPhone's home bar),
+    // and the table's frame ring is drawn 5px outside it. Sizing from the padded box made the table ~40px too tall on
+    // an iPhone, so it overlapped the scoreboard row (2026-12-17, Matt's screenshot).
+    const cs = getComputedStyle(this.stage);
+    const px = (v) => parseFloat(v) || 0;
+    const RING = 6;
+    const sw = this.stage.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight) - RING * 2;
+    const sh = this.stage.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) - RING * 2;
+    if (!(sw > 0) || !(sh > 0)) { requestAnimationFrame(() => { if (instance === this) this._layout(); }); return; }
     const dpr = window.devicePixelRatio || 1;
     const s = Math.min(sw / W, sh / H);
     const w = Math.floor(W * s), h = Math.floor(H * s);
