@@ -38,8 +38,8 @@
   // short side is 700 px or more (iPad mini 744). Upright, the page is laid out as tall as Matt's phone (874 CSS px)
   // and zoomed to fill the screen (the viewport meta, as js/desk-preview.js does): every game about 1.35x bigger on an
   // iPad Air, no game's code changed. Sideways the page keeps its own viewport. <html> gets `gh-tablet` (+ `gh-tablet-up`
-  // or `gh-tablet-side`; css/hub.css: the Games tab 4 / 6 across). ADMIN DEVICES ONLY until Matt says "release it";
-  // `?ipad=on` / `?ipad=off` turns it on or off for ONE browser (gamehub.tabletView.v1, a preference, never synced).
+  // or `gh-tablet-side`; css/hub.css: the Games tab 4 / 6 across). RELEASED to everyone the same day (Matt: "Release it");
+  // `?ipad=off` / `?ipad=on` turns it off or back on for ONE browser (gamehub.tabletView.v1, a preference, never synced).
   var TKEY = 'gamehub.tabletView.v1';
   var PHONE_H = 874;
   var meta = document.querySelector('meta[name="viewport"]');
@@ -53,8 +53,8 @@
       var v = localStorage.getItem(TKEY);
       if (v === '1') return true;
       if (v === '0') return false;
-      return localStorage.getItem('gamehub.adminDevice.v1') === '1';
-    } catch (e) { return false; }
+      return true;   // RELEASED to everyone 2026-12-18 (Matt: "Release it")
+    } catch (e) { return true; }
   }
   function isTablet() {
     var s = window.screen || {};
