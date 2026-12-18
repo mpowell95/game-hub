@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1771';
+const CACHE = 'game-hub-v1772';
 
 const ASSETS = [
   './',
@@ -871,7 +871,7 @@ const SHELL_CACHE_FIRST = SHELL.filter((p) => !NETWORK_FIRST.includes(p));
 // __REST_MANIFEST_START__
 const REST_MANIFEST = {
   './manifest.webmanifest': 'cd3b726da1',
-  './css/hub.css': 'bd1d4ba0c4',
+  './css/hub.css': '32f3ae02df',
   './css/name-gate.css': 'a642aae5ae',
   './css/ui.css': '967c4f25e3',
   './js/hub.js': '4594689588',
@@ -882,7 +882,7 @@ const REST_MANIFEST = {
   './js/signin-rules.js': 'fe9166aa6a',
   './js/name-gate-auto.js': '2c296ba493',
   './js/no-zoom.js': 'adf92fcd05',
-  './js/sideways.js': '488a5d3ad5',
+  './js/sideways.js': 'cedd476bd6',
   './js/a2hs.js': '1eea7643e3',
   './js/favorites.js': '42997e1b0d',
   './js/launcher-sort.js': '5687e93cca',
@@ -899,7 +899,7 @@ const REST_MANIFEST = {
   './js/points-toast.js': '36d5459a36',
   './js/lb2-lost.js': '1c5e1679ff',
   './js/tabbar-fix.js': 'ee9e1bf920',
-  './js/desk-preview.js': 'c230b735be',
+  './js/desk-preview.js': 'f5ca99f1f5',
   './js/viewport.js': '756ba19ed9',
   './js/strings.js': '6da40ce9bc',
   './js/profile-store.js': '33523b1fdd',
@@ -1004,7 +1004,7 @@ const REST_MANIFEST = {
   './connect-four/js/strings.js': 'ddce2fc7bc',
   './connect-four/css/connect-four.css': '14251ccb03',
   './chinchon/index.html': 'ae79815c29',
-  './chinchon/css/chinchon.css': 'c99ecb4f75',
+  './chinchon/css/chinchon.css': 'd98a6c1090',
   './chinchon/js/deck.js': '2260c3f606',
   './chinchon/js/meld.js': '5166c4b913',
   './chinchon/js/cards.js': '8345ff44a9',
