@@ -863,3 +863,10 @@
 .hub-game > .cc-root:has(> .cc-setup) { flex: 1 0 auto; display: flex; flex-direction: column; }
 .hub-game > .cc-root:has(> .cc-setup) > .cc-header { margin-top: auto; }
 .hub-game > .cc-root > .cc-setup { margin-bottom: auto; }
+
+/* The iPad layout, upright (js/sideways.js, html.gh-tablet-up, 2026-12-18): the page is a 607-ish px phone zoomed up, so
+   the vw-sized cards would grow twice (wider page AND the zoom) and the hand ran off the bottom. Size them as on a 402 px
+   phone; the zoom alone makes them about 1.35x bigger. */
+html.gh-tablet-up .cc-root { --cc-card-fs: 13.7px; }
+html.gh-tablet-up .cc-hand { --cc-hand-fs: 20px; }
+html.gh-tablet-up .cc-piles { --cc-pile-fs: 20px; }

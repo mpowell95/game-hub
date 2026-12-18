@@ -28,7 +28,7 @@ function isPhone() {
 
 /** True when the preview applies on this device: switched on, a touch phone, a small screen. A computer needs none. */
 export function deskPreviewActive() {
-  return deskPreviewOn() && isPhone() && realWidth() > 0 && realWidth() < 900;
+  return deskPreviewOn() && isPhone() && realWidth() > 0 && realWidth() < 700;   // a tablet (700+) has its own layout (js/sideways.js)
 }
 
 /** Lay the page out WIDTH px wide (on) or restore the page's own viewport (off). Idempotent. */

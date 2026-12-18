@@ -850,6 +850,11 @@ html.gh-compact:not(.gh-ingame) .hub-main { padding: 0 16px calc(84px + env(safe
 html.gh-compact:not(.gh-ingame) .hub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
 /* 3-across tiles are narrow: a smaller pill so "<name>'s turn!" fits a normal-length name. */
 html.gh-compact:not(.gh-ingame) .hub-alert.is-mini { max-width: calc(100% - 4px); padding: 4px 7px; font-size: 11px; }
+/* The iPad layout (js/sideways.js, html.gh-tablet; 2026-12-18): the Games tab fills the width, 4 across upright
+   (the page is zoomed), 6 across sideways. Before the gh-desk rules, so a tablet with a mouse keeps the desktop look. */
+html.gh-tablet.gh-compact:not(.gh-ingame) .hub-main { max-width: none; }
+html.gh-tablet.gh-compact:not(.gh-ingame) .hub-grid { max-width: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 14px; }
+html.gh-tablet-side.gh-compact:not(.gh-ingame) .hub-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 16px; }
 
 /* A tile: the art is the rounded box, the name sits under it in the page's own ink. */
 html.gh-compact .hub-card {
