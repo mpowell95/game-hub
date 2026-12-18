@@ -297,6 +297,8 @@ const NEAR_PIN_ZOOM_YD = 12;
 const PUTT_GOLFER_PAD_YD = 3.5;
 const PUTT_VIEW_MAX_YDS = 95;
 const PUTT_COLLAR_PAD_YD = 2.5;   // the collar drawn round the green shows too
+// The ball marker (`_ballOverHud`) keeps its circle this far clear of a HUD box.
+const MARK_CLEAR_PX = 12;
 const CARET_LEN = 11;
 const CARET_HALF = 5.5;
 /** How close (in radians of the dial) a caret has to be to a tick before that tick's LABEL steps
@@ -3242,15 +3244,15 @@ class GolfGame {
         for (const k of ['bl', 'br', 'tl', 'tr']) {
           const n = this.rootEl.querySelector(`.gf-${k}`);
           if (!n || n.hidden) continue;
-          for (const c of (k === 'br' ? [n] : n.children)) {
-            const r = c.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0) this._ballRects.push({ l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top });
-          }
+          // EACH CORNER CLUSTER IS ONE SOLID BOX (2026-12-18, Matt: "Fix both", the Worcester test-play): measured
+          // child by child, the gaps between the top-right box's rows let the marker sit inside it, over "yds".
+          const r = n.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) this._ballRects.push({ l: r.left - v.left, r: r.right - v.left, t: r.top - v.top, b: r.bottom - v.top });
         }
       }
       const rects = this._ballRects || [];
       const PAD = 4;
-      const inBox = (x, y) => rects.find((q) => x > q.l - PAD && x < q.r + PAD && y > q.t - PAD && y < q.b + PAD);
+      const inBox = (x, y, pad = PAD) => rects.find((q) => x > q.l - pad && x < q.r + pad && y > q.t - pad && y < q.b + pad);
       const off = bx < 0 || by < 0 || bx > W || by > H;
       if (off || inBox(bx, by)) {
         const M = 30;                               // the 24 px marker's half plus its arrow, so neither leaves the screen
@@ -3258,8 +3260,9 @@ class GolfGame {
         const T = Math.max(M, sf.t + M); const B = Math.min(H - M, sf.b - M);
         let x = Math.min(W - M, Math.max(M, bx)); let y = Math.min(B, Math.max(T, by));
         // Out of every box: to the nearest edge of the box it falls in that stays on screen.
+        // The marker (its 10 px circle) stays clear of every box, not just its centre.
         for (let k = 0; k < 4; k++) {
-          const q = inBox(x, y); if (!q) break;
+          const q = inBox(x, y, MARK_CLEAR_PX); if (!q) break;
           const c = [[q.l - M, y], [q.r + M, y], [x, q.t - M], [x, q.b + M]]
             .filter(([cx, cy]) => cx >= M && cx <= W - M && cy >= T && cy <= B)
             .sort((a1, b1) => Math.hypot(a1[0] - bx, a1[1] - by) - Math.hypot(b1[0] - bx, b1[1] - by));

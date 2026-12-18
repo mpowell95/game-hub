@@ -708,7 +708,9 @@ export function dropNear(hole, from, isBad, maxRad = 14) {
  *  nothing at all is known (no `back`). */
 export const TREE_DROP_FAR_YD = 40;
 export function treeDropSpot(hole, at, back, pickClub) {
-  const bad = (k, p) => k === 'trees' || k === 'water' || k === 'oob' || amongTrees(hole, p);
+  // NEVER INTO A SWAMP (2026-12-18, Matt: "Fix both", the Worcester test-play: a red-stakes Drop +1 on hole 7 put the
+  // ball in a swamp in the woods, 55 % power, a pitch wedge left with 278 yd to go). Marsh is a hazard, like water.
+  const bad = (k, p) => k === 'trees' || k === 'water' || k === 'oob' || k === 'swamp' || amongTrees(hole, p);
   const near = dropNear(hole, at, (k, p) => bad(k, p) || !clearLineToPin(hole, p, pickClub), 20)
     || dropNear(hole, at, bad)
     || dropNear(hole, at, bad, TREE_DROP_FAR_YD);
