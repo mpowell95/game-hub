@@ -4306,6 +4306,28 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
     const spots = deep.map(([n, at]) => { const hh = BAY.holes[n - 1]; return [hh, SH.treeDropSpot(hh, at, hh.tee, CL.autoSelectClub)]; });
     ok('Bay Club: Drop +1 deep in the woods (holes 1 and 12) always moves the ball, out of the trees and in bounds',
       spots.every(([hh, m]) => m && !m.back && !['trees', 'water', 'oob'].includes(H.surfaceAt(hh, m.rest[0], m.rest[1])) && !SH.amongTrees(hh, m.rest)));
+    // NEVER A DROP INTO A SWAMP (2026-12-18, the Worcester test-play: a red-stakes Drop +1 on hole 7 landed in a swamp in
+    // the woods). Every swamp spot on every real course (6 yd grid): Drop +1 from it lands off the swamp.
+    {
+      let tried = 0; let wet = 0;
+      for (const c of COURSES.filter((cc) => REAL_COURSES.has(cc.id))) for (const hh of c.holes) {
+        const b = hh.view;
+        for (let x = b.minX; x <= b.maxX; x += 6) for (let y = 0; y <= b.maxY; y += 6) {
+          if (H.surfaceAt(hh, x, y) !== 'swamp') continue;
+          tried++;
+          const m = SH.treeDropSpot(hh, [x, y], hh.tee, CL.autoSelectClub);
+          if (!m || H.surfaceAt(hh, m.rest[0], m.rest[1]) === 'swamp') wet++;
+        }
+      }
+      ok(`Drop +1 never lands in a swamp (${wet} of ${tried} swamp spots on the real courses)`, tried >= 100 && wet === 0);
+    }
+    // THE BALL MARKER STAYS OFF THE CORNER BOXES (2026-12-18): each corner cluster is ONE box (the gaps between the
+    // top-right box's rows let it sit over "yds"), and its circle keeps MARK_CLEAR_PX clear.
+    {
+      const uiSrc = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+      const body = uiSrc.slice(uiSrc.indexOf('  _ballOverHud('), uiSrc.indexOf('  _pinOverHud('));
+      ok('the ball marker measures each corner box whole and keeps clear of it', !/n\.children/.test(body) && /inBox\(x, y, MARK_CLEAR_PX\)/.test(body));
+    }
     const h10 = BAY.holes[9];
     const r10 = SH.resolveShot({ hole: h10, from: [70.5, 216.5], aimRad: 290 * Math.PI / 180, club: CL.CLUBS.find((c) => c.id === '7iron'), power: 1, mishitDeg: 0 });
     ok(`Bay Club 10: "Before the water" drops on playable grass, not the marsh (${r10.water && r10.water.beforeOn})`, !!r10.water && r10.water.beforeOn !== 'swamp' && r10.water.beforeOn !== 'water');
