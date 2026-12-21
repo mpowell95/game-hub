@@ -96,14 +96,14 @@ function buildTable() {
   T.posts.push({ id: 'slantEnd', x: 510, y: 662, r: 7, e: 0.6, kind: 'rubber' });
 
   // ---- left orbit ----------------------------------------------------------------------------
-  const orbitInner = smooth([P(78, 334), P(78, 520), P(86, 556), P(104, 582), P(128, 598)], 4);
+  const orbitInner = smooth([P(84, 334), P(84, 520), P(90, 556), P(106, 582), P(128, 598)], 4);
   T.chains.push({ id: 'orbitInner', kind: 'guide', pts: orbitInner, r: 5, e: 0.4, f: 0.004 });
-  T.posts.push({ id: 'orbitTop', x: 78, y: 334, r: 6, e: 0.4, kind: 'metal' });
+  T.posts.push({ id: 'orbitTop', x: 84, y: 334, r: 6, e: 0.4, kind: 'metal' });
   T.posts.push({ id: 'orbitEnd', x: 130, y: 599, r: 7, e: 0.6, kind: 'rubber' });
-  T.gates.push({ id: 'orbitGate', a: P(22, 301), b: P(76, 331), front: norm(P(30, -54)) });
+  T.gates.push({ id: 'orbitGate', a: P(22, 301), b: P(84, 328), front: norm(P(27, -62)) });
   T.gates.push({ id: 'laneGate', a: P(540, 333), b: P(578, 302), front: norm(P(-31, -38)) });
-  T.spinner = { id: 'spinner', a: P(24, 440), b: P(74, 440), y: 440, x0: 24, x1: 74 };
-  T.sensors.push({ id: 'orbitUp', a: P(24, 440), b: P(74, 440) });
+  T.spinner = { id: 'spinner', a: P(24, 440), b: P(80, 440), y: 440, x0: 24, x1: 80 };
+  T.sensors.push({ id: 'orbitUp', a: P(24, 440), b: P(80, 440) });
   // A ball coming down the right side of the arch toward the lane gate = the orbit went all the way.
   T.sensors.push({ id: 'orbitDone', a: P(540, 250), b: P(580, 250) });
 
@@ -119,22 +119,24 @@ function buildTable() {
   T.bumpers.push({ id: 'b2', x: 300, y: 312, r: 29 });
 
   // ---- centre drop targets (faces down) ------------------------------------------------------
-  [232, 270, 308].forEach((x, i) => T.drops.push({ id: 'drop' + i, a: P(x - 18, 478), b: P(x + 18, 478), r: 5 }));
+  [224, 262, 300].forEach((x, i) => T.drops.push({ id: 'drop' + i, a: P(x - 18, 478), b: P(x + 18, 478), r: 5 }));
   // a backing wall behind (above) the bank: a ball from the bumpers lands on it, never on a target's back.
   // It climbs to the ramp mouth's left rail (2026-12-16), so nothing can rest in a corner against the rail.
-  T.chains.push({ id: 'dropBack', kind: 'plastic', pts: [P(210, 467), P(270, 452), P(346, 432)], r: 4, e: 0.35, f: 0.004 });
+  T.chains.push({ id: 'dropBack', kind: 'plastic', pts: [P(202, 467), P(262, 452), P(344, 432)], r: 4, e: 0.35, f: 0.004 });
 
   // ---- the RAMP (2026-12-16, "add more things"): its mouth sits right of the drop targets, on the left
   // flipper's ~15 degree shot (the drop bank sits left of centre to make room; 2026-12-16). A ball going up the mouth fast enough rides the wire ramp
   // (scripted: game.js moves it along T.ramp.path, held off the playfield) round the top of the table
   // and is dropped into the LEFT inlane, back to the left flipper: shoot it again for a ramp combo. Too
   // slow, and it bounces off the mouth's back wall and rolls out.
-  T.chains.push({ id: 'rampL', kind: 'ramp', pts: [P(346, 490), P(346, 432)], r: 4, e: 0.35, f: 0.004 });
-  T.chains.push({ id: 'rampR', kind: 'ramp', pts: [P(402, 500), P(402, 432)], r: 4, e: 0.35, f: 0.004 });
-  T.chains.push({ id: 'rampBack', kind: 'ramp', pts: [P(346, 432), P(374, 416), P(402, 432)], r: 4, e: 0.2, f: 0.004 });
-  T.sensors.push({ id: 'rampIn', a: P(350, 462), b: P(398, 462) });
+  // 2026-12-21 (the review: a 9 ms window): the left rail flares into a funnel and the drop bank moved 8 left, so a ball
+  // coming in at the flipper's slant is guided in instead of clipping the rail's end (ramp window ~54 ms)
+  T.chains.push({ id: 'rampL', kind: 'ramp', pts: [P(320, 504), P(344, 446), P(344, 432)], r: 4, e: 0.35, f: 0.004 });
+  T.chains.push({ id: 'rampR', kind: 'ramp', pts: [P(404, 500), P(404, 432)], r: 4, e: 0.35, f: 0.004 });
+  T.chains.push({ id: 'rampBack', kind: 'ramp', pts: [P(344, 432), P(374, 414), P(404, 432)], r: 4, e: 0.2, f: 0.004 });
+  T.sensors.push({ id: 'rampIn', a: P(348, 462), b: P(400, 462) });
   T.ramp = {
-    min: 560,      // the least upward speed at the mouth that makes the climb
+    min: 480,      // the least upward speed at the mouth that makes the climb
     speed: 900,    // units a second along the wire
     path: smooth([P(374, 456), P(380, 380), P(410, 300), P(448, 220), P(452, 150), P(420, 96), P(330, 64), P(220, 66),
       P(142, 108), P(92, 170), P(58, 260), P(52, 420), P(54, 560), P(68, 660), P(85, 738)], 6),
@@ -145,10 +147,10 @@ function buildTable() {
   T.comet = { y: 398, x0: 160, x1: 288, r: 13, speed: 70 };
 
   // ---- standups on the orbit's inner wall (face right) ---------------------------------------
-  [392, 438, 484].forEach((y, i) => T.standups.push({ id: 'stand' + i, a: P(86, y - 15), b: P(86, y + 15), r: 4 }));
+  [392, 438, 484].forEach((y, i) => T.standups.push({ id: 'stand' + i, a: P(92, y - 15), b: P(92, y + 15), r: 4 }));
 
   // ---- the scoop (upper right) ----------------------------------------------------------------
-  T.scoop = { id: 'scoop', x: 508, y: 548, r: 15, capture: 3600, eject: P(-480, 240) };   // flat, onto the left flipper (2026-12-21: the old line drained 1 ball in 2)
+  T.scoop = { id: 'scoop', x: 508, y: 548, r: 21, capture: 3600, eject: P(-480, 240) };   // flat, onto the left flipper (2026-12-21: the old line drained 1 ball in 2)
   // the scoop sits on the left flipper's late-flip line (its long cross shot, ~32 degrees)
 
   // ---- lower playfield (left built, right mirrored) -------------------------------------------
@@ -165,9 +167,11 @@ function buildTable() {
   T.slings.push(slingL);
   T.slings.push({ id: 'slingR', a: mx(slingL.a), b: mx(slingL.b), c: mx(slingL.c) });
 
-  // Flippers: pivot, length (pivot to tip centre), pivot and tip radii, rest and up angles (degrees).
-  T.flippers.push({ id: 'L', x: 172, y: 978, len: 88, r0: 13, r1: 6.5, rest: 30, up: -28 });
-  T.flippers.push({ id: 'R', x: MIRROR - 172, y: 978, len: 88, r0: 13, r1: 6.5, rest: 150, up: 208 });
+  // Flippers: pivot, length (pivot to tip centre), pivot and tip radii, rest and up angles (degrees). 96 long resting at
+  // 26 degrees since 2026-12-21 (were 88 / 30): longer balls, fewer centre drains, wider shot windows; game.js TUNING
+  // gives Hard 95.
+  T.flippers.push({ id: 'L', x: 172, y: 978, len: 96, r0: 13, r1: 6.5, rest: 26, up: -28 });
+  T.flippers.push({ id: 'R', x: MIRROR - 172, y: 978, len: 96, r0: 13, r1: 6.5, rest: 154, up: 208 });
 
   // Lane sensors (a ball crossing them going DOWN)
   T.sensors.push({ id: 'outL', a: P(22, 860), b: P(56, 860) });
@@ -193,13 +197,15 @@ function buildTable() {
   I({ id: 'extraBall', kind: 'oval', x: 470, y: 684, w: 58, h: 20, color: 'red', label: 'EXTRA' });
   I({ id: 'rampArrow', kind: 'arrow', x: 372, y: 532, r: 20, ang: -90, color: 'cyan' });
   I({ id: 'mission', kind: 'oval', x: 452, y: 496, w: 66, h: 20, color: 'gold', label: 'MISSION' });
-  // the five planets (missions): lit = done, blinking = the next one / running
+  // the five planets (missions, by their id): lit = done, blinking = running; left to right in the order they are
+  // played (game.js ORDER = Target Blast, Orbit Rush, Ramp Run, Comet Hunt, Bumper Storm; 2026-12-21)
+  const PLACE = [1, 4, 0, 2, 3];
   [['p0', 'cyan'], ['p1', 'amber'], ['p2', 'red'], ['p3', 'violet'], ['p4', 'gold']].forEach(([id, c], i) =>
-    I({ id, kind: 'planet', x: 215 + i * 32, y: 572, r: 9, color: c }));
+    I({ id, kind: 'planet', x: 215 + PLACE[i] * 32, y: 572, r: 9, color: c }));
   // drop target arrows
-  [232, 270, 308].forEach((x, i) => I({ id: 'dropL' + i, kind: 'tri', x, y: 512, r: 9, color: 'yellow' }));
+  [224, 262, 300].forEach((x, i) => I({ id: 'dropL' + i, kind: 'tri', x, y: 512, r: 9, color: 'yellow' }));
   // standup lights
-  [392, 438, 484].forEach((y, i) => I({ id: 'standL' + i, kind: 'circle', x: 112, y, r: 8, color: 'green' }));
+  [392, 438, 484].forEach((y, i) => I({ id: 'standL' + i, kind: 'circle', x: 118, y, r: 8, color: 'green' }));
   // top lane lights
   [240, 300, 360].forEach((x, i) => I({ id: 'topL' + i, kind: 'circle', x, y: 170, r: 8, color: 'cyan' }));
   // inlane / outlane lights

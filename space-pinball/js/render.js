@@ -5,6 +5,9 @@
 // 'lighter', never shadowBlur (too slow on a phone at 120 Hz).
 
 import { TABLE as T, W, H, BALL_R } from './table.js';
+import { MISSIONS, SKILL_BANDS } from './game.js';
+
+const MISSION_IDS = MISSIONS.map((m) => m.id);
 
 const COLORS = {
   amber: [255, 176, 32], red: [255, 54, 72], cyan: [40, 230, 255], green: [70, 255, 140],
@@ -40,6 +43,7 @@ export function createRenderer(canvas) {
   const pops = [];
   const trails = new Map();
   let flashT = 0, flashC = COLORS.white;
+  let lastL = {};
 
   function resize(cssW, cssH, ratio) {
     dpr = Math.min(ratio || 1, 2.5);
@@ -95,7 +99,7 @@ export function createRenderer(canvas) {
   function drawComet(G, t) {
     const c = G.world && G.world.comet;
     if (!c) return;
-    const f = G.flash.comet ? 1 : 0;
+    const f = G.flash.comet || lastL._comet > 0.5 ? 1 : 0;
     const dir = Math.sign(c.vx) || 1;
     // gold, with a long flame-coloured tail, so it never reads as a second (silver) ball (2026-12-21)
     const tl = ctx.createLinearGradient(c.x, c.y, c.x - dir * 90, c.y);
@@ -354,20 +358,32 @@ export function createRenderer(canvas) {
     L.orbitArrow = G.multiball ? blink(4) : G.comboT > 0 ? blink(3) : G.flash.orbitArrow ? 1 : 0;
     L.jackpot = G.multiball ? blink(4) : 0;
     const M = G.missions || { done: [], lit: false, cur: null };
-    L.scoopArrow = (G.lockLit || G.extraLit || G.superLit || G.novaLit || (M.lit && !M.cur)) ? blink(G.superLit || G.novaLit ? 5 : 2) : G.flash.scoopArrow ? 1 : 0;
-    L.mission = G.novaLit ? blink(6) : (M.lit && !M.cur) ? blink(2) : M.cur ? 1 : 0;
-    const rampRun = M.cur && M.cur.i === 3;
+    // the scoop's arrow shows WHAT it gives, by colour and by its blink (2026-12-21: it blinked the same for five
+    // things): lock magenta, mission gold, extra ball red, supernova and super jackpot fast amber/gold
+    const aw = G.award || null;
+    L._c = {};
+    if (aw) { L._c.scoopArrow = { lock: 'magenta', mission: 'gold', extra: 'red', nova: 'amber', super: 'gold' }[aw]; }
+    L.scoopArrow = aw ? blink(aw === 'super' || aw === 'nova' ? 5 : aw === 'lock' ? 3 : 1.5) : G.flash.scoopArrow ? 1 : 0;
+    L.mission = G.novaLit ? blink(6) : aw === 'mission' ? blink(1.5) : M.cur ? 1 : 0;
+    const mid = M.cur ? MISSION_IDS[M.cur.i] : null;
+    const rampRun = mid === 'ramp';
     L.rampArrow = rampRun ? blink(5) : G.rampComboT > 0 ? blink(3) : G.flash.rampArrow ? 1 : 0;
     for (let i = 0; i < 5; i++) {
       L['p' + i] = G.nova ? blink(8) : M.done[i] ? 1 : (M.cur && M.cur.i === i) ? blink(5) : 0;
     }
-    if (M.cur && M.cur.i === 0) L.orbitArrow = blink(5);
-    L.lock1 = G.locks >= 1 ? 1 : (G.lockLit && G.locks === 0 ? blink(2) : 0);
-    L.lock2 = G.locks >= 2 ? 1 : (G.lockLit && G.locks === 1 ? blink(2) : 0);
+    if (mid === 'orbit') L.orbitArrow = blink(5);
+    L.lock1 = G.locks >= 1 ? 1 : (G.lockLit && G.locks === 0 ? blink(3) : 0);
+    L.lock2 = G.locks >= 2 ? 1 : (G.lockLit && G.locks === 1 ? blink(3) : 0);
     L.extraBall = G.extraLit ? blink(2) : 0;
     const ds = G.world ? G.world.dropState : {};
-    T.drops.forEach((d, i) => { L['dropL' + i] = ds[d.id] === false ? 1 : 0; });
-    G.standups.forEach((on, i) => { L['standL' + i] = on ? 1 : (G.flash['stand' + i] ? 1 : 0); });
+    // each mission lights its own shot (2026-12-21): Target Blast the targets still up, Bumper Storm the bumpers,
+    // Comet Hunt the comet (drawBumpers / drawComet), Orbit Rush and Ramp Run their arrows (above)
+    const tb = mid === 'target';
+    const needLock = !G.lockLit && G.locks < 2 && !G.multiball;
+    T.drops.forEach((d, i) => { L['dropL' + i] = ds[d.id] === false ? 1 : (tb ? blink(4) : needLock ? blink(0.8) * 0.6 : 0); });
+    G.standups.forEach((on, i) => { L['standL' + i] = on ? 1 : (G.flash['stand' + i] ? 1 : tb ? blink(4) : 0); });
+    L._bumpers = mid === 'bumper' ? blink(4) : 0;
+    L._comet = mid === 'comet' ? blink(4) : 0;
     G.lanes.forEach((on, i) => { L['topL' + i] = on ? 1 : 0; });
     if (G.skillOn) L['topL' + G.skillLane] = blink(5);
     L.inLL = G.flash.inLL ? 1 : 0; L.inRL = G.flash.inRL ? 1 : 0; L.outRL = G.flash.outRL ? 1 : 0;
@@ -381,10 +397,21 @@ export function createRenderer(canvas) {
     ctx.drawImage(bg, 0, 0);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     const L = lightsOf(G, t);
+    lastL = L;
+    // a big moment's flash is drawn UNDER the ball and the flippers, and softer (2026-12-21: it greyed the whole
+    // table, ball included, at the busiest moment)
+    if (flashT > 0) {
+      flashT -= dt;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rgba(flashC, Math.max(0, flashT) * 0.28);
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     // lit inserts
     for (const ins of T.inserts) {
       const v = L[ins.id] || 0;
-      const c = COLORS[ins.color] || COLORS.white;
+      const cName = (L._c && L._c[ins.id]) || ins.color;
+      const c = COLORS[cName] || COLORS.white;
       if (v > 0) {
         insertShape(ctx, ins);
         ctx.fillStyle = rgba(c, 0.55 + 0.45 * v); ctx.fill();
@@ -393,7 +420,7 @@ export function createRenderer(canvas) {
         const gs = (ins.r || ins.w / 2) * 4.2;
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = 0.65 * v;
-        ctx.drawImage(glow[ins.color] || glow.white, ins.x - gs / 2, ins.y - gs / 2, gs, gs);
+        ctx.drawImage(glow[cName] || glow.white, ins.x - gs / 2, ins.y - gs / 2, gs, gs);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -417,13 +444,6 @@ export function createRenderer(canvas) {
     }
     drawSparks(dt);
     drawPops(dt);
-    if (flashT > 0) {
-      flashT -= dt;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = rgba(flashC, Math.max(0, flashT) * 0.5);
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'source-over';
-    }
   }
   function label(ins, lit) {
     const small = ins.kind === 'oval';
@@ -464,7 +484,7 @@ export function createRenderer(canvas) {
   }
   function drawBumpers(G, t) {
     for (const b of T.bumpers) {
-      const f = G.flash[b.id] ? Math.min(1, G.flash[b.id] / 0.16) : 0;
+      const f = G.flash[b.id] ? Math.min(1, G.flash[b.id] / 0.16) : (lastL._bumpers > 0.5 ? 0.7 : 0);
       const ring = 1 - f * 0.12;
       // skirt
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 7); ctx.fillStyle = '#1c1f2c'; ctx.fill();
@@ -531,14 +551,24 @@ export function createRenderer(canvas) {
         ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,214,60,${0.25 + 0.75 * a})`; ctx.stroke();
       }
     }
-    // the power meter beside the lane while pulling
-    if (G.pulling || pull > 0.01) {
-      const h = 150, x = 586, y = 1080 - h;
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - 3, y, 6, h);
-      const p = G.pull;
-      const mg = ctx.createLinearGradient(0, y + h, 0, y);
-      mg.addColorStop(0, '#46ff8c'); mg.addColorStop(0.5, '#ffd23c'); mg.addColorStop(1, '#ff3648');
-      ctx.fillStyle = mg; ctx.fillRect(x - 3, y + h * (1 - p), 6, h * p);
+    // the pull meter IN the lane above the ball while pulling (2026-12-21: a 4px sliver on the wall): three bands,
+    // one per top lane (soft = right lane, hard = left, game.js SKILL_BANDS); the blinking lane's band is lit
+    if (G.pulling) {
+      const h = 300, x0 = PL.x0 + 2, w = PL.x1 - PL.x0 - 4, yb = top - 30, ya = yb - h;
+      const yOf = (p) => yb - h * p;
+      ctx.fillStyle = 'rgba(4,6,20,0.85)'; roundRect(ctx, x0 - 2, ya - 4, w + 4, h + 8, 6); ctx.fill();
+      for (const [from, to, lane] of SKILL_BANDS) {
+        const on = G.skillOn && G.skillLane === lane;
+        ctx.fillStyle = on ? 'rgba(40,230,255,0.55)' : 'rgba(255,255,255,0.10)';
+        ctx.fillRect(x0, yOf(to) + 1, w, yOf(from) - yOf(to) - 2);
+        // where the band sends the ball: a dot on the left, middle, or right
+        ctx.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,0.5)';
+        const mx = x0 + 6 + lane * ((w - 12) / 2), my = (yOf(to) + yOf(from)) / 2;
+        ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, 7); ctx.fill();
+      }
+      const p = Math.min(1, G.pull);
+      ctx.fillStyle = 'rgba(255,210,60,0.35)'; ctx.fillRect(x0 + w / 2 - 3, yOf(p), 6, yb - yOf(p));
+      ctx.fillStyle = '#ffd23c'; ctx.fillRect(x0 - 2, yOf(p) - 3, w + 4, 6);
     }
   }
   function drawFlippers(G) {

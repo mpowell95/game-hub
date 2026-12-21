@@ -74,8 +74,9 @@ export function createWorld(T, opts = {}) {
   });
 
   // ---- flippers ----------------------------------------------------------------------------------
+  // opts.flipLen: a difficulty's own flipper length (game.js TUNING; 2026-12-21, Hard's are shorter)
   const flippers = T.flippers.map((f) => ({
-    id: f.id, x: f.x, y: f.y, len: f.len, r0: f.r0, r1: f.r1,
+    id: f.id, x: f.x, y: f.y, len: opts.flipLen || f.len, r0: f.r0, r1: f.r1,
     rest: f.rest * D2R, up: f.up * D2R, ang: f.rest * D2R, w: 0, pressed: false,
   }));
   const flipper = (id) => flippers.find((f) => f.id === id);
@@ -361,8 +362,9 @@ export function createWorld(T, opts = {}) {
       for (const b of balls) {
         // any ball sitting on the plunger tip, wherever the tip is pulled to
         if (b.x > PL.x0 && !b.held && b.y + BALL_R >= PL.y - 8 && Math.abs(b.vy) < 200) {
-          const top = PL.y + plunger.pull * PL.travel;
-          b.vy = -speed; b.vx = 0; b.y = Math.min(b.y, top - BALL_R - 1); launched = speed;
+          // from the plunger's rest height whatever the pull (2026-12-21): the same speed then always lands in the same
+          // top lane, so the skill shot can be learned (game.js SKILL_BANDS)
+          b.vy = -speed; b.vx = 0; b.x = PL.ballX; b.y = PL.y - BALL_R - 1; launched = speed;
         }
       }
       plunger.fireFrom = plunger.pull; plunger.fireT = 0.05;
