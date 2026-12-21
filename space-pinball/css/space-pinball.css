@@ -111,9 +111,10 @@
 .sp-root .sp-hint-l { left: 12%; }
 .sp-root .sp-hint-r { right: 18%; display: none; }
 .sp-root .sp-hint-p {
-  right: 4%;
-  top: var(--sp-py, 70%);
+  right: var(--sp-pr, 12%);
+  top: var(--sp-py, 90%);
   bottom: auto;
+  transform: translateY(-100%);
   border-color: rgba(255, 210, 60, 0.7);
 }
 .sp-root .sp-hints.is-flip .sp-hint-r { display: block; }
@@ -183,7 +184,10 @@
 }
 .sp-root .sp-seg svg { width: 16px; height: 16px; }
 .sp-root .sp-seg span { font-size: 17px; font-weight: 800; }
-.sp-root .sp-seg small { font-size: 13px; font-weight: 700; color: #d5d9ee; }
+.sp-root .sp-seg small { font-size: 15px; font-weight: 700; color: #e6e9f6; line-height: 1.15; }
+/* Hard's black diamond is drawn light on the dark card, as the hub does in dark mode (2026-12-21: it was invisible) */
+.sp-root .sp-seg .lb-dshape-t3,
+.sp-root .sp-seg .lb-dshape-t4 { fill: #e6e9f0; }
 .sp-root .sp-seg.is-on { border-color: var(--sp-gold); background: rgba(255, 210, 60, 0.14); box-shadow: 0 0 0 1px var(--sp-gold) inset; }
 .sp-root .sp-mbtn {
   min-height: 52px;
@@ -234,7 +238,8 @@
 .sp-root .sp-x svg { width: 22px; height: 22px; }
 .sp-root .sp-help { gap: 8px; }
 .sp-root .sp-help-line { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
-.sp-root .sp-help-svg { width: 100%; height: auto; max-height: 46dvh; }
+.sp-root .sp-help-svg { width: 100%; height: auto; max-height: 40dvh; }
+.sp-root .sp-help-goal { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.3; color: var(--sp-gold); }
 .sp-root .sp-hl { font-size: 16px; font-weight: 800; fill: #f3f5ff; font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
 .sp-root .sp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); margin: -1px; }
 

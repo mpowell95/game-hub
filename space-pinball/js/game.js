@@ -25,34 +25,62 @@
 //     Each pays per hit while it runs and an award when its goal is made in time.
 //   SUPERNOVA: all five missions done lights it at the scoop: a 3-ball multiball where every switch
 //     pays 5,000 more. When it ends the planets start again.
+// Review fixes (2026-12-21, RULES v2; the private log carries `v: 2`, so the trip wires read the right prices):
+//   the scoop takes a lit LOCK before it starts a mission; a missed mission is relit by a ramp or the standups,
+//   never at once; missions start with Target Blast and have smaller goals; SUPERNOVA after 3 missions.
+//   pop bumper 200 x level; ORBIT 5,000 +1,000 each this ball (up to 15,000) +2,500 a combo step; RAMP 10,000
+//   +2,500 each this ball (up to 25,000) +5,000 a combo step (+15,000 in multiball); comet 2,500; outlane 1,000;
+//   the bonus counts in thousands (one screen). `goals()` is the scoreboard's "what to shoot" line.
 
 import { TABLE, BALL_R } from './table.js';
 import { createWorld } from './physics.js';
 
 export const DIFFS = ['easy', 'medium', 'hard'];
+// flip: flipper length (table.js has the Medium length; Hard's shorter flippers leave a wider centre gap, 2026-12-21);
+// mission: the missions' clocks x this
 export const TUNING = {
-  easy: { balls: 5, save: 12, gravity: 1400, kickEveryBall: true, kickStart: true },
-  medium: { balls: 3, save: 8, gravity: 1550, kickEveryBall: false, kickStart: true },
-  hard: { balls: 3, save: 5, gravity: 1700, kickEveryBall: false, kickStart: false },
+  easy: { balls: 5, save: 12, gravity: 1400, kickEveryBall: true, kickStart: true, flip: 96, mission: 1.2 },
+  medium: { balls: 3, save: 10, gravity: 1550, kickEveryBall: false, kickStart: true, flip: 96, mission: 1 },
+  hard: { balls: 3, save: 5, gravity: 1700, kickEveryBall: false, kickStart: false, flip: 95, mission: 0.8 },
 };
+export const RULES_V = 2;
 export const JACKPOT_START = 50000;
 export const JACKPOT_STEP = 25000;
-/** The five missions (planets), in order. `each` = points per hit while it runs, `award` = made in time. */
+/** The five missions (planets). The index is the mission's id in the private log (never reorder); ORDER is the order
+ *  they are played (2026-12-21: the easiest first). `each` = points per hit while it runs, `award` = made in time. */
 export const MISSIONS = [
-  { id: 'orbit', name: 'ORBIT RUSH', secs: 30, goal: 3, each: 15000, award: 50000 },
-  { id: 'bumper', name: 'BUMPER STORM', secs: 25, goal: 30, each: 1000, award: 50000 },
-  { id: 'target', name: 'TARGET BLAST', secs: 30, goal: 6, each: 5000, award: 50000 },
-  { id: 'ramp', name: 'RAMP RUN', secs: 30, goal: 3, each: 20000, award: 75000 },
-  { id: 'comet', name: 'COMET HUNT', secs: 30, goal: 2, each: 25000, award: 75000 },
+  { id: 'orbit', name: 'ORBIT RUSH', secs: 35, goal: 2, each: 10000, award: 40000 },
+  { id: 'bumper', name: 'BUMPER STORM', secs: 35, goal: 10, each: 2000, award: 40000 },
+  { id: 'target', name: 'TARGET BLAST', secs: 30, goal: 5, each: 3000, award: 30000 },
+  { id: 'ramp', name: 'RAMP RUN', secs: 30, goal: 2, each: 15000, award: 50000 },
+  { id: 'comet', name: 'COMET HUNT', secs: 35, goal: 2, each: 10000, award: 50000 },
 ];
+export const ORDER = [2, 0, 3, 4, 1];   // Target Blast, Orbit Rush, Ramp Run, Comet Hunt, Bumper Storm
+export const NOVA_NEED = 3;             // missions made that light Supernova (was all five)
 export const NOVA_EACH = 5000;
+/** Points (rules v2, 2026-12-21). The trip wires (checks/trip-wires/spacepinball.js) hold the same numbers. */
+export const PTS = {
+  bumper: 200, comet: 2500, outlane: 1000,
+  orbit: 5000, orbitStep: 1000, orbitMax: 15000, orbitCombo: 2500,
+  ramp: 10000, rampStep: 2500, rampMax: 25000, rampCombo: 5000, rampMb: 15000, comboMax: 5,
+};
+export function orbitValue(n, combo) { return Math.min(PTS.orbitMax, PTS.orbit + PTS.orbitStep * n) + PTS.orbitCombo * (Math.min(PTS.comboMax, combo) - 1); }
+export function rampValue(n, combo) { return Math.min(PTS.rampMax, PTS.ramp + PTS.rampStep * n) + PTS.rampCombo * (Math.min(PTS.comboMax, combo) - 1); }
 /** The end-of-ball bonus count (dmd.js draws it on the same clock): each line that scored BONUS_LINE s (lines worth
  *  0 are not shown, 2026-12-21), then base x multiplier, the total from `skip`, the next ball at `end`. A flip jumps
  *  to `skip`. */
-export const BONUS_LINE = 0.45;
+export const BONUS_LINE = 0.45;   // kept for older readers; the count is one screen now (2026-12-21)
+/** The bonus (2026-12-21: it counted 10s and 500s; now thousands, one screen that counts up). */
+export const BONUS = { bumpers: 50, targets: 500, loops: 1500, ramps: 2500, lanes: 250 };
+export const BONUS_COUNT = 1.0;   // seconds the total counts up
+export const BONUS_LOST = 0.9;    // seconds "<MISSION> OVER" shows first when a drain ended a mission
 
-/** Plunge strength (0..1 pull) to launch speed. Shaped so the middle of the pull (0.35-0.8) is the
- *  top-lane window (the skill shot), a short pull dribbles out, a full one goes round the arch. */
+/** Plunge strength (0..1 pull) to launch speed. A short pull dribbles out, a full one goes round the arch, and the
+ *  middle is the skill shot: three bands, soft = the RIGHT lane, then the middle, hard = the LEFT (2026-12-21: the
+ *  lane jumped about with the pull). Each band launches at one speed found by the probe to land in its lane at every
+ *  difficulty's gravity; physics.js fire() launches from the same height whatever the pull, so it always does. */
+export const SKILL_BANDS = [[0.3, 0.5, 2, 1919], [0.5, 0.7, 1, 1955], [0.7, 0.85, 0, 1982]];   // [from, to, lane, speed]
+export function laneOfPull(p) { const b = SKILL_BANDS.find((x) => p >= x[0] && p < x[1]); return b ? b[2] : -1; }
 export function plungeSpeed(p, gravity = 1800) {
   // tuned at gravity 1800; a launch reaches the same places at any gravity when scaled by sqrt(g)
   const k = Math.sqrt(gravity / 1800);
@@ -60,9 +88,10 @@ export function plungeSpeed(p, gravity = 1800) {
 }
 function plungeSpeed1800(p) {
   p = Math.max(0, Math.min(1, p));
-  if (p < 0.35) return 1150 + (1885 - 1150) * (p / 0.35);
-  if (p < 0.8) return 1885 + (2005 - 1885) * ((p - 0.35) / 0.45);
-  return 2005 + (2330 - 2005) * ((p - 0.8) / 0.2);
+  if (p < 0.3) return 1150 + (1880 - 1150) * (p / 0.3);
+  const b = SKILL_BANDS.find((x) => p >= x[0] && p < x[1]);
+  if (b) return b[3];
+  return 2005 + (2330 - 2005) * ((p - 0.85) / 0.15);
 }
 
 export function createGame(hooks = {}) {
@@ -81,7 +110,7 @@ export function createGame(hooks = {}) {
     mult: 1, lanes: [false, false, false], skillLane: 0, skillOn: false, skillT: 0, skills: 0,
     standups: [false, false, false], kickLit: false,
     lockLit: false, locks: 0, multiball: false, jackpot: JACKPOT_START, superLit: false,
-    loops: 0, combo: 0, comboT: 0, extraLit: false, extraGiven: false,
+    loops: 0, combo: 0, comboT: 0, extraLit: false, extraGiven: false, ballOrbits: 0, ballRamps: 0, mbJackpots: 0,
     bumperHits: 0, bumperLevel: 1,
     saveT: 0, saveArmed: false, serveQueue: 0, pendingLaunch: [],
     bonusB: { bumpers: 0, targets: 0, loops: 0, lanes: 0, ramps: 0 },
@@ -95,7 +124,7 @@ export function createGame(hooks = {}) {
     pts: {},                     // points by source (private log)
     rides: [],                   // [{ ball, s }] balls on the wire ramp, s = distance along it
     ramps: 0, rampCombo: 0, rampComboT: 0, comets: 0,
-    missions: { done: [false, false, false, false, false], lit: true, next: 0, cur: null, rampsSince: 0 },
+    missions: { done: [false, false, false, false, false], lit: true, next: 0, cur: null, rampsSince: 0, need: 2 },
     novaLit: false, nova: false,
     log: { go: [], drains: [], saves: 0, kicks: 0, locks: 0, mb: 0, jp: [], skill: 0, sj: 0, eb: 0, flips: 0, ballScore: [], out: {}, search: 0, esc: 0 },
     get world() { return world; },
@@ -109,8 +138,8 @@ export function createGame(hooks = {}) {
   function flash(id, s = 0.18) { G.flash[id] = s; }
   function msg(text, sub, opts) { if (!G.demo || (opts && opts.demoToo)) say({ text, sub, ...(opts || {}) }); }
 
-  function newWorld(gravity) {
-    world = createWorld(T, { rand, gravity, onEvent });
+  function newWorld(gravity, flipLen) {
+    world = createWorld(T, { rand, gravity, onEvent, flipLen });
   }
 
   // ---- serving -----------------------------------------------------------------------------------
@@ -142,7 +171,7 @@ export function createGame(hooks = {}) {
     switch (type) {
       case 'bumper': {
         G.bumperHits++; G.bonusB.bumpers++;
-        add('bumper', 100 * G.bumperLevel);
+        add('bumper', PTS.bumper * G.bumperLevel);
         mission('bumper'); nova();
         flash(d.id, 0.16);
         onFx('bumper', d);
@@ -152,10 +181,9 @@ export function createGame(hooks = {}) {
       case 'sling': add('sling', 10); nova(); flash(d.id, 0.14); onFx('sling', d); break;
       case 'comet': {
         G.comets++; G.log.comets = G.comets;
-        add('comet', 5000); mission('comet'); nova();
+        add('comet', PTS.comet); mission('comet'); nova();
         flash('comet', 0.5);
-        onFx('comet', d);
-        if (!(G.missions.cur && MISSIONS[G.missions.cur.i].id === 'comet')) msg('COMET', '5,000');
+        onFx('comet', { ...d, v: PTS.comet });
         break;
       }
       case 'rollover': {
@@ -191,6 +219,7 @@ export function createGame(hooks = {}) {
         if (G.standups.every(Boolean)) {
           G.standups = [false, false, false];
           if (G.kickLit) { add('standup', 10000); msg('TARGETS', '10,000'); } else { G.kickLit = true; msg('KICKBACK', 'LIT'); }
+          lightMission();
         }
         break;
       }
@@ -223,21 +252,22 @@ export function createGame(hooks = {}) {
       if (t0 != null && G.time - t0 < 3) {
         delete G.orbitT[b.id];
         G.loops++; G.bonusB.loops++;
-        G.combo = G.comboT > 0 ? G.combo + 1 : 1;
+        G.combo = G.comboT > 0 ? Math.min(PTS.comboMax, G.combo + 1) : 1;
         G.comboT = 4;
-        add('orbit', 2500 * G.combo);
+        const ov = orbitValue(G.ballOrbits, G.combo);
+        G.ballOrbits++;
+        add('orbit', ov);
         mission('orbit'); nova();
         flash('orbitArrow', 0.6);
-        onFx('orbit', d);
+        onFx('orbit', { ...d, v: ov });
         if (G.multiball) {
           add('jackpot', G.jackpot);
           G.log.jp.push(G.jackpot);
           msg('JACKPOT', fmt(G.jackpot), { big: true, flash: true });
           G.jackpot += JACKPOT_STEP; G.mbJackpots++;
           onFx('jackpot', d);
-        } else if (G.combo >= 2) msg('COMBO', G.combo + 'X  ' + fmt(2500 * G.combo));
-        else msg('ORBIT', fmt(2500));
-        if (G.loops >= 6 && !G.extraGiven && !G.extraLit) { G.extraLit = true; msg('EXTRA BALL', 'IS LIT'); }
+        } else if (!G.missions.cur) msg(G.combo >= 2 ? 'COMBO' : 'ORBIT', (G.combo >= 2 ? G.combo + 'X  ' : '') + fmt(ov));
+        if (G.loops >= 8 && !G.extraGiven && !G.extraLit) { G.extraLit = true; msg('EXTRA BALL', 'IS LIT'); }
       }
       return;
     }
@@ -249,7 +279,7 @@ export function createGame(hooks = {}) {
     if (d.dir <= 0) return;
     if (d.id === 'outL' || d.id === 'outR') G.log.out[d.id] = (G.log.out[d.id] || 0) + 1;
     if (d.id === 'inL' || d.id === 'inR') { add('inlane', 1000); flash(d.id + 'L', 0.4); }
-    else if (d.id === 'outR') { add('outlane', 5000); flash('outRL', 0.6); }
+    else if (d.id === 'outR') { add('outlane', PTS.outlane); flash('outRL', 0.6); }
     else if (d.id === 'outL') {
       if (G.kickLit) {
         G.kickLit = false; G.log.kicks++;
@@ -258,7 +288,7 @@ export function createGame(hooks = {}) {
         flash('kick', 0.6);
         msg('KICKBACK', '', {});
         onFx('kick', d);
-      } else add('outlane', 5000);
+      } else add('outlane', PTS.outlane);
     }
   }
 
@@ -276,18 +306,49 @@ export function createGame(hooks = {}) {
     } else if (G.novaLit && !G.multiball) {
       G.novaLit = false; why = 'mb'; hold = 2.6;
       startMultiball(true);
-    } else if (G.missions.lit && !G.missions.cur && !G.multiball && !G.extraLit) {
-      startMission(); hold = 1.8;
     } else if (G.extraLit && !G.multiball) {
       G.extraLit = false; G.extraGiven = true; G.shootAgain++; G.log.eb++;
       msg('EXTRA BALL', '', { big: true, flash: true });
     } else if (G.lockLit && !G.multiball) {
+      // a lit lock comes before a mission (2026-12-21: missions always won the scoop, so multiball almost never came)
       G.lockLit = false; G.locks++; G.log.locks++;
       G.dropDownT = Math.max(G.dropDownT, 0.01);
       if (G.locks >= 2) { startMultiball(); why = 'mb'; hold = 2.2; }
       else msg('BALL LOCKED', 'LOCK ' + G.locks, {});
+    } else if (G.missions.lit && !G.missions.cur && !G.multiball) {
+      startMission(); hold = 1.8;
     }
     G.held.push({ ball: b, t: hold, why });
+  }
+  /** What the scoop gives next (render.js colours its arrow by it; goals() names it). */
+  function scoopAward() {
+    if (G.multiball) return G.superLit ? 'super' : null;
+    if (G.novaLit) return 'nova';
+    if (G.extraLit) return 'extra';
+    if (G.lockLit) return 'lock';
+    if (G.missions.lit && !G.missions.cur) return 'mission';
+    return null;
+  }
+  /** The scoreboard's "what to shoot next", a few short lines it cycles between call-outs (2026-12-21). */
+  function goals() {
+    const out = [];
+    const a = scoopAward();
+    if (G.multiball) {
+      if (a === 'super') out.push('SUPER JACKPOT', 'SHOOT SCOOP');
+      else { out.push('JACKPOT ' + fmt(G.jackpot), 'SHOOT ORBIT'); if (G.mbJackpots > 0) out.push('TARGETS = SUPER'); }
+      return out;
+    }
+    if (a) out.push({ nova: 'SUPERNOVA', extra: 'EXTRA BALL', lock: 'LOCK IS LIT', mission: 'MISSION IS LIT' }[a], 'SHOOT SCOOP');
+    if (!G.lockLit && G.locks < 2 && a !== 'lock') out.push('HIT TARGETS');
+    if (!G.missions.lit && !G.missions.cur && !G.novaLit) out.push('SHOOT RAMP');
+    return out;
+  }
+  /** MISSION lit again (a ramp or the standups; never at once after a miss, 2026-12-21). */
+  function lightMission() {
+    const M = G.missions;
+    if (M.lit || M.cur || G.novaLit || G.nova) return;
+    M.lit = true; M.rampsSince = 0;
+    msg('MISSION', 'IS LIT');
   }
 
   function startMultiball(supernova) {
@@ -305,7 +366,7 @@ export function createGame(hooks = {}) {
     if (G.nova) {
       // the planets start again
       G.nova = false;
-      G.missions.done = [false, false, false, false, false]; G.missions.next = 0; G.missions.lit = true;
+      G.missions.done = [false, false, false, false, false]; G.missions.next = 0; G.missions.lit = true; G.missions.made = 0;
       msg('SUPERNOVA', 'OVER');
     } else msg('MULTIBALL', 'OVER');
   }
@@ -329,18 +390,20 @@ export function createGame(hooks = {}) {
   }
   function rampDone(b) {
     G.ramps++; G.bonusB.ramps++; G.log.ramps = G.ramps;
-    G.rampCombo = G.rampComboT > 0 ? Math.min(5, G.rampCombo + 1) : 1;
+    G.rampCombo = G.rampComboT > 0 ? Math.min(PTS.comboMax, G.rampCombo + 1) : 1;
     G.rampComboT = 6;
-    add('ramp', 5000 * G.rampCombo);
-    if (G.multiball) add('ramp', 15000);
+    const rv = rampValue(G.ballRamps, G.rampCombo);
+    G.ballRamps++;
+    add('ramp', rv);
+    if (G.multiball) add('ramp', PTS.rampMb);
     mission('ramp'); nova();
-    onFx('ramp', { ball: b });
+    onFx('ramp', { ball: b, v: rv + (G.multiball ? PTS.rampMb : 0) });
     if (!G.missions.cur) {
-      if (G.rampCombo >= 2) msg('RAMP COMBO', G.rampCombo + 'X  ' + fmt(5000 * G.rampCombo));
-      else msg('RAMP', fmt(5000));
-      if (!G.missions.lit && !G.novaLit) {
+      if (G.rampCombo >= 2) msg('RAMP COMBO', G.rampCombo + 'X  ' + fmt(rv));
+      else msg('RAMP', fmt(rv));
+      if (!G.missions.lit && !G.novaLit && !G.nova) {
         G.missions.rampsSince++;
-        if (G.missions.rampsSince >= 2) { G.missions.lit = true; G.missions.rampsSince = 0; msg('MISSION', 'IS LIT'); }
+        if (G.missions.rampsSince >= G.missions.need) lightMission();
       }
     }
   }
@@ -348,13 +411,15 @@ export function createGame(hooks = {}) {
   // ---- missions --------------------------------------------------------------------------------------
   function startMission() {
     const M = G.missions;
-    let i = M.next;
-    for (let k = 0; k < 5 && M.done[i]; k++) i = (i + 1) % 5;
+    // M.next is a place in ORDER; the first one not done yet
+    let k = M.next;
+    for (let j = 0; j < 5 && M.done[ORDER[k]]; j++) k = (k + 1) % 5;
+    const i = ORDER[k];
     M.lit = false;
-    M.cur = { i, t: MISSIONS[i].secs, n: 0, at: G.time };
-    M.next = (i + 1) % 5;
+    M.cur = { i, t: MISSIONS[i].secs * (TUNING[G.diff].mission || 1), n: 0, at: G.time };
+    M.next = (k + 1) % 5;
     G.log.missions = G.log.missions || [];
-    msg('MISSION ' + (i + 1), MISSIONS[i].name, { big: true, long: true });
+    msg('MISSION ' + (k + 1), MISSIONS[i].name, { big: true, long: true });   // its place in the order
     onFx('mission', {});
   }
   /** A switch counted toward the running mission. */
@@ -375,14 +440,15 @@ export function createGame(hooks = {}) {
     if (G.log.missions && G.log.missions.length < 60) G.log.missions.push([c.i, made ? 1 : 0, +G.time.toFixed(1)]);
     M.cur = null; M.rampsSince = 0;
     if (made) {
-      M.done[c.i] = true;
+      M.done[c.i] = true; M.made = (M.made || 0) + 1; M.need = 2;
       add('mission', def.award);
       msg(def.name, fmt(def.award), { big: true, flash: true });
       onFx('missionDone', {});
-      if (M.done.every(Boolean)) { G.novaLit = true; M.lit = false; msg('SUPERNOVA', 'IS LIT', { flash: true }); }
+      if (M.made >= NOVA_NEED) { G.novaLit = true; M.lit = false; msg('SUPERNOVA', 'IS LIT', { flash: true }); }
     } else {
+      // a missed mission is relit by a ramp or the standups, never at once (2026-12-21: it hid a lit lock)
       msg(def.name, 'OVER');
-      M.lit = true;   // a missed mission can be tried again at once
+      M.need = 1;
     }
   }
   function nova() { if (G.nova && G.multiball) add('supernova', NOVA_EACH); }
@@ -411,14 +477,18 @@ export function createGame(hooks = {}) {
 
   function endOfBall() {
     const B = G.bonusB;
-    const lines = [
-      ['BUMPERS', B.bumpers * 10], ['TARGETS', B.targets * 500], ['ORBITS', B.loops * 1000], ['RAMPS', B.ramps * 1500],
-      ['LANES', B.lanes * 250],
-    ];
-    const base = lines.reduce((s, l) => s + l[1], 0);
-    const shown = lines.filter((l) => l[1] > 0);
-    const skip = shown.length * BONUS_LINE + 0.6;
-    G.bonus = { lines: shown, base, mult: G.mult, total: base * G.mult, t: 0, skip, end: skip + 0.9 };
+    const base = B.bumpers * BONUS.bumpers + B.targets * BONUS.targets + B.loops * BONUS.loops + B.ramps * BONUS.ramps + B.lanes * BONUS.lanes;
+    // a mission the drain ended says so first (2026-12-21: it just vanished)
+    let lost = null;
+    const mc = G.missions.cur;
+    if (mc) {
+      lost = MISSIONS[mc.i].name;
+      if (G.log.missions && G.log.missions.length < 60) G.log.missions.push([mc.i, 0, +G.time.toFixed(1)]);
+      G.missions.cur = null; G.missions.need = 1; G.missions.rampsSince = 0;
+    }
+    const t0 = lost ? BONUS_LOST : 0;
+    const skip = t0 + BONUS_COUNT;
+    G.bonus = { base, mult: G.mult, total: base * G.mult, t: 0, lost, t0, skip, end: skip + 0.7 };
     G.phase = 'bonus';
     say({ bonus: G.bonus });
   }
@@ -428,17 +498,14 @@ export function createGame(hooks = {}) {
     G.log.ballScore.push(G.score);
     G.bonus = null;
     G.bonusB = { bumpers: 0, targets: 0, loops: 0, lanes: 0, ramps: 0 };
-    G.mult = 1; G.lanes = [false, false, false]; G.combo = 0; G.rampCombo = 0; G.rampComboT = 0;
-    if (G.nova) { G.nova = false; G.missions.done = [false, false, false, false, false]; G.missions.next = 0; G.missions.lit = true; }
+    G.mult = 1; G.lanes = [false, false, false]; G.combo = 0; G.rampCombo = 0; G.rampComboT = 0; G.ballOrbits = 0; G.ballRamps = 0;
+    if (G.nova) { G.nova = false; G.missions.done = [false, false, false, false, false]; G.missions.next = 0; G.missions.lit = true; G.missions.made = 0; }
     G.multiball = false; G.superLit = false;
-    if (G.missions.cur) {
-      if (G.log.missions && G.log.missions.length < 60) G.log.missions.push([G.missions.cur.i, 0, +G.time.toFixed(1)]);
-      G.missions.cur = null; G.missions.lit = true;
-    }
     if (G.shootAgain > 0) { G.shootAgain--; msg('SHOOT AGAIN', '', {}); }
     else G.ball++;
     if (G.ball > G.balls) { gameOver(); return; }
     if (TUNING[G.diff].kickEveryBall) G.kickLit = true;
+    if (!G.missions.lit && !G.missions.cur && !G.novaLit) lightMission();   // each new ball starts with MISSION lit
     G.saveArmed = false; G.saveT = 0;
     G.skillLane = Math.floor(rand() * 3);
     serve(false);
@@ -454,7 +521,7 @@ export function createGame(hooks = {}) {
     return {
       score: G.score, diff: G.diff, balls: G.balls, secs: Math.round(G.time),
       loops: G.loops, jackpots: G.log.jp.length + G.log.sj, multiballs: G.log.mb, skills: G.log.skill,
-      ramps: G.ramps, missions: G.missions.done.filter(Boolean).length + 5 * (G.log.nova || 0), comets: G.comets,
+      ramps: G.ramps, missions: (G.log.missions || []).filter((m) => m[1] === 1).length, comets: G.comets,
       extraBalls: G.log.eb, saves: G.log.saves, bumpers: G.bumperHits,
     };
   }
@@ -489,8 +556,9 @@ export function createGame(hooks = {}) {
       if (world.balls.some((b) => !world.onPlunger(b) && !b.held)) G.saveT -= dt;
     }
     if (G.skillT > 0) { G.skillT -= dt; if (G.skillT <= 0) G.skillOn = false; }
-    if (G.skillOn && G.skillT <= 0 && world.balls.some((b) => world.onPlunger(b))) {
-      // the lit lane steps along while the ball waits on the plunger
+    if (G.skillOn && G.skillT <= 0 && !G.pulling && world.balls.some((b) => world.onPlunger(b))) {
+      // the lit lane steps along while the ball waits on the plunger, and holds still while it is pulled (2026-12-21:
+      // it moved on mid-pull, so the pull you chose no longer matched it)
       G.skillLane = Math.floor(G.time / 0.55) % 3;
     }
     if (G.dropDownT > 0) {
@@ -531,6 +599,7 @@ export function createGame(hooks = {}) {
       G.bonus.t += dt;
       if (G.bonus.t > G.bonus.end) nextBall();
     }
+    G.award = scoopAward();   // what the scoop gives next (render.js)
     if (G.demo) robot(dt);
     // the flippers keep working while the bonus counts (2026-12-17, Matt: "the flippers freeze for a second or two")
     if (G.phase !== 'over') world.step(dt);
@@ -573,20 +642,20 @@ export function createGame(hooks = {}) {
     G.mult = 1; G.lanes = [false, false, false]; G.skillLane = Math.floor(rand() * 3); G.skillOn = false; G.skillT = 0; G.skills = 0;
     G.standups = [false, false, false]; G.kickLit = tn.kickStart;
     G.lockLit = false; G.locks = 0; G.multiball = false; G.jackpot = JACKPOT_START; G.superLit = false;
-    G.loops = 0; G.combo = 0; G.comboT = 0; G.extraLit = false; G.extraGiven = false;
+    G.loops = 0; G.combo = 0; G.comboT = 0; G.extraLit = false; G.extraGiven = false; G.ballOrbits = 0; G.ballRamps = 0; G.mbJackpots = 0;
     G.bumperHits = 0; G.bumperLevel = 1; G.saveT = 0; G.saveArmed = false; G.pendingLaunch = []; G.serveQueue = 0;
     G.bonusB = { bumpers: 0, targets: 0, loops: 0, lanes: 0, ramps: 0 }; G.bonus = null; G.held = []; G.flash = {};
     G.pull = 0; G.pulling = false; G.pullT = 0; G.orbitT = {}; G.dropDownT = 0; G.pts = {};
     G.rides = []; G.ramps = 0; G.rampCombo = 0; G.rampComboT = 0; G.comets = 0;
-    G.missions = { done: [false, false, false, false, false], lit: true, next: 0, cur: null, rampsSince: 0 };
+    G.missions = { done: [false, false, false, false, false], lit: true, next: 0, cur: null, rampsSince: 0, need: 2, made: 0 };
     G.novaLit = false; G.nova = false;
     G.log = { go: [], drains: [], saves: 0, kicks: 0, locks: 0, mb: 0, jp: [], skill: 0, sj: 0, eb: 0, flips: 0, ballScore: [], out: {}, search: 0, esc: 0 };
-    newWorld(tn.gravity);
+    newWorld(tn.gravity, tn.flip);
     serve(!!demo);
   }
 
   Object.assign(G, {
-    update, reset, summary,
+    update, reset, summary, goals, scoopAward,
     start(diff) { reset(diff, false); },
     attract() { reset('medium', true); },
     /** A flipper button. Lane change: each press moves the lit top lanes one step that way. */
@@ -623,7 +692,7 @@ export function createGame(hooks = {}) {
     get() {
       const L = G.log;
       return {
-        diff: G.diff, score: G.score, secs: Math.round(G.time), balls: G.balls, ball: G.ball,
+        v: RULES_V, diff: G.diff, score: G.score, secs: Math.round(G.time), balls: G.balls, ball: G.ball,
         pts: { ...G.pts }, go: L.go.slice(0, 200), drains: L.drains, saves: L.saves, kicks: L.kicks, locks: L.locks,
         mb: L.mb, jp: L.jp.slice(0, 100), sj: L.sj, skill: L.skill, eb: L.eb, flips: L.flips, loops: G.loops,
         bumpers: G.bumperHits, ballScore: L.ballScore, out: L.out, search: L.search, esc: L.esc,

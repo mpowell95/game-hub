@@ -64,34 +64,37 @@ function tr(s) {
 const X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
 const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>';
 
-/** How to play: a mini table, every shot an icon and one or two words. */
+/** How to play: a mini table, every shot an icon and one or two words, then three goal lines (2026-12-21: the labels
+ *  now point at what each shot does; "Lock" sat on the drop targets, but the lock is at the scoop). */
 function helpSVG() {
   const lab = (x, y, k, anchor = 'start') => `<text x="${x}" y="${y}" text-anchor="${anchor}" class="sp-hl">${esc(t(k))}</text>`;
-  return `<svg class="sp-help-svg" viewBox="0 0 300 330" role="img" aria-hidden="true">
-    <path d="M20 150 A130 130 0 0 1 280 150 L280 330 M20 150 L20 330" fill="none" stroke="#8d97ad" stroke-width="4"/>
+  // the scoop's label on two lines ("Lock," / "Mission"), right-aligned to the wall
+  const two = (x, y, k) => { const [a, b] = String(t(k)).split(/\s+(?=\S+$)/); return `<text x="${x}" y="${y}" text-anchor="end" class="sp-hl">${esc(a)}<tspan x="${x}" dy="18">${esc(b || '')}</tspan></text>`; };
+  return `<svg class="sp-help-svg" viewBox="0 0 300 350" role="img" aria-hidden="true">
+    <path d="M20 150 A130 130 0 0 1 280 150 L280 350 M20 150 L20 350" fill="none" stroke="#8d97ad" stroke-width="4"/>
     <g fill="#28e6ff"><circle cx="120" cy="62" r="7"/><circle cx="150" cy="58" r="7"/><circle cx="180" cy="62" r="7"/></g>
     ${lab(150, 40, 'help_lanes', 'middle')}
-    <g fill="#e93dbb"><circle cx="120" cy="105" r="13"/><circle cx="180" cy="105" r="13"/><circle cx="150" cy="135" r="13"/></g>
-    <path d="M128 150 Q140 146 150 150 Q140 155 128 150 Z" fill="rgba(160,230,255,.6)"/><circle cx="152" cy="151" r="6" fill="#bfefff"/>
-    ${lab(124, 156, 'help_comet', 'end')}
-    <g fill="#ffd21f"><rect x="136" y="178" width="16" height="7"/><rect x="156" y="178" width="16" height="7"/><rect x="176" y="178" width="16" height="7"/></g>
-    ${lab(164, 205, 'help_drops', 'middle')}
-    <path d="M206 196 V180 Q216 172 226 180 V196" fill="none" stroke="#28e6ff" stroke-width="3"/>
-    ${lab(250, 228, 'help_ramp', 'end')}
-    <circle cx="258" cy="178" r="9" fill="#000" stroke="#aab3c7" stroke-width="2.5"/>
-    ${lab(278, 158, 'help_scoop', 'end')}
-    <g><circle cx="112" cy="252" r="6" fill="#28e6ff"/><circle cx="128" cy="252" r="6" fill="#ffb020"/><circle cx="144" cy="252" r="6" fill="#ff3648"/><circle cx="160" cy="252" r="6" fill="#aa6eff"/><circle cx="176" cy="252" r="6" fill="#ffd63c"/></g>
-    ${lab(102, 274, 'help_planets')}
-    <path d="M44 250 L44 130" stroke="#ff3cdc" stroke-width="3" fill="none"/>
+    <g fill="#e93dbb"><circle cx="120" cy="100" r="13"/><circle cx="180" cy="100" r="13"/><circle cx="150" cy="126" r="13"/></g>
+    <path d="M120 151 Q134 146 146 151 Q134 156 120 151 Z" fill="rgba(255,190,80,.7)"/><circle cx="148" cy="151" r="6" fill="#ffd23c"/>
+    ${lab(162, 155, 'help_comet')}
+    <g fill="#ffd21f"><rect x="122" y="190" width="16" height="7"/><rect x="142" y="190" width="16" height="7"/><rect x="162" y="190" width="16" height="7"/></g>
+    ${lab(126, 222, 'help_drops', 'middle')}
+    <path d="M200 206 V188 Q210 180 220 188 V206" fill="none" stroke="#28e6ff" stroke-width="3"/>
+    ${lab(210, 179, 'help_ramp', 'middle')}
+    <circle cx="256" cy="196" r="9" fill="#000" stroke="#ff3cdc" stroke-width="2.5"/>
+    ${two(256, 236, 'help_scoop')}
+    <g><circle cx="112" cy="262" r="6" fill="#ffb020"/><circle cx="128" cy="262" r="6" fill="#28e6ff"/><circle cx="144" cy="262" r="6" fill="#aa6eff"/><circle cx="160" cy="262" r="6" fill="#ffd63c"/><circle cx="176" cy="262" r="6" fill="#ff3648"/></g>
+    ${lab(144, 286, 'help_planets', 'middle')}
+    <path d="M44 260 L44 130" stroke="#ff3cdc" stroke-width="3" fill="none"/>
     <path d="M28 120 L44 100 L60 120" stroke="#28e6ff" stroke-width="3" fill="none"/>
-    ${lab(52, 228, 'help_orbit')}
+    ${lab(52, 240, 'help_orbit')}
     <g fill="#ff8a1f"><rect x="52" y="150" width="5" height="14"/><rect x="52" y="170" width="5" height="14"/><rect x="52" y="190" width="5" height="14"/></g>
-    ${lab(64, 182, 'help_stand')}
-    <path d="M100 300 L140 316" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
-    <path d="M200 300 L160 316" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
-    <rect x="262" y="210" width="12" height="110" fill="#1a1d29" stroke="#8d97ad"/>
-    <path d="M268 240 l-5 -8 M268 240 l5 -8" stroke="#ffd23c" stroke-width="2.5" fill="none"/>
-    ${lab(256, 274, 'help_skill', 'end')}
+    ${lab(64, 186, 'help_stand')}
+    <path d="M98 318 L140 334" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
+    <path d="M202 318 L160 334" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
+    <rect x="262" y="226" width="12" height="118" fill="#1a1d29" stroke="#8d97ad"/>
+    <path d="M268 256 l-5 -8 M268 256 l5 -8" stroke="#ffd23c" stroke-width="2.5" fill="none"/>
+    ${lab(254, 312, 'help_skill', 'end')}
   </svg>`;
 }
 
@@ -199,6 +202,7 @@ class PinballUI {
             <h2 class="sp-h2" data-l="over_title"></h2>
             <p class="sp-score" data-role="overScore"></p>
             <p class="sp-record" data-role="overRecord" hidden></p>
+            <p class="sp-best" data-role="overBest" hidden></p>
             <div class="sp-stats" data-role="overStats"></div>
             <button type="button" class="sp-mbtn" data-act="again"><span data-l="play_again"></span></button>
             <button type="button" class="sp-mbtn sp-alt" data-act="menu"><span data-l="menu"></span></button>
@@ -212,6 +216,9 @@ class PinballUI {
             <p class="sp-help-line" data-l="help_flip"></p>
             <p class="sp-help-line" data-l="help_launch"></p>
             <div data-role="helpSvg"></div>
+            <p class="sp-help-goal" data-l="help_goal1"></p>
+            <p class="sp-help-goal" data-l="help_goal2"></p>
+            <p class="sp-help-goal" data-l="help_goal3"></p>
             <button type="button" class="sp-mbtn sp-alt" data-act="helpClose"><span data-l="help_close"></span></button>
           </div>
         </div>
@@ -257,7 +264,7 @@ class PinballUI {
     const row = this.root.querySelector('[data-role="diffs"]');
     row.innerHTML = DIFFS.map((id) => `
       <button type="button" class="sp-seg${d === id ? ' is-on' : ''}" data-diff="${id}" aria-pressed="${d === id}">
-        ${diffShapeSVG(tierOf(id))}<span>${esc(t('diff_' + id))}</span><small>${esc(t('balls_n', { n: TUNING[id].balls }))}</small></button>`).join('');
+        ${diffShapeSVG(tierOf(id))}<span>${esc(t('diff_' + id))}</span><small>${esc(t(id === 'hard' ? 'diff_hard_sub' : 'balls_n', { n: TUNING[id].balls }))}</small></button>`).join('');
     this._syncSetupBest();
     if (this.screen === 'over' && this._lastOver) this._fillOver(this._lastOver);
   }
@@ -306,8 +313,9 @@ class PinballUI {
   _placeHints() {
     const s = this._tableScale || 1;
     const P = TABLE.plunger;
-    this.hints.style.setProperty('--sp-px', (P.ballX * s) + 'px');
-    this.hints.style.setProperty('--sp-py', ((P.y - 300) * s) + 'px');
+    // "Hold to launch" sits beside the ball, just left of the plunger lane (2026-12-21: it floated over the inlane)
+    this.hints.style.setProperty('--sp-pr', ((W - 532) * s) + 'px');
+    this.hints.style.setProperty('--sp-py', ((P.y - 140) * s) + 'px');
   }
 
   // --- the game's lifecycle ----------------------------------------------------------------------
@@ -364,7 +372,7 @@ class PinballUI {
   _gameOver(s) {
     this._releaseAll();
     const rec = this._finish(true);
-    this._lastOver = { ...s, rec };
+    this._lastOver = { ...s, rec, best: bestFor(s.diff) };
     this.screen = 'over';
     this._fillOver(this._lastOver);
     this._showOnly('over');
@@ -375,8 +383,14 @@ class PinballUI {
     q('overScore').textContent = fmt(o.score);
     q('overRecord').hidden = !o.rec;
     q('overRecord').textContent = t('new_best');
-    q('overStats').innerHTML = [['stat_ramps', o.ramps | 0], ['stat_missions', o.missions | 0], ['stat_jackpots', o.jackpots]]
-      .map(([k, v]) => `<span><b>${fmt(v)}</b><small>${esc(t(k))}</small></span>`).join('');
+    // only what the game made, the biggest three (2026-12-21: "0 Missions, 0 Jackpots" every game), and the best score
+    const all = [['stat_orbits', o.loops | 0], ['stat_ramps', o.ramps | 0], ['stat_missions', o.missions | 0], ['stat_multiball', o.multiballs | 0], ['stat_jackpots', o.jackpots | 0]];
+    const show = all.filter((x) => x[1] > 0).slice(-3);
+    q('overStats').hidden = !show.length;
+    q('overStats').innerHTML = show.map(([k, v]) => `<span><b>${fmt(v)}</b><small>${esc(t(k))}</small></span>`).join('');
+    const best = o.best | 0;
+    q('overBest').hidden = !!o.rec || !(best > 0);
+    q('overBest').textContent = t('best', { n: fmt(best) });
   }
   _toMenu() {
     this._finish(false);
@@ -395,15 +409,15 @@ class PinballUI {
     if (type === 'bumper') { const bp = at(d.id); if (bp && b) R.burst((bp.x + b.x) / 2, (bp.y + b.y) / 2, 'magenta', 8, 260, rd); }
     else if (type === 'sling' && b) R.burst(b.x, b.y, 'cyan', 6, 200, rd);
     else if (type === 'drop' && b) R.burst(b.x, b.y - 10, 'yellow', 10, 240, rd);
-    else if (type === 'orbit') R.pop(150, 610, '+' + fmt(2500 * Math.max(1, this.game.combo)), R.COLORS.cyan, 17);
+    else if (type === 'orbit') R.pop(150, 610, '+' + fmt(d.v || 0), R.COLORS.cyan, 17);
     else if (type === 'scoop') { const sc = TABLE.scoop; R.burst(sc.x, sc.y, 'magenta', 12, 220, rd); }
     else if (type === 'jackpot') { if (!rd) R.flash('gold', 0.6); R.burst(300, 520, 'gold', 30, 420, rd); }
     else if (type === 'multiball') { if (!rd) R.flash('magenta', 0.7); }
     else if (type === 'skill') { if (!rd) R.flash('cyan', 0.5); R.burst(300, 128, 'cyan', 20, 320, rd); }
     else if (type === 'kick') R.burst(TABLE.kickback.x, 900, 'green', 14, 300, rd);
     else if (type === 'lanes') R.burst(300, 160, 'cyan', 16, 260, rd);
-    else if (type === 'ramp' && b) { R.burst(b.x, b.y, 'cyan', 14, 260, rd); R.pop(140, 720, '+' + fmt(5000 * Math.max(1, this.game.rampCombo)), R.COLORS.cyan, 17); }
-    else if (type === 'comet' && b) { R.burst(b.x, b.y - 8, 'white', 18, 320, rd); R.pop(b.x, b.y - 30, '+5,000', R.COLORS.cyan, 16); }
+    else if (type === 'ramp' && b) { R.burst(b.x, b.y, 'cyan', 14, 260, rd); R.pop(140, 720, '+' + fmt(d.v || 0), R.COLORS.cyan, 17); }
+    else if (type === 'comet' && b) { R.burst(b.x, b.y - 8, 'white', 18, 320, rd); R.pop(b.x, b.y - 30, '+' + fmt(d.v || 0), R.COLORS.cyan, 16); }
     else if (type === 'mission') { if (!rd) R.flash('gold', 0.35); }
     else if (type === 'missionDone') { if (!rd) R.flash('gold', 0.6); R.burst(279, 572, 'gold', 30, 380, rd); }
     else if (type === 'supernova') { if (!rd) R.flash('amber', 0.9); R.burst(279, 600, 'amber', 40, 520, rd); }
