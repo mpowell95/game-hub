@@ -240,9 +240,9 @@ function loadSettings() {
     netBots: Math.max(0, Math.min(7, s.netBots | 0)),
     netSkill: [1, 2, 3].includes(s.netSkill) ? s.netSkill : 2,
     netTier: typeof s.netTier === 'string' ? s.netTier : null,
-    // Admin devices only (2026-12-14): deal the computers from before 2026-12-07 (no bet reading).
-    // ON unless switched off (2026-12-14, Matt: "I want the old way back admin only").
-    oldAi: s.oldAi !== false,
+    // Admin devices only (2026-12-14): 'old' deals the computers from before 2026-12-07 (no bet reading).
+    // Old unless New is picked. The earlier on/off `oldAi` is left stored, unread (2026-12-21).
+    cpus: s.cpus === 'new' ? 'new' : 'old',
   };
 }
 
@@ -428,6 +428,8 @@ class Game {
         ${seg('speed', ['slow', 'normal', 'fast'].map((k) => [k, esc(t('speed_' + k))]), s.speed)}</div>
       <div class="pk-field"><div class="pk-label">${esc(t('pace'))}</div>
         ${seg('pace', ['slow', 'normal', 'fast'].map((k) => [k, esc(t('pace_' + k))]), s.pace)}</div>
+      ${isAdminDevice() ? `<div class="pk-field"><div class="pk-label">${esc(t('cpus'))}</div>
+        ${seg('cpus', ['old', 'new'].map((k) => [k, esc(t('cpus_' + k))]), s.cpus)}</div>` : ''}
       ${soloSave ? `<button type="button" class="pk-btn pk-btn-primary pk-btn-big" data-act="resume">${esc(t('resume_game'))}<small class="pk-resume-sub">${esc(this._saveLine(soloSave.state))}</small></button>
       <button type="button" class="pk-link" data-act="giveup-saved">${esc(t('give_up_saved'))}</button>`
         : `<button type="button" class="pk-btn pk-btn-primary pk-btn-big" data-act="choose">${esc(t('choose_table'))}</button>`}`;
@@ -487,7 +489,6 @@ class Game {
           }).join('')}
         </div>
         ${broke ? '' : `<p class="pk-hint pk-center-text">${esc(t('prize_rule', { n }))}</p>`}
-        ${isAdminDevice() ? `<button type="button" class="pk-btn pk-btn-sm pk-oldai${this.settings.oldAi ? ' is-on' : ''}" data-act="old-ai" aria-pressed="${this.settings.oldAi ? 'true' : 'false'}">${this.settings.oldAi ? '&#x2713; ' : ''}${esc(t('old_ai'))}</button>` : ''}
       </div>`;
   }
 
@@ -1282,7 +1283,6 @@ class Game {
       }
       case 'deal': return this._newSolo(b.dataset.tier);
       case 'to-setup-tab': this.screen = 'setup'; return this.render(true);
-      case 'old-ai': this.settings.oldAi = !this.settings.oldAi; this._saveSettings(); return this.render(true);
       case 'nettier': {
         // The host can only choose a table they can afford themselves; none = just for fun.
         const bal = this.bank();
@@ -1565,6 +1565,7 @@ class Game {
     else if (k === 'skill' || k === 'netSkill') s[k] = +v;
     else if (k === 'speed' && SPEEDS[v]) s.speed = v;
     else if (k === 'pace' && PACES[v]) { s.pace = v; if (this.table) this.table.setPace(v); }
+    else if (k === 'cpus') s.cpus = v === 'new' ? 'new' : 'old';
     this.error = '';
     this._saveSettings();
     if (this.screen === 'lobby' && this.mp && this.mp.host) this._pushLobby();
@@ -1587,7 +1588,7 @@ class Game {
     const human = { name: (prof && prof.name) || t('you'), emoji: (prof && prof.emoji) || '\u{1F642}', bot: 0, dev: deviceId() };
     const skill = tier ? tier.skill : s.skill;
     const players = [human, ...botRoster(s.bots, skill, tier && tier.id)];
-    const state = newGame(players, { speed: s.speed, buyin: alley || !tier ? 0 : tier.buyin, tier: tier ? tier.id : null, ...(stackOf(tier) || {}), ai: isAdminDevice() && s.oldAi ? 'old' : null });
+    const state = newGame(players, { speed: s.speed, buyin: alley || !tier ? 0 : tier.buyin, tier: tier ? tier.id : null, ...(stackOf(tier) || {}), ai: isAdminDevice() && s.cpus === 'old' ? 'old' : null });
     state.gid = rid();
     state.skill = skill;
     // The seat is paid for the moment the cards are dealt, before anything else can happen: money
