@@ -148,7 +148,7 @@ function buildTable() {
   [392, 438, 484].forEach((y, i) => T.standups.push({ id: 'stand' + i, a: P(86, y - 15), b: P(86, y + 15), r: 4 }));
 
   // ---- the scoop (upper right) ----------------------------------------------------------------
-  T.scoop = { id: 'scoop', x: 508, y: 548, r: 15, capture: 3600, eject: P(-470, 600) };
+  T.scoop = { id: 'scoop', x: 508, y: 548, r: 15, capture: 3600, eject: P(-480, 240) };   // flat, onto the left flipper (2026-12-21: the old line drained 1 ball in 2)
   // the scoop sits on the left flipper's late-flip line (its long cross shot, ~32 degrees)
 
   // ---- lower playfield (left built, right mirrored) -------------------------------------------

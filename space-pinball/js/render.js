@@ -97,24 +97,26 @@ export function createRenderer(canvas) {
     if (!c) return;
     const f = G.flash.comet ? 1 : 0;
     const dir = Math.sign(c.vx) || 1;
-    // the tail streams behind it
-    const tl = ctx.createLinearGradient(c.x, c.y, c.x - dir * 70, c.y);
-    tl.addColorStop(0, 'rgba(160,230,255,0.75)'); tl.addColorStop(1, 'rgba(160,230,255,0)');
-    ctx.beginPath(); ctx.moveTo(c.x, c.y - c.r * 0.9); ctx.quadraticCurveTo(c.x - dir * 40, c.y - 2, c.x - dir * 74, c.y + 2);
-    ctx.quadraticCurveTo(c.x - dir * 40, c.y + 4, c.x, c.y + c.r * 0.9); ctx.closePath();
+    // gold, with a long flame-coloured tail, so it never reads as a second (silver) ball (2026-12-21)
+    const tl = ctx.createLinearGradient(c.x, c.y, c.x - dir * 90, c.y);
+    tl.addColorStop(0, 'rgba(255,200,80,0.85)'); tl.addColorStop(0.5, 'rgba(255,110,60,0.4)'); tl.addColorStop(1, 'rgba(255,80,60,0)');
+    ctx.beginPath(); ctx.moveTo(c.x, c.y - c.r); ctx.quadraticCurveTo(c.x - dir * 46, c.y - 4, c.x - dir * 92, c.y + 1);
+    ctx.quadraticCurveTo(c.x - dir * 46, c.y + 6, c.x, c.y + c.r); ctx.closePath();
     ctx.fillStyle = tl; ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
     const gs = c.r * (f ? 9 : 6);
     ctx.globalAlpha = f ? 1 : 0.6 + 0.15 * Math.sin(t * 6);
-    ctx.drawImage(glow.cyan, c.x - gs / 2, c.y - gs / 2, gs, gs);
+    ctx.drawImage(glow.gold, c.x - gs / 2, c.y - gs / 2, gs, gs);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    const ng = ctx.createRadialGradient(c.x - 3, c.y - 4, 1, c.x, c.y, c.r);
-    ng.addColorStop(0, '#ffffff'); ng.addColorStop(0.5, f ? '#ffffff' : '#bfefff'); ng.addColorStop(1, f ? '#9ff' : '#3fa9d8');
-    ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fillStyle = ng; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.stroke();
+    // a four-point star of ice and fire
+    const r = c.r * (f ? 1.25 : 1);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + t * 1.5, rr = i % 2 ? r * 0.45 : r * 1.05; ctx.lineTo(c.x + Math.cos(a) * rr, c.y + Math.sin(a) * rr); }
+    ctx.closePath();
+    const ng = ctx.createRadialGradient(c.x - 2, c.y - 3, 1, c.x, c.y, r);
+    ng.addColorStop(0, '#ffffff'); ng.addColorStop(0.45, f ? '#fff7d0' : '#ffe27a'); ng.addColorStop(1, f ? '#ffd23c' : '#ff9a2e');
+    ctx.fillStyle = ng; ctx.fill();
   }
-
-  // ---- shapes ------------------------------------------------------------------------------------
   function playfieldPath(g) {
     g.beginPath();
     g.moveTo(20, 300);

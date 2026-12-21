@@ -46,11 +46,10 @@ export const MISSIONS = [
   { id: 'comet', name: 'COMET HUNT', secs: 30, goal: 2, each: 25000, award: 75000 },
 ];
 export const NOVA_EACH = 5000;
-/** The end-of-ball bonus count (dmd.js draws it on the same clock): each line BONUS_LINE s, then base x
- *  multiplier, the total from BONUS_SKIP, the next ball at BONUS_END. A flip jumps to BONUS_SKIP. */
-export const BONUS_LINE = 0.3;
-export const BONUS_SKIP = 6 * BONUS_LINE + 0.4;
-export const BONUS_END = BONUS_SKIP + 0.8;
+/** The end-of-ball bonus count (dmd.js draws it on the same clock): each line that scored BONUS_LINE s (lines worth
+ *  0 are not shown, 2026-12-21), then base x multiplier, the total from `skip`, the next ball at `end`. A flip jumps
+ *  to `skip`. */
+export const BONUS_LINE = 0.45;
 
 /** Plunge strength (0..1 pull) to launch speed. Shaped so the middle of the pull (0.35-0.8) is the
  *  top-lane window (the skill shot), a short pull dribbles out, a full one goes round the arch. */
@@ -417,7 +416,9 @@ export function createGame(hooks = {}) {
       ['LANES', B.lanes * 250],
     ];
     const base = lines.reduce((s, l) => s + l[1], 0);
-    G.bonus = { lines, base, mult: G.mult, total: base * G.mult, t: 0 };
+    const shown = lines.filter((l) => l[1] > 0);
+    const skip = shown.length * BONUS_LINE + 0.6;
+    G.bonus = { lines: shown, base, mult: G.mult, total: base * G.mult, t: 0, skip, end: skip + 0.9 };
     G.phase = 'bonus';
     say({ bonus: G.bonus });
   }
@@ -528,7 +529,7 @@ export function createGame(hooks = {}) {
     }
     if (G.phase === 'bonus') {
       G.bonus.t += dt;
-      if (G.bonus.t > BONUS_END) nextBall();
+      if (G.bonus.t > G.bonus.end) nextBall();
     }
     if (G.demo) robot(dt);
     // the flippers keep working while the bonus counts (2026-12-17, Matt: "the flippers freeze for a second or two")
@@ -592,7 +593,7 @@ export function createGame(hooks = {}) {
     flip(side, on) {
       if (!world || G.phase === 'over' || G.demo) return;
       // a flip during the bonus count skips to its total, as on a real machine
-      if (on && G.phase === 'bonus' && G.bonus && G.bonus.t < BONUS_SKIP) G.bonus.t = BONUS_SKIP;
+      if (on && G.phase === 'bonus' && G.bonus && G.bonus.t < G.bonus.skip) G.bonus.t = G.bonus.skip;
       const f = world.flipper(side);
       if (!f) return;
       if (on && !f.pressed) {
