@@ -136,7 +136,34 @@ export function createGame(hooks = {}) {
     G.pts[src] = (G.pts[src] || 0) + n;
   }
   function flash(id, s = 0.18) { G.flash[id] = s; }
-  function msg(text, sub, opts) { if (!G.demo || (opts && opts.demoToo)) say({ text, sub, ...(opts || {}) }); }
+  function msg(text, sub, opts) {
+    if (!G.demo || (opts && opts.demoToo)) say({ text, sub, ...(opts || {}) });
+    if (text) tl('e', `${cs()}!${String(text).replace(/\s+/g, '_')}${sub ? '/' + String(sub).replace(/\s+/g, '_') : ''}`);
+  }
+  // ---- the timeline (2026-12-21, Matt: "make sure you'll be able to get all the data from my tests"): the private
+  // log's `tl` = { f: flips, e: events, s: ball place every 1 s, cut: tokens dropped at a cap }. Times in 1/100 s
+  // of game time. f: "<t>L<x>,<y>,<vy/10>/<held>" (the lowest ball when the flipper went up, held in 1/100 s; R the
+  // other side). e: "<t><code>" (P<pull> launch, B<n> ball starts, D<x>,<y>[s] drain [saved], !TEXT/SUB a call-out,
+  // a switch: a sensor by its id alone, e.g. "rampIn", else "type:id", e.g. "drop:drop0"). s: "x,y" of the first ball in play, "-" none.
+  const TL_MAX = { f: 6000, e: 7500, s: 2500 };
+  function cs() { return Math.round(G.time * 100); }
+  function tl(k, tok) {
+    if (G.demo || !G.tl) return;
+    const L = G.tl;
+    if (L[k].length + tok.length + 1 > TL_MAX[k]) { L.cut[k] = (L.cut[k] || 0) + 1; return; }
+    L[k] += (L[k] ? ' ' : '') + tok;
+  }
+  function lowBall() {
+    let best = null;
+    for (const b of world.balls) if (!b.held && !world.onPlunger(b) && (!best || b.y > best.y)) best = b;
+    return best;
+  }
+  function flipDone(side) {
+    const p = G.tl && G.tl.pend[side];
+    if (!p) return;
+    G.tl.pend[side] = null;
+    tl('f', `${p.tok}/${cs() - p.t}`);
+  }
 
   function newWorld(gravity, flipLen) {
     world = createWorld(T, { rand, gravity, onEvent, flipLen });
@@ -159,7 +186,7 @@ export function createGame(hooks = {}) {
     const speed = plungeSpeed(p, world.G.gravity);
     const v = world.fire(speed);
     if (v > 0) {
-      if (who === 'p') G.log.go.push([+G.time.toFixed(2), +p.toFixed(2)]);
+      if (who === 'p') { G.log.go.push([+G.time.toFixed(2), +p.toFixed(2)]); tl('e', `${cs()}P${p.toFixed(2)}`); }
       if (!G.saveArmed && !G.demo) { G.saveT = TUNING[G.diff].save; G.saveArmed = true; }
       if (G.skillOn) G.skillT = 3.2;
     }
@@ -168,6 +195,11 @@ export function createGame(hooks = {}) {
 
   // ---- the rules, by event -----------------------------------------------------------------------
   function onEvent(type, d) {
+    if (type !== 'bumper' && type !== 'sling' && type !== 'spinner' && type !== 'hit' && type !== 'drain') {
+      const id = d && (d.id != null ? d.id : d.tag);
+      const has = id != null && typeof id !== 'object';
+      tl('e', `${cs()}${type === 'sensor' && has ? id : type + (has ? ':' + id : '')}`);
+    }
     switch (type) {
       case 'bumper': {
         G.bumperHits++; G.bonusB.bumpers++;
@@ -458,6 +490,7 @@ export function createGame(hooks = {}) {
   function onDrain(b) {
     delete G.orbitT[b.id];
     if (G.demo) { if (liveBalls() === 0) serve(true); return; }
+    tl('e', `${cs()}D${Math.round(b.x)},${Math.round(b.y)}${G.saveT > 0 ? 's' : ''}`);
     const left = liveBalls();
     if (G.saveT > 0) {
       G.log.saves++;
@@ -510,6 +543,7 @@ export function createGame(hooks = {}) {
     G.skillLane = Math.floor(rand() * 3);
     serve(false);
     if (G.shootAgain === 0) say({ ball: G.ball });
+    tl('e', `${cs()}B${G.ball}`);
   }
 
   function gameOver() {
@@ -529,6 +563,11 @@ export function createGame(hooks = {}) {
   // ---- the clock -----------------------------------------------------------------------------------
   function update(dt) {
     G.time += dt;
+    if (G.tl && !G.demo && G.time >= G.tl.nextS) {
+      G.tl.nextS = Math.max(G.tl.nextS + 1, G.time - 0.5);
+      const b = G.phase === 'play' && world.balls.find((x) => !world.onPlunger(x));
+      tl('s', b ? `${Math.round(b.x)},${Math.round(b.y)}` : '-');
+    }
     // timers
     for (const k in G.flash) { G.flash[k] -= dt; if (G.flash[k] <= 0) delete G.flash[k]; }
     if (G.comboT > 0) G.comboT -= dt;
@@ -638,6 +677,7 @@ export function createGame(hooks = {}) {
     const tn = TUNING[diff] || TUNING.medium;
     G.diff = TUNING[diff] ? diff : 'medium';
     G.demo = !!demo; G.time = 0;
+    G.tl = { f: '', e: '', s: '', cut: {}, pend: { L: null, R: null }, nextS: 0 };
     G.score = 0; G.ball = 1; G.balls = tn.balls; G.shootAgain = 0;
     G.mult = 1; G.lanes = [false, false, false]; G.skillLane = Math.floor(rand() * 3); G.skillOn = false; G.skillT = 0; G.skills = 0;
     G.standups = [false, false, false]; G.kickLit = tn.kickStart;
@@ -665,8 +705,10 @@ export function createGame(hooks = {}) {
       if (on && G.phase === 'bonus' && G.bonus && G.bonus.t < G.bonus.skip) G.bonus.t = G.bonus.skip;
       const f = world.flipper(side);
       if (!f) return;
+      if (!on && f.pressed) flipDone(side);
       if (on && !f.pressed) {
         G.log.flips++;
+        if (G.tl) { flipDone(side); const b = lowBall(); G.tl.pend[side] = { t: cs(), tok: `${cs()}${side}${b ? `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.vy / 10)}` : ''}` }; }
         if (G.lanes.some(Boolean) && !G.lanes.every(Boolean)) {
           G.lanes = side === 'L' ? [G.lanes[1], G.lanes[2], G.lanes[0]] : [G.lanes[2], G.lanes[0], G.lanes[1]];
         }
@@ -691,7 +733,7 @@ export function createGame(hooks = {}) {
   Object.defineProperty(G, 'privateLog', {
     get() {
       const L = G.log;
-      return {
+      const out = {
         v: RULES_V, diff: G.diff, score: G.score, secs: Math.round(G.time), balls: G.balls, ball: G.ball,
         pts: { ...G.pts }, go: L.go.slice(0, 200), drains: L.drains, saves: L.saves, kicks: L.kicks, locks: L.locks,
         mb: L.mb, jp: L.jp.slice(0, 100), sj: L.sj, skill: L.skill, eb: L.eb, flips: L.flips, loops: G.loops,
@@ -699,7 +741,20 @@ export function createGame(hooks = {}) {
         ramps: G.ramps, comets: G.comets, nova: L.nova || 0,
         // every mission tried: [mission, 1 made / 0 missed / -1 still running, time]
         missions: (L.missions || []).slice(0, 60).concat(G.missions.cur ? [[G.missions.cur.i, -1, +G.time.toFixed(1)]] : []),
+        tl: G.tl ? { f: G.tl.f, e: G.tl.e, s: G.tl.s, cut: { ...G.tl.cut } } : null,
       };
+      // the play log keeps 20,000 characters (js/game-stats.js X_MAX): shorten the ball places, then the flips, so
+      // the whole log always arrives as readable JSON
+      for (const k of ['s', 'f', 'e']) {
+        const over = JSON.stringify(out).length - 19000;
+        if (over <= 0 || !out.tl) break;
+        const keep = out.tl[k].slice(0, Math.max(0, out.tl[k].length - over - 20));
+        const cutAt = keep.lastIndexOf(' ');
+        const kept = cutAt > 0 ? keep.slice(0, cutAt) : '';
+        out.tl.cut[k] = (out.tl.cut[k] || 0) + (out.tl[k].split(' ').length - (kept ? kept.split(' ').length : 0));
+        out.tl[k] = kept;
+      }
+      return out;
     },
   });
   return G;
