@@ -34,7 +34,7 @@
   // 2026-09-01 (this said v26 while sw.js was serving v32), which made the
   // stamp on the setup screen - the whole point of which is telling you which
   // build you are on - a lie. Resynced to the cache number; keep them equal.
-  const APP_VERSION = 'v52';
+  const APP_VERSION = 'v53';
 
   // F1 (durability, ARCH-REVIEW.md S4-1/S5-1): _recordResult's write to window.__ghStats used to
   // be a silent no-op if that global wasn't loaded yet (its own nested SW's cache may not have had
@@ -197,6 +197,24 @@
     } catch { return null; }
   }
 
+  // The human's DISPLAY name (the hub profile's name). The engine still calls the human seat
+  // 'You' (saves, logs and stats are keyed on it and never change); every line a player READS
+  // uses the profile name instead (Matt: never "You"). Display only.
+  function myName() { const p = readHubProfile(); return (p && p.name) || 'You'; }
+  const nameize = (text) => String(text == null ? '' : text).replace(/\bYou's\b/g, myName() + "'s").replace(/\bYou\b/g, myName());
+
+  // The money-card fan from js/game-art.js 'business-deal', without its purple background.
+  const SETUP_ART = '<svg viewBox="8 12 146 64">' + [
+    ['rotate(-24 26 50)', 14, 29, 42, '#e0607a', '#8f1f3c', '#fdeaf0', 41.5, 26, '1M'],
+    ['rotate(-12 55 46)', 43, 25, 42, '#178a4f', '#0d5c31', '#e8f7ee', 37.5, 55, '2M'],
+    ['', 68, 18, 46, '#178a99', '#0d4d55', '#e6f6f8', 30.5, 80, '3M'],
+    ['rotate(12 105 46)', 93, 25, 42, '#e8b53a', '#8f6210', '#fdf6e3', 37.5, 105, '4M'],
+    ['rotate(24 134 50)', 122, 29, 42, '#2f6fce', '#153c6e', '#e5f0ff', 41.5, 134, '5M'],
+  ].map(([tr, x, y, h, fill, ink, pale, ty, tx, lbl]) =>
+    `<g${tr ? ` transform="${tr}"` : ''}><rect x="${x}" y="${y}" width="24" height="${h}" rx="3" fill="${fill}" stroke="${ink}" stroke-width="1.2"/>` +
+    `<rect x="${x + 3}" y="${y + 3}" width="18" height="12" rx="2" fill="${pale}" opacity="0.9"/>` +
+    `<text x="${tx}" y="${ty}" font-size="8" font-weight="900" text-anchor="middle" fill="${ink}" font-family="system-ui, -apple-system, sans-serif">${lbl}</text></g>`).join('') + '</svg>';
+
   const ACTION_ICON = {
     deal_breaker: '💥', just_say_no: '🚫', pass_go: '➡️', forced_deal: '↔️',
     sly_deal: '🥷', debt_collector: '🧾', birthday: '🎂', double_rent: '×2',
@@ -343,6 +361,51 @@
     return face;
   }
 
+  /** Hand / pile TILE (2026-12-21): the key facts of a card (value, set colour, name) at 15px+,
+   *  for the hand grid and the discard pile. The full face (rent ladders and all) opens on tap. */
+  const TILE_COLOR = (c) => `var(--c-${c})`;
+  const SHORT_COLOR = { lightblue: 'Lt Blue', darkblue: 'Dk Blue' };
+  const shortColor = (c) => SHORT_COLOR[c] || CM[c].label;
+  function renderTile(card) {
+    const t = elNew('div', 'cardface tile');
+    const pill = (v) => `<span class="t-v">${v}M</span>`;
+    const lines = (arr) => arr.map(x => `<span class="t-l">${esc(x)}</span>`).join('');
+    if (card.type === T.MONEY) {
+      t.classList.add('t-money', 'm' + card.value);
+      t.innerHTML = `<span class="t-big">${card.value}M</span>`;
+    } else if (card.type === T.PROPERTY) {
+      t.classList.add('t-prop');
+      const light = LIGHT_BANDS.indexOf(card.color) !== -1;
+      t.style.background = TILE_COLOR(card.color);
+      t.style.color = light ? '#161616' : '#fff';
+      if (light) t.classList.add('t-dark');
+      t.innerHTML = pill(card.value) + `<span class="t-name">${esc(colorLabel(card.color))}</span>`;
+    } else if (card.type === T.PROPERTY_WILD) {
+      t.classList.add('t-wild');
+      if (card.isMulti) {
+        t.classList.add('t-any');
+        t.innerHTML = `<span class="t-name">Wild</span><span class="t-name">Any color</span>`;
+      } else {
+        const [a, b] = card.colors;
+        t.style.background = `linear-gradient(160deg,${TILE_COLOR(a)} 0 50%,${TILE_COLOR(b)} 50% 100%)`;
+        t.innerHTML = `<span class="t-row">${pill(card.value)}<span class="t-tag">Wild</span></span>` +
+          `<span class="t-two"><b>${esc(shortColor(a))}</b><b>${esc(shortColor(b))}</b></span>`;
+      }
+    } else if (card.type === T.RENT) {
+      t.classList.add('t-rent');
+      if (card.isWild) t.classList.add('t-rentany');
+      const cols = card.isWild ? ['Any color'] : card.colors.map(shortColor);
+      t.innerHTML = `<span class="t-row">${pill(card.value)}<span class="t-tag">Rent</span></span>` +
+        `<span class="t-two">${cols.map(x => `<b>${esc(x)}</b>`).join('')}</span>`;
+      if (!card.isWild) t.style.background = `linear-gradient(160deg,${TILE_COLOR(card.colors[0])} 0 50%,${TILE_COLOR(card.colors[1] || card.colors[0])} 50% 100%)`;
+    } else {
+      t.classList.add('t-act', 'act-' + card.action);
+      const nm = ACTION_NAME[card.action] || { hero: card.name };
+      t.innerHTML = pill(card.value) + `<span class="t-name">${esc(((nm.pre ? nm.pre + ' ' : '') + nm.hero).toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase()).replace("It's My", 'Birthday').replace('Birthday Birthday', 'Birthday'))}</span>`;
+    }
+    return t;
+  }
+
   // Compact "mini" property card for the zones — a solid color block so the
   // set color is readable at a glance (Pink vs Red were indistinguishable as
   // thin top stripes). Wildcards keep the rainbow fill.
@@ -421,6 +484,11 @@
       this.$('pass-btn').addEventListener('click', () => this._passClicked());
       this.$('quit-btn').addEventListener('click', () => this._quitDialog());
       this.$('settings-btn').addEventListener('click', () => this._openSettings());
+      this.$('wild-btn').addEventListener('click', () => { const w = this._myWilds(this.game.players[0]); if (w.length) this._reassignFlow(w); });
+      this._last = {};   // each computer's latest action, kept on its panel until its next turn
+      // A toast never sits over an open sheet or the card being played.
+      const hideToast = () => { if (this.$('overlay').classList.contains('show') || this.$('card-detail').classList.contains('show')) this.$('toast').classList.remove('show'); };
+      try { const mo = new MutationObserver(hideToast); ['overlay', 'card-detail'].forEach(id => mo.observe(this.$(id), { attributes: true, attributeFilter: ['class'] })); } catch (e) {}
       // A game this page lost mid-play (closed, or left with no Quit) is that game's loss, once.
       try { if (window.__ghStats && window.__ghStats.takeQuit && window.__ghStats.takeQuit('business')) this._bumpBdStats(false); } catch (e) {}
     }
@@ -497,10 +565,10 @@
           PACES.map(k => `<button class="count-btn pace${k === this.pace ? ' sel' : ''}" data-p="${k}" type="button">${PACE_LABEL[k]}</button>`).join('') +
         '</div></div>' +
         '<div class="menu-list">' +
-          this._menuItem('set-new', '🔄', 'New Game', this._quitCostsLoss() ? 'Counts as a loss' : 'Restart with the same opponents') +
-          this._menuItem('set-stats', '📊', 'Stats', 'All-time wins, losses and win rate') +
-          this._menuItem('set-setup', '↩️', 'Quit to New Game screen', 'Change opponents or difficulty') +
-          this._menuItem('set-hub', '🏠', 'Quit to Game Hub', 'Leave Monopoly Deal') +
+          this._menuItem('set-new', '🔄', 'New Game', this._quitCostsLoss() ? 'Counts as a loss' : '') +
+          this._menuItem('set-stats', '📊', 'Stats', '') +
+          this._menuItem('set-setup', '↩️', 'Setup', '') +
+          this._menuItem('set-hub', '🏠', 'Game Hub', '') +
           this._menuItem('set-credits', '🎉', 'Credits', '') +
         '</div>' +
         '<button class="cta ghost-cta" id="set-close">Close</button>');
@@ -519,10 +587,10 @@
 
     _quitDialog() {
       const sheet = this._sheet(
-        '<h3>Where do you wanna go?</h3><p>' + (this._liveGame() ? 'Game saved.' : '') + '</p>' +
+        '<h3>Leave</h3>' +
         '<div class="menu-list">' +
-          this._menuItem('q-setup', '↩️', 'New Game screen', 'Pick opponents and difficulty') +
-          this._menuItem('q-hub', '🏠', 'Game Hub', 'Leave Monopoly Deal') +
+          this._menuItem('q-setup', '↩️', 'Setup', '') +
+          this._menuItem('q-hub', '🏠', 'Game Hub', '') +
         '</div>' +
         '<button class="cta ghost-cta" id="q-cancel">Keep playing</button>');
       sheet.querySelector('#q-setup').addEventListener('click', () => this.showSetup());
@@ -592,11 +660,13 @@
       const bd = window.__bdChallenge;
       const live = !!(bd && bd.live && bd.live());
       const done = !!(bd && bd.active && bd.active() && bd.done && bd.done());
+      let open = null;   // the one row whose choices are showing
       const render = () => {
         const inPage = this._liveGame();
         const saved = inPage ? null : loadSave();
         const hasGame = inPage || !!saved;
         if (confirming) {
+          root.className = 'show confirm';
           root.innerHTML = '<div class="scrim"></div><div class="sheet"><h3>New game?</h3><p>Counts as a loss.</p>' +
             '<button class="cta" id="cf-yes">New Game</button><button class="cta ghost-cta" id="cf-no">Back</button></div>';
           root.querySelector('#cf-yes').addEventListener('click', () => {
@@ -607,35 +677,50 @@
           root.querySelector('#cf-no').addEventListener('click', () => { confirming = false; render(); });
           return;
         }
+        root.className = 'show';
         if (live) { if (chosen < 2) chosen = 3; if (diff === 'easy') diff = 'normal'; }
         const lock = live ? ' bd-locked' : '';
+        // Uno's setup pattern (uno/js/ui.js _row/_seg): a list of rows, one open at a time.
+        const seg = (attr, value, opts) => '<div class="bdsu-seg">' + opts.map(([v, lbl]) =>
+          `<button type="button" class="bdsu-segbtn${String(v) === String(value) ? ' on' : ''}" data-${attr}="${v}">${lbl}</button>`).join('') + '</div>';
+        const row = (key, label, val, content, extra) =>
+          `<div class="bdsu-row${open === key ? ' open' : ''}${extra || ''}"><button type="button" class="bdsu-head" data-row="${key}">` +
+          `<span>${label}</span><span class="bdsu-val">${val}</span></button>` +
+          (open === key ? `<div class="bdsu-exp">${content}</div>` : '') + '</div>';
+        const diffVal = (d) => diffShapeSVG(DIFF_TIER[d]) + DIFF_LABEL[d];
+        const primary = (id, txt, extra) => `<button type="button" class="bdsu-btn go${extra || ''}" id="${id}">${txt}</button>`;
         root.innerHTML =
-          // MD-1: hub-back button top-left (matches every other game's placement),
-          // replacing the old bottom-of-sheet "Game Hub" button.
-          '<button class="tb-btn" id="setup-back-btn" type="button" aria-label="Back to Game Hub">‹</button>' +
-          '<div class="scrim"></div><div class="sheet">' +
+          '<div class="bdsu">' +
+          '<button class="bdsu-back" id="setup-back-btn" type="button" aria-label="Back to Game Hub"><span>‹ Hub</span></button>' +
+          '<div class="bdsu-in">' +
+          `<div class="bdsu-art" aria-hidden="true">${SETUP_ART}</div>` +
+          '<h1 class="bdsu-title">Monopoly Deal</h1>' +
+          '<div class="bdsu-card">' +
           (done ? '<p class="bd-challenge-note">Monopoly Deal challenge completed. Play anyways?</p>' : '') +
-          "<h3>Monopoly Deal</h3>" +
-          (hasGame ? '<button class="cta" id="continue-btn">Continue</button><p style="margin-top:14px">How many AI opponents?</p>' : '<p>How many AI opponents?</p>') +
-          '<div class="count-row' + lock + '">' +
-          [1, 2, 3, 4].map(n => `<button class="count-btn${n === chosen ? ' sel' : ''}" data-n="${n}">${n}</button>`).join('') +
-          '</div><p style="margin-top:14px">Difficulty</p><div class="count-row' + lock + '">' +
-          ['easy', 'normal', 'hard'].map(d =>
-            `<button class="count-btn diff${d === diff ? ' sel' : ''}" data-d="${d}">` +
-            diffShapeSVG(DIFF_TIER[d]) + `<span>${DIFF_LABEL[d]}</span></button>`).join('') +
-          '</div><p style="margin-top:14px">Computer speed</p><div class="count-row">' +
-          PACES.map(k => `<button class="count-btn pace${k === pace ? ' sel' : ''}" data-p="${k}">${PACE_LABEL[k]}</button>`).join('') +
-          '</div><button class="cta' + (live ? ' bd-cta-challenge' : '') + (hasGame ? ' ghost-cta' : '') + '" id="start-btn">' + (live ? 'Begin challenge' : hasGame ? 'New Game' : 'Start Game') + '</button>' +
-          '<button class="cta ghost-cta" id="setup-stats">Stats</button>' +
-          `<div class="setup-version">${APP_VERSION}</div></div>`;
+          '<div class="bdsu-list">' +
+          row('n', 'Opponents', String(chosen), seg('n', chosen, [1, 2, 3, 4].map(n => [n, String(n)])), lock) +
+          row('d', 'Difficulty', diffVal(diff), seg('d', diff, ['easy', 'normal', 'hard'].map(d => [d, diffVal(d)])), lock) +
+          row('p', 'Computer speed', PACE_LABEL[pace], seg('p', pace, PACES.map(k => [k, PACE_LABEL[k]]))) +
+          '</div>' +
+          (hasGame ? primary('continue-btn', 'Continue') : '') +
+          (live ? primary('start-btn', 'Begin challenge', ' bd-cta-challenge')
+            : hasGame ? '<button type="button" class="bdsu-btn sec" id="start-btn">New Game</button>'
+            : primary('start-btn', 'Start')) +
+          '<button type="button" class="bdsu-btn sec" id="setup-stats">Stats</button>' +
+          '</div>' +
+          `<div class="bdsu-ver">${APP_VERSION}</div></div></div>`;
+        root.querySelectorAll('.bdsu-head').forEach(b => b.addEventListener('click', () => {
+          if (live && b.dataset.row !== 'p') return;   // the challenge fixes opponents and difficulty
+          open = open === b.dataset.row ? null : b.dataset.row; render();
+        }));
         if (!live) {
-          root.querySelectorAll('.count-btn[data-n]').forEach(b =>
+          root.querySelectorAll('[data-n]').forEach(b =>
             b.addEventListener('click', () => { chosen = +b.dataset.n; render(); }));
-          root.querySelectorAll('.count-btn[data-d]').forEach(b =>
+          root.querySelectorAll('[data-d]').forEach(b =>
             b.addEventListener('click', () => { diff = b.dataset.d; render(); }));
         }
         // Speed is not part of the challenge's fixed config, so it stays live.
-        root.querySelectorAll('.count-btn[data-p]').forEach(b =>
+        root.querySelectorAll('[data-p]').forEach(b =>
           b.addEventListener('click', () => { pace = b.dataset.p; this._setPace(pace); render(); }));
         this.$('start-btn').addEventListener('click', () => {
           if (hasGame) { confirming = true; render(); return; }
@@ -650,7 +735,6 @@
         });
         this.$('setup-stats').addEventListener('click', () => this.showStats('setup'));
         this.$('setup-back-btn').addEventListener('click', () => this._toHub());
-        root.querySelector('.scrim').addEventListener('click', () => { if (this.game) root.classList.remove('show'); });
       };
       render();
       root.classList.add('show');
@@ -684,10 +768,12 @@
       const players = [{ name: 'You', agent: new HumanAgent(this) }];
       for (let i = 0; i < numAI; i++) {
         const nm = save ? save.names[i + 1] : aiName(i);
-        players.push({
-          name: nm,
-          agent: new AI.AIAgent({ name: nm, difficulty: this.difficulty }),
-        });
+        const agent = new AI.AIAgent({ name: nm, difficulty: this.difficulty });
+        // Display only: remember what the computer chose, so Just Say No can say what is at risk.
+        const pick = agent.chooseMove.bind(agent);
+        const note = (m) => { this._aiMove = m; return m; };
+        agent.chooseMove = (v, l) => { const r = pick(v, l); return (r && typeof r.then === 'function') ? r.then(note) : note(r); };
+        players.push({ name: nm, agent });
       }
       this.game = new Game({ verbose: false, players });
       // DEALT: quitting is a loss from here (2026-10-29, second pass, Matt). It waited for the
@@ -700,21 +786,25 @@
 
       this.game.onTurnStart = async (pl) => {
         this._armQuitLoss();   // refreshes the armed marker every turn (see _armQuitLoss)
-        this._bubbles = {}; this._seenLogs = this.game.logs.length; this.render();
+        this._bubbles = {}; this._seenLogs = this.game.logs.length;
+        delete this._last[pl.id];
+        this.render();
         if (pl.id === 0) {
           const m = this._lastLog().match(/draws (\d+)/);
-          this.toast(m ? `Your turn — you drew ${m[1]}` : 'Your turn — tap a card');
+          this.toast(m ? `Your turn: drew ${m[1]}` : 'Your turn');
         } else {
           // A clear "AI's turn" beat so attacks don't land on you with no warning,
           // and a moment to review your board after your own turn ends.
-          this.toast(`${pl.name}'s turn…`);
+          this.toast(`${pl.name}'s turn`);
           await delay(this._aiMs(1100));
         }
       };
       this.game.onAfterPlay = async (pl, mv) => {
         const fresh = this.game.logs.slice(this._seenLogs); this._seenLogs = this.game.logs.length;
         if (pl.id !== 0) {
-          this._bubbles[pl.id] = this._narrate(mv); this.render();
+          this._bubbles[pl.id] = this._narrate(mv);
+          this._last[pl.id] = this._lastActionText(pl, fresh);
+          this.render();
           await this._announceAIMove(pl, mv, fresh);   // clear beat for attacks; toast otherwise
         } else {
           // Hold meaningful feedback (collected rent, a steal, "nobody could
@@ -738,16 +828,16 @@
       // Narrate every Just Say No so the player understands why their JSN did
       // (or didn't) stick — e.g. the AI silently countering with its own JSN.
       this.game.onJsnPlayed = async (info) => {
-        const who = info.responder.id === 0 ? 'You' : info.responder.name;
-        this.toast(`${who} played Just Say No — ${info.actionCard.name} ${info.proceeds ? 'proceeds' : 'is cancelled'}!`);
+        const who = info.responder.id === 0 ? myName() : info.responder.name;
+        this.toast(`${who} played Just Say No: ${info.actionCard.name} ${info.proceeds ? 'goes ahead' : 'is cancelled'}`);
         this.render();
-        await delay(info.responder.id === 0 ? 1500 : this._aiMs(1500));
+        await delay(info.responder.id === 0 ? 1500 : Math.max(1200, this._aiMs(1500)));
       };
       this.game.onTurnEnd = () => this.render();
       this.game.onCheckpoint = () => this._saveGame();
       this.game.onResume = async (pl) => {
         this._bubbles = {}; this._seenLogs = this.game.logs.length; this.render();
-        this.toast(pl.id === 0 ? 'Your turn' : `${pl.name}'s turn…`);
+        this.toast(pl.id === 0 ? 'Your turn' : `${pl.name}'s turn`);
         if (pl.id !== 0) await delay(this._aiMs(1100));
       };
 
@@ -791,9 +881,10 @@
       // me area
       this.$('me-area').classList.toggle('active', myTurn);
       this.$('me-avatar').textContent = this.meta[0].avatar;
+      this.$('me-name').textContent = myName();
       this.$('me-stats').innerHTML =
         `<span><span class="coin">M</span> ${this._bank(me)}M</span>` +
-        `<span>🂠${me.hand.length}</span>`;
+        `<span>🂠×${me.hand.length}</span>`;
       this._renderZoneBank(this.$('me-bank'), me);
       this._renderZoneProps(this.$('me-props'), me);
 
@@ -808,7 +899,8 @@
       for (let i = 0; i < 3; i++) dots.append(elNew('div', 'dot' + (i >= used ? ' left' : '')));
       // At 0 plays the turn does NOT auto-end (#2) — prompt the explicit Pass.
       const outOfPlays = myTurn && left === 0 && !!this._pendingMove;
-      this.$('plays-label').textContent = myTurn ? (left ? `Plays left: ${left}` : 'No plays left — tap Pass') : '';
+      this.$('plays-label').textContent = myTurn ? (left ? `Plays: ${left}` : 'Tap Pass') : '';
+      this.$('wild-btn').hidden = !(this._pendingMove && this._myWilds(me).length);
       this.$('pass-btn').classList.toggle('hot', outOfPlays);
 
       if (moves.length) this._flyMoves(moves);
@@ -970,32 +1062,87 @@
     _bank(p) { return p.bank.reduce((s, c) => s + c.value, 0); }
     _lastLog() { const L = this.game.logs; return L.length ? L[L.length - 1] : ''; }
 
+    /** What a computer just did, for its panel: the engine's own line for its play, without its name. */
+    _lastActionText(pl, fresh) {
+      const line = (fresh || []).map(l => String(l).trim()).find(l => l && !/^--/.test(l) && !/draws/.test(l));
+      if (!line) return '';
+      const t = nameize(line.replace(new RegExp('^' + pl.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+'), '')).replace(/\.$/, '');
+      const short = t.replace(/ property into [^,]+$/, ' property').replace(/ Wildcard into .+$/, ' wildcard').replace(/ \(\$\d+M\)$/, '');
+      return short.charAt(0).toUpperCase() + short.slice(1);
+    }
+
     _renderOpponents() {
       const g = this.game;
       const box = this.$('opponents'); box.innerHTML = '';
+      box.dataset.n = g.players.length - 1;
       for (let i = 1; i < g.players.length; i++) {
         const p = g.players[i];
         const active = g.currentPlayerIndex === i && !g.winner;
         const opp = elNew('div', 'opp' + (active ? ' active' : ''));
         opp.dataset.pid = i;
+        opp.setAttribute('role', 'button');
         const head = elNew('div', 'opp-head');
         head.style.background = this.meta[i].tint;
-        // Name gets the full header width (bank moved to the meta row below) so
-        // longer AI names don't truncate in the narrow 4-opponent layout.
         head.innerHTML =
           `<div class="opp-avatar">${this.meta[i].avatar}</div>` +
           `<div class="opp-name">${esc(p.name)}</div>`;
         opp.append(head);
+        const done = this.game.completeColors(p).length;
         opp.append(elNew('div', 'opp-meta',
           `<span class="opp-bank"><span class="coin">M</span>${this._bank(p)}M</span>` +
-          `<span class="opp-hand">🂠×${p.hand.length}</span>`));
-        const body = elNew('div', 'opp-body');
-        this._appendSets(body, p, { detail: true });   // show their cards' values + wildcards
-        if (!Object.keys(p.properties).length) body.append(elNew('div', 'opp-empty', 'no property yet'));
+          `<span class="opp-hand">🂠×${p.hand.length}</span>` +
+          (done ? `<span class="opp-done">✓${done}</span>` : '')));
+        const body = elNew('div', 'opp-body opp-sets');
+        this._appendSets(body, p, { detail: true });
+        if (!Object.keys(p.properties).length) body.append(elNew('div', 'opp-empty', 'no property'));
         opp.append(body);
-        if (this._bubbles[i]) opp.append(elNew('div', 'bubble', esc(this._bubbles[i])));
+        opp.append(elNew('div', 'opp-act', esc(this._last[i] || '')));
+        opp.addEventListener('click', () => this._showOppBoard(i));
         box.append(opp);
       }
+    }
+
+    /** Tap an opponent's panel: their whole board, every card (nothing is ever clipped). */
+    _showOppBoard(pid) {
+      const p = this.game.players[pid]; if (!p) return;
+      const root = this.$('overlay');
+      root.innerHTML = '<div class="scrim"></div>';
+      const sheet = elNew('div', 'sheet props-large');
+      sheet.append(elNew('h3', null, `${esc(p.name)}`));
+      sheet.append(elNew('p', 'oppb-sum', `<span class="coin">M</span>${this._bank(p)}M &nbsp; 🂠×${p.hand.length}`));
+      const body = elNew('div', 'plarge-body');
+      let any = false;
+      Deck.allPropertyColors().forEach(color => {
+        const grp = p.properties[color]; if (!grp) return;
+        any = true;
+        const req = REQ[color];
+        for (let i = 0; i < grp.cards.length; i += req) {
+          const cards = grp.cards.slice(i, i + req);
+          const complete = cards.length >= req;
+          const setDiv = elNew('div', 'plarge-set' + (complete ? ' done' : ''));
+          const bld = i === 0 ? (grp.house ? ' 🏠' : '') + (grp.hotel ? ' 🏨' : '') : '';
+          setDiv.append(elNew('div', 'plarge-head', `${esc(colorLabel(color))} ${cards.length}/${req}${complete ? ' ✓' : ''}${bld}`));
+          const rowEl = elNew('div', 'plarge-row oppb-row');
+          cards.forEach(c => rowEl.append(renderTile(c)));
+          setDiv.append(rowEl);
+          body.append(setDiv);
+        }
+      });
+      if (!any) body.append(elNew('div', 'plarge-empty', 'No property'));
+      if (p.bank.length) {
+        const bank = elNew('div', 'plarge-set');
+        bank.append(elNew('div', 'plarge-head', 'Bank'));
+        const rowEl = elNew('div', 'plarge-row oppb-row');
+        p.bank.slice().sort((a, b) => b.value - a.value).forEach(c => rowEl.append(renderTile(c)));
+        bank.append(rowEl); body.append(bank);
+      }
+      sheet.append(body);
+      const close = elNew('button', 'cta', 'Close');
+      close.addEventListener('click', () => this._closeOverlay());
+      sheet.append(close);
+      root.append(sheet);
+      root.querySelector('.scrim').addEventListener('click', () => this._closeOverlay());
+      root.classList.add('show');
     }
 
     // Each owned set rendered as the reference does: a small stack of mini
@@ -1012,17 +1159,15 @@
         const own = opts && opts.own;
         chunks.forEach((cards, ci) => {
           const complete = cards.length >= req;
-          const pset = elNew('div', 'pset' + (complete ? ' done' : '') + (own ? ' tappable' : ''));
-          const stack = elNew('div', 'pstack');
-          cards.forEach(c => stack.append(this._miniCard(c, color)));
-          pset.append(stack);
-          // Counters removed (#6): the mini-card stack already shows progress, so
-          // only a COMPLETE set gets a label — buildings first, then the ✓ (order
-          // swapped per #4). Incomplete sets show nothing.
+          const light = LIGHT_BANDS.indexOf(color) !== -1;
           const bldg = ci === 0 ? (grp.house ? '🏠' : '') + (grp.hotel ? '🏨' : '') : '';
-          const lbl = complete ? bldg + '✓' : bldg;
-          if (lbl) pset.append(elNew('div', 'pset-lbl', lbl));
-          // Your own sets are tappable to review the rent ladder (#7).
+          const pset = elNew('div', 'pset' + (complete ? ' done' : '') + (own ? ' tappable' : '') + (light ? ' lite' : ''));
+          pset.style.setProperty('--sc', `var(--c-${color})`);
+          pset.dataset.color = color;
+          // Cards a flight can fly from/to (carry the id, hidden pieces of the chip).
+          pset.dataset.cid = cards[0].id;   // where a card of this set flies from / to (_placeEl)
+          const txt = own ? `${shortColor(color)} ${cards.length}/${req}` : `${cards.length}`;
+          pset.append(elNew('span', 'pset-t', esc(txt) + (complete ? ' ✓' : '') + bldg));
           if (own) pset.addEventListener('click', () => this._showSetRent(color));
           container.append(pset);
         });
@@ -1047,7 +1192,7 @@
         `<div class="rl-row"><span>+ Hotel</span><span>+${Deck.HOTEL_RENT_BONUS}M</span></div>`;
       const cur = setRentUI(me.properties, color);
       const sheet = this._sheet(
-        `<h3>${esc(colorLabel(color))} — rent</h3>` +
+        `<h3>${esc(colorLabel(color))} rent</h3>` +
         `<p>You own ${owned}/${REQ[color]}${owned ? ` · charging ${cur}M now` : ''}</p>` +
         `<div class="rent-levels">${rows}${buildRows}</div>` +
         '<button class="cta" id="rl-close">Close</button>');
@@ -1085,7 +1230,7 @@
           body.append(setDiv);
         }
       });
-      if (!any) body.append(elNew('div', 'plarge-empty', 'No properties yet — play property cards to build sets'));
+      if (!any) body.append(elNew('div', 'plarge-empty', 'No properties yet'));
       sheet.append(body);
       const close = elNew('button', 'cta', 'Close');
       close.addEventListener('click', () => this._closeOverlay());
@@ -1129,20 +1274,11 @@
     _renderZoneProps(zone, player) {
       zone.innerHTML = '';
       // Tap the "Properties" header to view your sets enlarged (like the hand).
-      const lbl = elNew('div', 'zlabel zlabel-tap', 'Properties 🔍');
+      const lbl = elNew('div', 'zlabel zlabel-tap', 'Properties');
       lbl.addEventListener('click', () => this._showPropertiesLarge());
       zone.append(lbl);
       this._appendSets(zone, player, { detail: true, own: true });
-      // Free wildcard reassignment (#9): on your turn you may move a placed
-      // wildcard to another of its colors without spending a play.
-      if (this._pendingMove) {
-        const wilds = this._myWilds(player);
-        if (wilds.length) {
-          const btn = elNew('button', 'reassign-btn', '↻ Move wildcard');
-          btn.addEventListener('click', () => this._reassignFlow(wilds));
-          zone.append(btn);
-        }
-      }
+      // Moving a placed wildcard (free, no play used) lives on the top bar's wildcard button.
     }
 
     /** Placed wildcards the human can still re-color (have >1 possible color). */
@@ -1176,18 +1312,19 @@
     _renderTable() {
       const g = this.game;
       this.$('draw-pile').innerHTML =
-        `<div class="cardback"><span>MATT'S</span><span>MONOPOLY</span></div><div class="count">×${g.deck.length}</div>`;
+        `<div class="cardback"><span class="dk">Deck</span><span class="dk dn">${g.deck.length}</span><span class="mm">MATT'S</span><span class="mm">MONOPOLY</span></div><div class="count mm">×${g.deck.length}</div>`;
       const disc = this.$('discard-pile');
       const top = g.discard[g.discard.length - 1];
       disc.innerHTML = '';
       if (top) {
-        const f = renderCardFace(top); f.style.setProperty('--fs', '7.6px'); f.style.cursor = 'default';
+        const f = renderTile(top); f.style.cursor = 'default';
         f.dataset.cid = top.id;
         if (this._landing && this._landing.has(top.id)) f.style.visibility = 'hidden';
         disc.append(f);
         disc.append(elNew('div', 'count', `×${g.discard.length}`));
       } else {
         disc.append(elNew('div', 'empty'));
+        disc.append(elNew('div', 'count', 'Discard'));
       }
     }
 
@@ -1204,7 +1341,7 @@
       const els = this._handEls;
       const n = me.hand.length;
       const before = new Map();
-      els.forEach((el, id) => { if (el.isConnected) before.set(id, el.getBoundingClientRect().left); });
+      els.forEach((el, id) => { if (el.isConnected) { const r = el.getBoundingClientRect(); before.set(id, [r.left, r.top]); } });
       const want = new Set(me.hand.map(c => c.id));
       els.forEach((el, id) => { if (!want.has(id)) { el.remove(); els.delete(id); } });
       Array.from(handEl.children).forEach(ch => { if (!ch.dataset.cid || !els.has(ch.dataset.cid)) ch.remove(); });
@@ -1213,7 +1350,7 @@
       me.hand.forEach((card, i) => {
         let f = els.get(card.id);
         if (!f) {
-          f = renderCardFace(card);
+          f = renderTile(card);
           f.dataset.cid = card.id;
           f.addEventListener('click', () => { if (this._pendingMove) this._openDetail(card.id); });
           els.set(card.id, f);
@@ -1223,40 +1360,25 @@
         cards.push(f);
       });
       if (!n) return;
-      // Keep cards a READABLE size and overlap them into a fan to fit the width
-      // (like the real app) — never shrink the text to illegibility, never
-      // scroll sideways. Each card's left edge (its value pill) stays visible
-      // and tappable; the rightmost card is fully shown.
-      const W = (handEl.clientWidth || Math.min(window.innerWidth, 560)) - 16;
-      const gap = 4, cardEm = 9.2;
-      const fit = (W - (n - 1) * gap) / (n * cardEm);     // size that fits with NO overlap
-      let fs = Math.max(6.6, Math.min(7.4, fit));         // floor 6.6 → overlap instead of shrinking
-      let cardW = cardEm * fs;
-      let total = n * cardW + (n - 1) * gap;
-      let overlap = total > W ? (total - W) / (n - 1) : 0;
-      // Visible left strip per overlapped card = (W - cardW)/(n-1). If a huge
-      // hand makes that too thin to read/tap, ease the size down (to a hard floor).
-      if (n > 1 && overlap > 0 && (W - cardW) / (n - 1) < 22) {
-        cardW = Math.max(cardEm * 5.2, W - 22 * (n - 1));
-        fs = Math.min(7.4, cardW / cardEm);
-        cardW = cardEm * fs;
-        total = n * cardW + (n - 1) * gap;
-        overlap = total > W ? (total - W) / (n - 1) : 0;
-      }
-      cards.forEach((f, i) => {
-        f.style.setProperty('--fs', fs + 'px');
-        f.style.marginLeft = i === 0 ? '0' : (-overlap) + 'px';
-        f.style.zIndex = String(i); // later cards on top so left strips stay tappable
-      });
-      handEl.style.justifyContent = overlap > 0 ? 'flex-start' : 'center';
-      // Cards that stayed but shifted (a neighbour left or arrived) slide over.
+      // A grid of tiles: every card's value, set and name are on screen, nothing overlaps, nothing
+      // scrolls. Columns fit the width (tiles 72px and up); the row height shrinks to fit the
+      // rows left under the board (never under 62px; 54px on a very short phone).
+      const gap = 5, pad = 6;
+      const W = (handEl.clientWidth || Math.min(window.innerWidth, 560)) - pad * 2;
+      const cols = Math.max(2, Math.floor((W + gap) / (72 + gap)));
+      const rows = Math.ceil(n / cols);
+      const maxH = Math.max(112, Math.round(window.innerHeight * 0.27));
+      const rowH = Math.max(window.innerHeight <= 600 ? 54 : 62, Math.min(66, Math.floor((maxH - pad * 2 - (rows - 1) * gap) / rows)));
+      handEl.style.setProperty('--cols', cols);
+      handEl.style.setProperty('--rowh', rowH + 'px');
       if (typeof Element.prototype.animate === 'function') {
         cards.forEach(f => {
           const was = before.get(f.dataset.cid);
-          if (was == null) return;
-          const dx = was - f.getBoundingClientRect().left;
-          if (Math.abs(dx) < 1) return;
-          f.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }],
+          if (!was) return;
+          const r = f.getBoundingClientRect();
+          const dx = was[0] - r.left, dy = was[1] - r.top;
+          if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+          f.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }],
             { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
         });
       }
@@ -1297,19 +1419,25 @@
       const nobodyPaid = collected === 0 && logs.some(l => /nothing to pay/.test(l));
 
       if (move.type === 'rent') {
-        return collected > 0 ? `Collected ${collected}M in rent` : 'Rent — nobody could pay';
+        return collected > 0 ? `Collected ${collected}M in rent` : 'Rent: nobody could pay';
       }
       if (move.type === 'action') {
         switch (this._actionOfMove(move)) {
           case A.SLY_DEAL: {
-            const m = logs.map(l => l.match(/steals (.+?) from/)).find(Boolean);
-            return m ? `Stole ${m[1]}` : 'Stole a property';
+            const m = logs.map(l => l.match(/steals (.+?) from (.+?)\./)).find(Boolean);
+            return m ? `${myName()} took ${m[1]} from ${nameize(m[2])}` : `${myName()} took a property`;
           }
-          case A.FORCED_DEAL: return 'Swapped a property';
-          case A.DEAL_BREAKER: return move.targetColor ? `Took the ${CM[move.targetColor].label} set` : 'Stole a set';
-          case A.DEBT_COLLECTOR: return collected > 0 ? `Collected ${collected}M` : 'Debt — nobody could pay';
-          case A.BIRTHDAY: return collected > 0 ? `Birthday: collected ${collected}M` : 'Birthday — nobody could pay';
-          case A.PASS_GO: return 'Pass Go — drew 2 cards';
+          case A.FORCED_DEAL: {
+            const m = logs.map(l => l.match(/swaps with (.+?): takes (.+?), gives (.+?)\./)).find(Boolean);
+            return m ? `${myName()} took ${m[2]} from ${nameize(m[1])} for ${m[3]}` : `${myName()} swapped a property`;
+          }
+          case A.DEAL_BREAKER: {
+            const m = logs.map(l => l.match(/DEAL BREAKS (.+?)'s (.+?) set/)).find(Boolean);
+            return m ? `${myName()} took ${nameize(m[1])}'s ${m[2]} set` : (move.targetColor ? `${myName()} took the ${CM[move.targetColor].label} set` : `${myName()} took a set`);
+          }
+          case A.DEBT_COLLECTOR: return collected > 0 ? `Collected ${collected}M` : 'Debt: nobody could pay';
+          case A.BIRTHDAY: return collected > 0 ? `Birthday: collected ${collected}M` : 'Birthday: nobody could pay';
+          case A.PASS_GO: return 'Pass Go: drew 2 cards';
           case A.HOUSE: return 'Added a House';
           case A.HOTEL: return 'Added a Hotel';
         }
@@ -1324,16 +1452,18 @@
       const atk = pl.name;
       let beat = null, m;
       for (const l of fresh) {
-        if ((m = l.match(/steals (.+?) from You\b/))) beat = `${atk} played Sly Deal and took your ${m[1]}.`;
-        else if ((m = l.match(/DEAL BREAKS You's (.+?) set/))) beat = `${atk} played Deal Breaker and took your ${m[1]} set!`;
-        else if ((m = l.match(/swaps with You: takes (.+?), gives (.+?)\./))) beat = `${atk} played Forced Deal — took your ${m[1]} and gave you ${m[2]}.`;
+        if ((m = l.match(/steals (.+?) from You\b/))) beat = `${atk} took your ${m[1]}.`;
+        else if ((m = l.match(/DEAL BREAKS You's (.+?) set/))) beat = `${atk} took your ${m[1]} set.`;
+        else if ((m = l.match(/swaps with You: takes (.+?), gives (.+?)\./))) beat = `${atk} played Forced Deal: took your ${m[1]}, gave you ${m[2]}.`;
       }
       if (beat) { await this._flightsLanded(); return this._beat('You were attacked!', beat, this._cardOfMove(mv)); }
       // Charged you (rent/debt/birthday)? You already saw the payment screen.
       const paid = fresh.reduce((s, l) => { const x = l.match(/You pays .+? (\d+)M/); return s + (x ? +x[1] : 0); }, 0);
-      if (paid > 0) { this.toast(`You paid ${paid}M to ${atk}`); return delay(this._aiMs(this.aiDelay)); }
-      this.toast(this._lastLog());
-      return delay(this._aiMs(this.aiDelay));
+      const hold = Math.max(1200, this._aiMs(this.aiDelay));   // an action reads for 1.2 s at any speed
+      if (paid > 0) { this.toast(`${myName()} paid ${paid}M to ${atk}`); return delay(hold); }
+      // The plain play shows on that computer's own panel (kept there until its next turn); no toast
+      // over the piles where the played card lands. The pause is still 1.2 s or more at any speed.
+      return delay(hold);
     }
 
     /** The card an AI move played — now sitting on top of the discard pile. */
@@ -1521,8 +1651,8 @@
         const rCard = me.hand.find(c => c.id === base.cardId);
         const dCard = me.hand.find(c => dbl.doubleCardIds.indexOf(c.id) !== -1);
         this._cardPicker('Double it?', [
-          { cards: [rCard, dCard].filter(Boolean), tag: `${amt * 2}M`, tagColor: base.color, onPick: () => this._resolveMove(dbl) },
-          { cards: [rCard].filter(Boolean), tag: `${amt}M`, tagColor: base.color, onPick: () => this._resolveMove(base) },
+          { cards: [rCard, dCard].filter(Boolean), tag: `Double: ${amt * 2}M`, tagColor: base.color, onPick: () => this._resolveMove(dbl) },
+          { cards: [rCard].filter(Boolean), tag: `Single: ${amt}M`, tagColor: base.color, onPick: () => this._resolveMove(base) },
         ]);
       };
 
@@ -1535,7 +1665,7 @@
           avatar: this.meta[b.targetPlayerId].avatar, tint: this.meta[b.targetPlayerId].tint,
           sub: `pays ${amt}M`, onPick: () => askDouble(b, back),
         }));
-        this._pickPlayerTile('Who pays?', entries, { onBack: back, backLabel: '← Sets' });
+        this._pickPlayerTile('Who pays?', entries, { onBack: back, backLabel: 'Back' });
       };
 
       // Group the base moves by your color set.
@@ -1550,7 +1680,7 @@
           const amt = setRentUI(me.properties, color);
           return {
             cards: me.properties[color].cards.slice(0, REQ[color]),
-            tag: `${amt}M`, tagColor: color,
+            tag: (list.length > 1 ? `One pays ${amt}M` : `Everyone pays ${amt}M`), tagColor: color,
             onPick: () => (list.length > 1 ? pickWho(color, list, showGrid) : askDouble(list[0], showGrid)),
           };
         });
@@ -1701,7 +1831,7 @@
       items.forEach(it => {
         const b = elNew('button', 'cpick' + (it.flag === 'win' ? ' win' : it.flag === 'completes' ? ' completes' : ''));
         const fan = elNew('div', 'cpick-fan');
-        it.cards.forEach(c => { const f = renderCardFace(c); f.style.setProperty('--fs', '10px'); fan.append(f); });
+        it.cards.forEach(c => { const f = renderCardFace(c); f.style.setProperty('--fs', '10.4px'); fan.append(f); });
         b.append(fan);
         if (it.flag) b.append(elNew('div', 'cpick-flag', it.flag === 'win' ? '🏆' : '✓'));
         if (it.tag) {
@@ -1715,7 +1845,7 @@
       sheet.append(row);
       const foot = elNew('div', 'ppick-foot');
       if (opts.onBack) {
-        const back = elNew('button', 'pick ghost', opts.backLabel || '← Back');
+        const back = elNew('button', 'pick ghost', opts.backLabel || 'Back');
         back.addEventListener('click', opts.onBack);
         foot.append(back);
       }
@@ -1769,7 +1899,7 @@
       sheet.append(grid);
       const foot = elNew('div', 'ppick-foot');
       if (opts.onBack) {
-        const back = elNew('button', 'pick ghost', opts.backLabel || '← Back');
+        const back = elNew('button', 'pick ghost', opts.backLabel || 'Back');
         back.addEventListener('click', opts.onBack);
         foot.append(back);
       }
@@ -1806,7 +1936,7 @@
       sheet.append(grid);
       const foot = elNew('div', 'ppick-foot');
       if (opts.onBack) {
-        const back = elNew('button', 'pick ghost', opts.backLabel || '← Back');
+        const back = elNew('button', 'pick ghost', opts.backLabel || 'Back');
         back.addEventListener('click', opts.onBack);
         foot.append(back);
       }
@@ -1890,7 +2020,7 @@
         const unique = this._dedupeMoves(list, (m) => this._propDesc(opp, m.targetCardId));
         const items = unique.map(m => this._cardItem(opp, m.targetCardId,
           this._stealFlag(this._propDesc(opp, m.targetCardId)), () => this._resolveMove(m)));
-        this._cardPicker(opp.name, items, { onBack: back, backLabel: '← Players' });
+        this._cardPicker(opp.name, items, { onBack: back, backLabel: 'Back' });
       });
     }
 
@@ -1910,7 +2040,7 @@
             onPick: () => this._resolveMove(m),
           };
         });
-        this._cardPicker(opp.name, items, { onBack: back, backLabel: '← Players' });
+        this._cardPicker(opp.name, items, { onBack: back, backLabel: 'Back' });
       });
     }
 
@@ -1933,13 +2063,13 @@
         return this._cardItem(opp, group[0].targetCardId, this._stealFlag(pd, true), () =>
           this._forcedDealGive(group, () => this._forcedDealTake(list, opp, back)));
       });
-      this._cardPicker(`Take from ${opp.name}`, items, { onBack: back, backLabel: '← Players' });
+      this._cardPicker(`Take from ${opp.name}`, items, { onBack: back, backLabel: 'Back' });
     }
     _forcedDealGive(moves, back) {
       const me = this._view.me;
       const unique = this._dedupeMoves(moves, (m) => this._propDesc(me, m.myCardId));
       const items = unique.map(m => this._cardItem(me, m.myCardId, null, () => this._resolveMove(m)));
-      this._cardPicker('Give which?', items, { onBack: back, backLabel: '← Back' });
+      this._cardPicker('Give which?', items, { onBack: back, backLabel: 'Back' });
     }
 
     /** Would taking this property complete a set for me / win the game? */
@@ -2017,16 +2147,42 @@
       return sheet;
     }
 
+    /** What the attack on you would take, from the computer's chosen move (display only):
+     *  {text, cards}. Falls back to the card's name when the move is not known. */
+    _atRisk(view, ctx) {
+      const card = ctx.actionCard, m = this._aiMove, me = view.me;
+      const atk = view.opponents.find(o => o.id === ctx.attackerId);
+      if (!m || m.cardId !== card.id) return { text: '', cards: [] };
+      if (card.action === A.DEAL_BREAKER && m.targetColor && me.properties[m.targetColor]) {
+        return { text: `Your ${CM[m.targetColor].label} set`, cards: me.properties[m.targetColor].cards.slice(0, REQ[m.targetColor]) };
+      }
+      if (card.action === A.SLY_DEAL && m.targetCardId != null) {
+        const f = this._cardOf(me, m.targetCardId);
+        if (f) return { text: `Your ${f.card.type === T.PROPERTY_WILD ? 'wildcard' : colorLabel(f.color)}`, cards: [f.card] };
+      }
+      if (card.action === A.FORCED_DEAL && m.targetCardId != null) {
+        const mine = this._cardOf(me, m.targetCardId), theirs = atk && m.myCardId != null ? this._cardOf(atk, m.myCardId) : null;
+        if (mine) return { text: `Your ${mine.card.type === T.PROPERTY_WILD ? 'wildcard' : colorLabel(mine.color)}` + (theirs ? ` for their ${theirs.card.type === T.PROPERTY_WILD ? 'wildcard' : colorLabel(theirs.color)}` : ''), cards: theirs ? [mine.card, theirs.card] : [mine.card] };
+      }
+      return { text: '', cards: [] };
+    }
+
     promptJSN(view, ctx) {
       const card = ctx.actionCard;
       const atkName = this._oppName(view, ctx.attackerId);
+      const mine = ctx.responderRole === 'attacker';
+      const risk = mine ? { text: '', cards: [] } : this._atRisk(view, ctx);
       return new Promise(resolve => {
         const sheet = this._sheet(
-          `<h3>Just Say No?</h3><p>${ctx.responderRole === 'attacker'
-            ? esc(atkName) + ' cancelled your ' + esc(card.name) + '. Counter it?'
-            : esc(atkName) + ' played ' + esc(card.name) + ' against you. Cancel it?'}</p>` +
-          '<div class="row"><button class="opt win" id="jsn-yes">Play Just Say No</button>' +
-          '<button class="opt ghost" id="jsn-no">' + (ctx.responderRole === 'attacker' ? 'Let it cancel' : 'Allow it') + '</button></div>');
+          `<h3>Just Say No?</h3><p>${mine
+            ? esc(atkName) + ' cancelled your ' + esc(card.name)
+            : esc(atkName) + ': ' + esc(card.name) + (risk.text ? '. ' + esc(risk.text) : '')}</p>` +
+          '<div class="beat-card jsn-cards"></div>' +
+          '<div class="row jsn-row"><button class="opt win" id="jsn-yes">Just Say No</button>' +
+          '<button class="opt ghost" id="jsn-no">' + (mine ? 'Let it cancel' : 'Allow it') + '</button></div>');
+        const cardsEl = sheet.querySelector('.jsn-cards');
+        (risk.cards.length ? risk.cards : []).forEach(c => { const f = renderCardFace(c); f.style.setProperty('--fs', '10.4px'); f.style.cursor = 'default'; cardsEl.append(f); });
+        if (!risk.cards.length) cardsEl.remove();
         sheet.querySelector('#jsn-yes').addEventListener('click', () => { this._closeOverlay(); resolve(true); });
         sheet.querySelector('#jsn-no').addEventListener('click', () => { this._closeOverlay(); resolve(false); });
       });
@@ -2066,7 +2222,7 @@
 
         if (!all.length) {
           const sheet = this._sheet(`<h3>You owe ${ctx.amount}M to ${esc(creditor)}</h3>` +
-            '<p>You have nothing on the table — you pay nothing</p>' +
+            '<p>Nothing to pay</p>' +
             '<button class="cta" id="ok">OK</button>' + (opts.jsn ? '<button class="cta ghost-cta" id="ok-jsn">Just Say No instead</button>' : ''));
           sheet.querySelector('#ok').addEventListener('click', () => { this._closeOverlay(); resolve(opts.jsn ? { jsn: false, ids: [] } : []); });
           const jsnAlt = sheet.querySelector('#ok-jsn');
@@ -2097,7 +2253,7 @@
           banner.querySelector('#pay-sub').textContent =
             s > required ? `Overpaying ${s - required}M · no change given`
           : s === required ? 'Tap Pay'
-          : `Tap cards to select · need ${required}M`;
+          : `Need ${required}M`;
         };
         const mkZone = (label, assets, emptyMsg) => {
           scroll.append(elNew('div', 'pay-zlabel', label));
@@ -2117,7 +2273,7 @@
           scroll.append(zone);
         };
         mkZone('Bank', bankAssets, 'No bank cards');
-        mkZone('Properties', propAssets, 'No properties — bank only');
+        mkZone('Properties', propAssets, 'No properties');
 
         // Fixed footer so the controls never float over the board. Just Say No
         // (jsn mode only) sits alongside Pay/Clear - a third, equally-valid choice,
@@ -2151,20 +2307,23 @@
       return new Promise(resolve => {
         const selected = new Set();
         const sheet = this._sheet(
-          `<h3>Discard ${count} card${count === 1 ? '' : 's'}</h3><p>You are over the 7-card limit.</p>` +
-          '<div class="row" id="d-row"></div><button class="cta" id="d-go" disabled>Discard</button>' +
+          `<h3>Discard ${count}</h3>` +
+          '<div class="cpick-row" id="d-row"></div><button class="cta" id="d-go" disabled>Discard</button>' +
           (canBack ? '<button class="cta ghost-cta" id="d-back">Back</button>' : ''));
+        sheet.classList.add('picker');
         const back = sheet.querySelector('#d-back');
         if (back) back.addEventListener('click', () => { this._closeOverlay(); resolve(null); });
         const row = sheet.querySelector('#d-row');
         const go = sheet.querySelector('#d-go');
         const refresh = () => { go.disabled = selected.size !== count; };
         hand.forEach(c => {
-          const b = elNew('button', 'opt', esc(shortName(c)));
+          const b = elNew('button', 'cpick');
+          b.type = 'button';
+          b.append(renderTile(c));
           b.addEventListener('click', () => {
             if (selected.has(c.id)) selected.delete(c.id);
             else { if (selected.size >= count) return; selected.add(c.id); }
-            b.classList.toggle('sel', selected.has(c.id)); refresh();
+            b.classList.toggle('chosen', selected.has(c.id)); refresh();
           });
           row.append(b);
         });
@@ -2212,7 +2371,11 @@
     toast(msg) {
       if (!msg) return;
       const t = this.$('toast');
+      if (this.$('overlay').classList.contains('show') || this.$('card-detail').classList.contains('show')) return;   // never over a sheet
       t.innerHTML = `<div class="msg">${esc(msg)}</div>`;
+      // Over the table strip (between the opponents and your own board), never over the hand.
+      const tb = this.$('table').getBoundingClientRect();
+      if (tb.width) { t.style.left = (tb.left + 8) + 'px'; t.style.width = (tb.width - 16) + 'px'; t.style.top = (tb.top + 2) + 'px'; }
       t.classList.add('show');
       clearTimeout(this._toastT);
       this._toastT = setTimeout(() => t.classList.remove('show'), 2600);
@@ -2237,12 +2400,12 @@
       root.innerHTML =
         '<div class="scrim"></div><div class="win-card">' +
         '<button type="button" class="win-x" id="win-close" aria-label="Close">✕</button>' +
-        `<h1>${w.id === 0 ? 'You Win! 🎉' : esc(w.name) + ' wins'}</h1>` +
+        `<h1>${w.id === 0 ? esc(myName()) + ' wins! 🎉' : esc(w.name) + ' wins'}</h1>` +
         `<p>Winning sets: ${esc(sets)}</p>` +
         `<p class="win-stats">Record: ${s.won}W – ${s.lost}L</p>` +
         '<button class="cta" id="again">' + (window.__bdChallenge && window.__bdChallenge.live() ? 'Retry Challenge' : 'Play Again') + '</button>' +
         '<button class="cta ghost-cta" id="win-stats">View Stats</button>' +
-        '<button class="cta ghost-cta" id="win-hub">← Game Hub</button></div>';
+        '<button class="cta ghost-cta" id="win-hub">Game Hub</button></div>';
       root.querySelector('#again').addEventListener('click', () => this.showSetup());
       root.querySelector('#win-stats').addEventListener('click', () => this.showStats('win'));
       root.querySelector('#win-hub').addEventListener('click', () => this._toHub());
@@ -2251,6 +2414,9 @@
       // overlay - see below), so the X reuses the same "Game Hub" exit.
       root.querySelector('#win-close').addEventListener('click', () => this._toHub());
       root.classList.add('show');
+      // The winner line is one line: shrink it to fit the card, never "wins" alone on row two.
+      try { const h1 = root.querySelector('h1'); h1.style.whiteSpace = 'nowrap'; let fs = parseFloat(getComputedStyle(h1).fontSize);
+        while (h1.scrollWidth > h1.clientWidth && fs > 15) { fs -= 1; h1.style.fontSize = fs + 'px'; } } catch (e) {}
       // The board's bottom "New Game" sits under this overlay (dead tap); hide it
       // so "Play Again" is the single, working restart.
       document.getElementById('app').classList.add('game-over');
@@ -2346,7 +2512,7 @@
       const sheet = this._sheet(
         '<h3>Your Stats</h3><div class="stats-grid">' +
         cell(s.played, 'Played') + cell(s.won, 'Won') + cell(s.lost, 'Lost') + cell(rate + '%', 'Win rate') +
-        '</div><button class="cta" id="stats-back">← Back</button>');
+        '</div><button class="cta" id="stats-back">Back</button>');
       sheet.querySelector('#stats-back').addEventListener('click', () => this._statsBack(origin));
       // THERE IS NO "RESET STATS" BUTTON, and there must not be one again
       // (removed 2026-09-01). It called localStorage.removeItem('bd-stats') with

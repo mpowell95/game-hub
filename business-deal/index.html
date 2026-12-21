@@ -20,7 +20,8 @@
   <div id="app">
     <!-- In-game top bar: quit (left) + settings (right) -->
     <div id="topbar">
-      <button id="quit-btn" class="tb-btn" type="button" aria-label="Quit game">‹</button>
+      <button id="quit-btn" class="tb-btn" type="button" aria-label="Leave">‹</button>
+      <button id="wild-btn" class="tb-btn tb-wild" type="button" hidden>↻ Wildcard</button>
       <button id="settings-btn" class="tb-btn tb-settings" type="button">Settings</button>
     </div>
 
@@ -41,13 +42,15 @@
 
     <!-- You -->
     <div id="me-area">
-      <div id="me-side">
+      <div id="me-head">
         <div id="me-avatar"></div>
-        <div id="me-name">You</div>
+        <div id="me-name"></div>
         <div id="me-stats"></div>
       </div>
-      <div id="me-bank" class="zone" title="Your bank"></div>
-      <div id="me-props" class="zone" title="Your properties"></div>
+      <div id="me-zones">
+        <div id="me-bank" class="zone" title="Your bank"></div>
+        <div id="me-props" class="zone" title="Your properties"></div>
+      </div>
     </div>
 
     <!-- Hand -->

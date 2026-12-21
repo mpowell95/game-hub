@@ -292,7 +292,7 @@ html, body {
   box-shadow: 0 3px 0 rgba(0,0,0,.28); -webkit-tap-highlight-color: transparent;
 }
 .tb-btn:active { transform: translateY(1px); box-shadow: 0 2px 0 rgba(0,0,0,.28); }
-#quit-btn, #setup-back-btn {
+#quit-btn {
   width: 34px; height: 34px; border-radius: 50%; font-size: 22px; line-height: 1;
   display: flex; align-items: center; justify-content: center; padding: 0 2px 3px 0;
   background: linear-gradient(180deg,#ff9a4a,var(--pass));
@@ -611,10 +611,6 @@ html, body {
    replaces the old bottom-of-sheet "Game Hub" button in the setup list.
    Sits in #setup itself (not .sheet) so it's positioned against the corner
    of the screen, same as #quit-btn is during play. */
-#setup-back-btn {
-  position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 12px;
-  z-index: 1;
-}
 
 /* "update available" prompt (shown when a newer service worker has installed) */
 #update-banner {
@@ -937,3 +933,287 @@ html, body {
 .cpick.win .cpick-flag { background: var(--coin); }
 .cpick-tag { font-size: 13px; font-weight: 900; color: #fff; padding: 3px 10px; border-radius: 999px;
   border: 2px solid var(--pick-c, rgba(255,255,255,.5)); background: rgba(0,0,0,.25); white-space: nowrap; }
+
+/* =============================================================================
+ * Setup screen (2026-12-21): Uno's pattern (rows, one open at a time), the light Game Hub
+ * background. docs/mockups/monopoly-deal-setup/setup.html, A.
+ * ===========================================================================*/
+#setup.show { display: block; }
+#setup.confirm { background: none; }
+.bdsu { position: absolute; inset: 0; background: #eef1f6; color: #16243a; font-weight: 700; overflow: hidden;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.bdsu-back { position: absolute; top: calc(var(--gh-st, env(safe-area-inset-top, 0px)) + 4px); left: 8px; z-index: 3;
+  height: 44px; min-width: 44px; padding: 4px 6px; border: 0; background: none; cursor: pointer; color: #16243a; }
+.bdsu-back span { display: flex; align-items: center; height: 36px; padding: 0 13px; border-radius: 10px;
+  font-size: 17px; font-weight: 700; background: rgba(255,255,255,.92); box-shadow: 0 2px 10px rgba(20,40,80,.18); }
+.bdsu-in { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center;
+  padding: calc(var(--gh-st, env(safe-area-inset-top, 0px)) + 52px) 18px 8px; max-width: 460px; margin: 0 auto; }
+.bdsu-art { height: clamp(56px, 11vh, 92px); display: flex; justify-content: center; margin-bottom: 0; }
+.bdsu-art svg { height: 100%; width: auto; }
+.bdsu-title { margin: 0 0 10px; text-align: center; font-size: 32px; font-weight: 900; line-height: 1.1; color: #16243a; text-shadow: none; }
+.bdsu-card { background: #fff; border-radius: 22px; padding: 14px; box-shadow: 0 6px 20px rgba(16,30,54,.14); }
+.bdsu-list { border: 1px solid rgba(16,36,58,.12); border-radius: 16px; overflow: hidden; }
+.bdsu-row + .bdsu-row { border-top: 1px solid rgba(16,36,58,.10); }
+.bdsu-row.open { background: #f6f3ff; }
+.bdsu-row.bd-locked .bdsu-head { opacity: .5; }
+.bdsu-head { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 50px; padding: 0 16px;
+  border: 0; background: none; cursor: pointer; font: inherit; font-size: 17px; font-weight: 700; color: #16243a; text-align: left; }
+.bdsu-val { color: #5b6b82; display: flex; align-items: center; gap: 7px; }
+.bdsu-val .bd-dshape, .bdsu-segbtn .bd-dshape { width: 15px; height: 15px; flex: none; }
+.bdsu-exp { padding: 0 12px 12px; }
+.bdsu-seg { display: flex; background: #e9edf4; border-radius: 999px; padding: 4px; gap: 4px; }
+.bdsu-segbtn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 2px;
+  border: 0; border-radius: 999px; background: none; font: inherit; font-size: 17px; font-weight: 700; color: #5b6b82; cursor: pointer; }
+.bdsu-segbtn.on { background: #fff; color: #16243a; box-shadow: 0 1px 3px rgba(16,30,54,.18); }
+.bdsu-btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 10px; border: 0;
+  border-radius: 14px; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; }
+.bdsu-btn.go { background: #6a4cff; color: #fff; box-shadow: 0 6px 16px rgba(106,76,255,.35); }
+.bdsu-btn.go.bd-cta-challenge { background: #12151c; box-shadow: 0 3px 0 #000; }
+.bdsu-btn.sec { background: #e9edf4; color: #16243a; }
+.bdsu .bd-challenge-note { margin: 0 0 8px; font-size: 15px; }
+.bdsu-ver { text-align: center; font-size: 15px; font-weight: 700; opacity: .55; margin-top: 10px; }
+@media (max-height: 640px) { .bdsu-art { display: none; } .bdsu-title { font-size: 28px; margin-bottom: 8px; } .bdsu-btn { min-height: 48px; margin-top: 8px; } }
+
+/* =============================================================================
+ * Game screen, 2026-12-21 test-play fixes: text 17px body / 15px secondary, 44px taps,
+ * a tile hand (every card's value and name visible), roomy opponent panels, no clipping.
+ * ===========================================================================*/
+:root { --ink-soft: #f1f6ff; }
+#topbar { padding: 4px 8px 2px; gap: 8px; min-height: 48px; }
+#quit-btn { width: 44px; height: 44px; font-size: 28px; padding: 0 2px 4px 0; }
+.tb-settings { min-height: 44px; padding: 0 18px; font-size: 17px; }
+.tb-wild { min-height: 44px; padding: 0 14px; font-size: 17px; border-radius: 16px; background: linear-gradient(180deg,#f5c542,#d49a0c); color: #3d2d00; margin-left: auto; margin-right: 6px; white-space: nowrap; }
+.tb-wild[hidden] { display: none; }
+
+/* opponents: panels never clipped; 3-4 opponents go two across */
+#opponents { display: grid; grid-template-columns: repeat(var(--oc, 2), minmax(0, 1fr)); gap: 5px; padding: 4px 6px 0; min-height: 0; max-height: none; }
+#opponents[data-n="1"] { --oc: 1; }
+#opponents[data-n="2"] { --oc: 2; }
+#opponents[data-n="3"], #opponents[data-n="4"] { --oc: 2; }
+#opponents[data-n="3"] .opp:last-child { grid-column: 1 / -1; }
+.opp { cursor: pointer; overflow: visible; min-width: 0; }
+.opp-head { font-size: 15px; padding: 4px 6px; border-radius: 9px 9px 0 0; gap: 6px; }
+.opp-avatar { width: 28px; height: 28px; font-size: 17px; }
+.opp-name { font-size: 17px; }
+.opp-meta { font-size: 15px; gap: 10px; padding: 3px 7px 0; }
+.opp-bank { font-size: 15px; padding: 1px 8px 1px 3px; }
+.opp-done { color: var(--coin); font-weight: 900; }
+.opp-body { padding: 3px 5px; gap: 4px; overflow: visible; max-height: 64px; overflow: hidden; }
+.opp-empty { font-size: 15px; color: #f1f6ff; opacity: 1; padding: 0 2px; }
+.opp-act { font-size: 15px; font-weight: 800; color: #fff; line-height: 1.12; padding: 2px 7px 5px; min-height: 2.34em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#opponents[data-n="3"] .opp:last-child .opp-act, #opponents[data-n="1"] .opp-act { -webkit-line-clamp: 3; }
+.pset { padding: 2px 7px; min-height: 26px; border-radius: 8px; background: var(--sc); color: #fff; font-size: 15px; font-weight: 900;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.35); text-shadow: 0 1px 1px rgba(0,0,0,.5); gap: 4px; align-items: center; }
+.pset.lite { color: #161616; text-shadow: none; }
+.pset.done { background: var(--sc); box-shadow: 0 0 0 2px var(--coin), 0 0 6px rgba(255,210,63,.7); }
+.pset .pset-t { white-space: nowrap; }
+.pset.tappable { min-height: 34px; }
+.oppb-sum { display: flex; align-items: center; gap: 6px; font-size: 17px; color: #fff; }
+.oppb-row { gap: 6px; }
+.oppb-row .tile { width: 72px; height: 66px; flex: 0 0 auto; }
+
+/* table: piles are tiles, toast has its row */
+#table { padding: 6px 12px; gap: 10px; min-height: 0; flex: 1 1 auto; }
+#draw-pile .cardback, #bd-flight .cardback { width: 72px; height: 56px; border-radius: 9px; gap: 0; }
+#draw-pile .cardback span { font-size: 15px !important; font-weight: 800; letter-spacing: 0; }
+#draw-pile .cardback .dn { font-size: 20px !important; font-weight: 900; }
+#bd-flight .cardback span { display: none; }
+#draw-pile .count, #discard-pile .count { font-size: 15px; color: #fff; margin-top: 3px; white-space: nowrap; }
+#discard-pile { min-width: 72px; min-height: 0; }
+#discard-pile .empty { width: 72px; height: 56px; }
+#discard-pile .tile { width: 72px; height: 56px; }
+#watermark { font-size: 24px; color: rgba(255,255,255,.07); }
+#pass-btn { width: 64px; height: 64px; font-size: 17px; }
+#plays-label { font-size: 15px; color: #fff; }
+#table-right { gap: 4px; }
+#play-dots .dot { width: 11px; height: 11px; }
+
+/* me */
+#me-area { display: flex; flex-direction: column; gap: 3px; padding: 2px 8px 4px; min-height: 0; max-height: none; }
+#me-head { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+#me-avatar { width: 32px; height: 32px; font-size: 18px; border-width: 2px; flex: 0 0 auto; }
+#me-name { font-size: 17px; font-weight: 900; }
+#me-stats { flex-direction: row; font-size: 15px; gap: 12px; margin-left: auto; color: #fff; }
+#me-zones { display: grid; grid-template-columns: 1fr 2fr; gap: 6px; }
+.zone { min-height: 66px; max-height: 96px; }
+.zone .zlabel { font-size: 15px; color: #fff; opacity: 1; font-weight: 800; }
+.zone .zlabel.zlabel-tap { color: #fff; min-height: 24px; }
+.bank-chip { min-width: 34px; height: 30px; font-size: 15px; padding: 0 6px; }
+.coin { font-size: .85em; }
+
+/* hand: a grid of tiles */
+#hand { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: var(--rowh, 56px);
+  gap: 5px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); justify-content: stretch; overflow: hidden; flex: 0 0 auto; }
+.cardface.tile { width: auto; height: auto; font-size: 15px; border-radius: 10px; padding: 3px 5px; display: flex; flex-direction: column;
+  justify-content: flex-start; align-items: flex-start; gap: 0; line-height: 1.05; box-shadow: 0 2px 4px rgba(0,0,0,.4); border-width: 1px;
+  background: #fff; color: #161616; min-width: 0; overflow: hidden; text-align: left; font-weight: 800; }
+#hand .cardface.tile:active { transform: translateY(-2px); }
+.tile .t-v { font-size: 15px; font-weight: 900; background: #fff; color: #141414; border-radius: 6px; padding: 0 5px; line-height: 1.2; box-shadow: 0 1px 2px rgba(0,0,0,.35); align-self: flex-start; }
+.tile .t-name { font-size: 15px; font-weight: 900; line-height: 1.05; margin-top: 2px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.tile.t-prop:not(.t-dark) .t-name, .tile.t-wild .t-name, .tile.t-rent .t-name { text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.tile .t-two { display: flex; flex-direction: column; font-size: 15px; font-weight: 900; line-height: 1.05; text-shadow: 0 1px 2px rgba(0,0,0,.65); color: #fff; }
+.tile .t-two b { font-weight: 900; }
+.tile.t-money { align-items: center; justify-content: center; }
+.tile .t-big { font-size: 24px; font-weight: 900; line-height: 1; }
+.tile.t-money.m4, .tile.t-money.m5, .tile.t-money.m10 { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.tile.t-any { background: linear-gradient(150deg,#e23b9a,#f08a1d,#f6cf2e,#2faa5d,#1f3a93); color: #fff; justify-content: center; }
+.tile.t-act { background: linear-gradient(160deg,#e7d8c5,#cdb79c); }
+.tile.act-deal_breaker, .tile.act-sly_deal, .tile.act-forced_deal { background: linear-gradient(160deg,#cbb6ea,#a884d6); }
+.tile.act-birthday, .tile.act-debt_collector { background: linear-gradient(160deg,#f1cfb2,#dba985); }
+.tile.act-house, .tile.act-hotel { background: linear-gradient(160deg,#bcd6c6,#97b7a4); }
+.tile.act-just_say_no { background: linear-gradient(160deg,#f2b6b2,#db8a84); }
+.tile.t-rent { background-color: #e7d8c5; }
+
+/* card faces in sheets: the key facts read at 15px+ */
+.cardface .c-head-label { font-size: .82em; }
+.cardface .a-name .pre { font-size: 1.12em; }
+.cardface .a-desc { font-size: .85em; }
+.cardface .a-desc small { font-size: .95em; }
+#card-detail .cardface { --fs: 20px; }
+.act-btn { min-width: 56px; min-height: 44px; }
+.act-btn .lbl { font-size: 15px; }
+.detail-note { font-size: 17px; }
+
+/* sheets */
+.sheet h3 { font-size: 22px; }
+.sheet p { font-size: 17px; color: #fff; }
+.opt { font-size: 17px; min-height: 48px; }
+.cta { font-size: 17px; min-height: 48px; }
+.pick { font-size: 17px; min-height: 48px; }
+.menu-item { min-height: 52px; }
+.menu-item .mi-t { font-size: 17px; }
+.menu-item .mi-s { font-size: 15px; color: #b3261e; font-weight: 800; }
+.pace-row .pace-lbl { font-size: 15px; opacity: 1; color: #fff; }
+.count-btn.pace { min-height: 48px; font-size: 17px; }
+.rent-levels .rl-row { font-size: 17px; }
+.plarge-head { font-size: 17px; }
+.plarge-empty { font-size: 15px; color: #fff; }
+.sheet.props-large .plarge-row .cardface { --fs: 10.4px; }
+.swatch .sw-name { font-size: 17px; }
+.swatch .sw-tag { font-size: 15px; }
+.cpick-row { gap: 12px 10px; }
+.cpick-fan { flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cpick-fan .cardface + .cardface { margin-left: 0; box-shadow: 0 .3em .6em rgba(0,0,0,.4); }
+.cpick-tag { font-size: 15px; }
+.cpick .tile { width: 78px; height: 64px; }
+.cpick.chosen { box-shadow: 0 0 0 3px var(--coin); }
+.cpick:has(.tile) { min-width: 44px; min-height: 44px; }
+.ppick-foot .pick, .ppick-foot { min-height: 48px; }
+.plr .plr-name { font-size: 17px; }
+.plr .plr-sub { font-size: 15px; }
+.plr { min-height: 56px; }
+.jsn-row .opt { flex: 1 1 140px; min-height: 52px; }
+.jsn-cards { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.beat-card { gap: 10px; }
+
+/* pay screen */
+.pay-banner .main { font-size: 20px; }
+.pay-banner .sub { font-size: 17px; opacity: 1; }
+.pay-jsn-context { font-size: 17px; }
+.pay-zlabel { font-size: 17px; }
+.pay-zone .zempty { font-size: 15px; opacity: 1; }
+.pay-card .cardface { --fs: 10.4px; }
+.pay-scroll .pay-source { --fs: 10.4px; }
+.pay-card .breaks-tag { font-size: 15px; bottom: -18px; }
+.pay-card.breaks { margin-bottom: 20px; }
+.pay-go, .pay-clear, .pay-jsn { min-height: 48px; font-size: 17px; padding: 0 20px; }
+.pay-go:disabled { background: #50647e; opacity: 1; color: #e8eefb; }
+.pay-selected { font-size: 17px; }
+.pay-footer { flex-wrap: wrap; }
+
+/* toast: over the table strip, 17px, one line of room */
+#toast { position: fixed; transform: none; max-width: none; z-index: 45; }
+#toast .msg { font-size: 17px; padding: 8px 14px; line-height: 1.15; }
+
+/* win screen */
+#winner h1 { font-size: clamp(22px, 8vw, 34px); line-height: 1.1; }
+#winner p { font-size: 17px; color: #fff; }
+.win-card .cta { margin-top: 12px; }
+.win-x { width: 44px; height: 44px; top: -52px; right: 0; font-size: 20px; }
+.stat-l { font-size: 15px; color: #fff; }
+.credits-sub { font-size: 17px; }
+#update-banner { font-size: 17px; }
+#hand { padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); gap: 5px; }
+.cardface.tile { padding: 3px 3px 3px 4px; }
+.tile .t-name, .tile .t-two { letter-spacing: -.04em; }
+.zone { min-height: 58px; padding: 3px 4px; }
+#me-head { min-height: 30px; }
+#me-avatar { width: 28px; height: 28px; font-size: 16px; }
+@media (max-height: 700px) {
+  #topbar { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+  #opponents[data-n="3"] .opp-head, #opponents[data-n="4"] .opp-head { padding: 2px 5px; }
+  #opponents[data-n="3"] .opp-avatar, #opponents[data-n="4"] .opp-avatar { width: 26px; height: 26px; font-size: 15px; }
+  #opponents[data-n="3"] .opp-name, #opponents[data-n="4"] .opp-name { font-size: 16px; }
+  #opponents[data-n="3"] .opp-meta, #opponents[data-n="4"] .opp-meta { padding-top: 1px; }
+  #opponents[data-n="3"] .opp-act, #opponents[data-n="4"] .opp-act { padding-bottom: 3px; }
+  #table { padding: 2px 12px; }
+}
+@media (max-height: 700px) {
+  #table { gap: 8px; padding: 2px 8px; }
+  #table-right { flex-direction: row; align-items: center; gap: 8px; }
+  #pass-btn { width: 52px; height: 52px; font-size: 15px; box-shadow: 0 3px 0 var(--pass-edge); }
+  #play-dots { display: none; }
+  #plays-label { font-size: 17px; font-weight: 900; min-width: 60px; }
+}
+.tile .t-row { display: flex; align-items: center; gap: 3px; }
+.tile .t-tag { font-size: 15px; font-weight: 900; text-shadow: 0 1px 2px rgba(0,0,0,.6); color: #fff; letter-spacing: -.04em; }
+.tile.t-rent .t-tag { color: #fff; }
+.tile .t-two { margin-top: 1px; }
+.coin { font-size: 15px; }
+.opp-avatar { font-size: 15px; }
+.cardface.tile { padding: 3px 2px 3px 3px; }
+.tile .t-v { padding: 0 3px; }
+.tile .t-row { gap: 2px; }
+.cpick-flag { font-size: 15px; }
+.opp-meta { flex-wrap: nowrap; white-space: nowrap; gap: 6px; }
+.opp-bank, .opp-hand { white-space: nowrap; flex: 0 0 auto; }
+@media (max-height: 700px) { #opponents:not([data-n="1"]):not([data-n="2"]) .opp-done { display: none; } }
+.pay-scroll > * { flex-shrink: 0; }
+.pay-zone { align-items: flex-start; }
+.pay-footer { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 8px; }
+.pay-actions { flex-wrap: nowrap; gap: 8px; }
+.pay-go, .pay-clear, .pay-jsn { flex: 1 1 0; padding: 0 8px; white-space: nowrap; }
+.pay-selected { text-align: center; }
+
+/* --- the session's own check of the above (2026-12-21) --- */
+/* Money tiles wear their bill's colour, dark ink: 4M/5M/10M were white on white. */
+.tile.t-money, .tile.t-money.m4, .tile.t-money.m5, .tile.t-money.m10 { color: #161616; text-shadow: none; }
+.tile.t-money.m1 { background: #e6d3a3; }
+.tile.t-money.m2 { background: #b5dba6; }
+.tile.t-money.m3 { background: #a9dccb; }
+.tile.t-money.m4 { background: #f2a9cf; }
+.tile.t-money.m5 { background: #c9b2ee; }
+.tile.t-money.m10 { background: #f7a552; }
+.tile.t-rentany .t-tag, .tile.t-rentany .t-two { color: #161616; text-shadow: none; }
+/* The last line of an action never shows half a third row in its padding. */
+.opp-act { padding-bottom: 0; margin-bottom: 5px; }
+.bdsu-segbtn { flex: 1 1 auto; }
+#winner p { text-wrap: balance; }
+#draw-pile .mm { display: none; }
+@media (min-height: 701px) {
+  .zone { max-height: 164px; }
+  #draw-pile .dk { display: none; }
+  #draw-pile .mm { display: block; }
+  #draw-pile .cardback { width: 96px; height: 62px; }
+}
+/* Short phones, 3-4 opponents: one row of sets and one line of action (the sets were hidden). */
+@media (max-height: 700px) {
+  #opponents[data-n="3"] .opp-body, #opponents[data-n="4"] .opp-body { padding: 2px 5px; height: 28px; max-height: 28px; }
+  #opponents[data-n="3"] .pset, #opponents[data-n="4"] .pset { padding: 0 5px; min-height: 22px; gap: 2px; }
+  #opponents[data-n="3"] .opp .opp-act, #opponents[data-n="4"] .opp .opp-act { display: block; white-space: nowrap; text-overflow: ellipsis; min-height: 1.15em; margin-bottom: 3px; }
+}
+/* Your own sets: two rows fit a short phone's zone, three across on a wide one. */
+.zone .zlabel.zlabel-tap { min-height: 20px; }
+.pset.tappable { min-height: 30px; padding: 0 6px; }
+@media (max-height: 600px) {
+  #opponents[data-n="3"] .opp-body, #opponents[data-n="4"] .opp-body { display: none; }
+  .cardface.tile, .tile .t-name, .tile .t-two { line-height: 1; }
+  .tile .t-name { margin-top: 0; }
+}
+@media (max-width: 350px) {
+  .bdsu-in { padding-left: 10px; padding-right: 10px; }
+  .bdsu-card { padding: 10px; }
+  .bdsu-exp { padding: 0 6px 10px; }
+  .bdsu-segbtn .bd-dshape { width: 13px; height: 13px; }
+}
