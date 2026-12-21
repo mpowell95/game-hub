@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1779;
-const CACHE = 'game-hub-v1779';
+const CACHE = 'game-hub-v1780';
 
 const ASSETS = [
   './',
@@ -1908,14 +1908,23 @@ const STATIC_RE = /\.(webp|png|jpe?g|gif|svg|woff2?|ttf)$/i;
 // Held-back file pathname -> its hub id (the LIVE_HELD check in the fetch handler).
 const HELD_PATH_OWNER = new Map([...HELD_BACK_OWNER].map(([p, id]) => [new URL(p, self.location.href).pathname, id]));
 const DEV_FRESH_PATHS = new Set([...HELD_BACK_OWNER.keys()].map((p) => new URL(p, self.location.href).pathname));
-// A LAZY file from an OLDER cache is used only if that cache recorded the SAME content hash for it
-// (2026-12-03, Bay Club's course: in the minutes after a deploy, before the warm has carried
-// unchanged files across, an older generation may hold the previous version of a file that just
-// changed; handing that out paired an old course with a new scorecard). Pathname -> manifest key.
-const LAZY_PATHS = new Map(LAZY.map((p) => [new URL(p, self.location.href).pathname, p]));
-async function olderSameLazy(req, pathname) {
-  const key = LAZY_PATHS.get(pathname);
-  const want = key && REST_MANIFEST[key];
+// A file from an OLDER cache is used only if that cache recorded the SAME content hash for it: every
+// listed file since 2026-12-21, LAZY ones since 2026-12-03. Until the warm reaches a changed file, the
+// older copy is the previous build's, and a new module beside an old one it imports fails to load
+// (Battleship, Ana's iPhone, v1272). A changed file is fetched instead. [docs/SW-NOTES.md #35]
+const ASSET_KEYS = new Map([...REST, ...SHELL].map((p) => [new URL(p, self.location.href).pathname, p]));
+const _olderManifests = new Map();   // cache name -> its manifest, read once per worker life
+async function olderManifest(name, cache) {
+  if (_olderManifests.has(name)) return _olderManifests.get(name);
+  const m = await cache.match(MANIFEST_KEY);
+  const man = m ? await m.json() : null;
+  if (man) _olderManifests.set(name, man);
+  return man;
+}
+async function olderSame(req, pathname) {
+  const key = ASSET_KEYS.get(pathname);
+  if (!key) return caches.match(req, { ignoreSearch: true });   // not a listed file: no hash to compare
+  const want = REST_MANIFEST[key];
   if (!want) return null;
   for (const k of await caches.keys()) {
     if (k === CACHE || !k.startsWith('game-hub-')) continue;
@@ -1923,8 +1932,7 @@ async function olderSameLazy(req, pathname) {
       const c = await caches.open(k);
       const res = await c.match(req, { ignoreSearch: true });
       if (!res) continue;
-      const m = await c.match(MANIFEST_KEY);
-      const man = m ? await m.json() : null;
+      const man = await olderManifest(k, c);
       if (man && man[key] === want) return res;
     } catch { /* unreadable: not trusted */ }
   }
@@ -1969,13 +1977,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cur = await caches.open(CACHE);
       const cached = (await cur.match(req, { ignoreSearch: true }))
-        || (LAZY_PATHS.has(url.pathname) ? await olderSameLazy(req, url.pathname) : await caches.match(req, { ignoreSearch: true }));
+        || (await olderSame(req, url.pathname));
       if (cached) return cached;
       try {
         // `cache: 'reload'` is LOAD-BEARING, for the same reason it is on the network-first path [docs/SW-NOTES.md #32]
         const res = await fetch(new Request(req, { cache: 'reload' }));
-        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-        return res;
+        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); return res; }
+        // An error page (a deploy being swapped in) is worse than an older copy, as is no network at all.
+        return (await caches.match(req, { ignoreSearch: true })) || res;
       } catch (err) {
         const fallback = await caches.match(req, { ignoreSearch: true });
         if (fallback) return fallback;
