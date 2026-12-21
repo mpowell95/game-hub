@@ -2479,7 +2479,10 @@ export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball
     const poleH = 30;
     const w = 22 + (String(m.n).length - 1) * 9;
     const right = [gx + 1, gy - poleH + 1, w, 19];
-    const left = hits(right) && !hits([gx - 1 - w, gy - poleH + 1, w, 19]);
+    // ...and one that would run off the right edge flies left (2026-12-21, the Worcester map fitted to the course).
+    const leftBox = [gx - 1 - w, gy - poleH + 1, w, 19];
+    const offRight = right[0] + right[2] > viewW - 2 && leftBox[0] >= 2;
+    const left = (offRight && !hits(leftBox)) || (hits(right) && !hits(leftBox));
     const box = drawFlagstick(ctx, gx, gy, poleH, m.n, { left, cloth: tiled.pal.pin, pole: tiled.pal.pinPole });
     cloths.push(box);
     spots.push({ i, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2, box });
