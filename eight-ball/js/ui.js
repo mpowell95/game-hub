@@ -14,7 +14,7 @@
 import { exposeSeam } from '../../js/seams.js';
 import {
   RULES_NOW, newMatch, validMatch, step, atRest, freeze, settle, begin, play, nextRack, runToRest, maxShotSteps,
-  aimContact, rayStop, canPlace, nearestPlace, onEight, needCall, targetsOf, cloneBalls, ballsOf,
+  aimContact, rayStop, canPlace, nearestPlace, placeSpot, onEight, needCall, targetsOf, cloneBalls, ballsOf,
   seatsOf, CUE, R, W, H, DT, HEAD_Y, POCKETS, RACK_OPTIONS, MODES, TABLE_NOW, TB, useTable, tableOf,
 } from './engine.js';
 import { planShot, seededRng, DIFFS } from './ai.js';
@@ -916,14 +916,11 @@ class PoolUI {
     if (m.inHand && Number.isFinite(raw.x)) {
       // The cue ball's spot, ROUNDED, must still be a legal spot (rounding can nudge a ball placed
       // right against another a hair into it, and every replay would then refuse the shot).
-      const r3 = (v) => Math.round(v * 1000) / 1000;
-      const kitchen = m.inHand === 'kitchen';
-      let x = r3(raw.x), y = r3(raw.y);
-      for (let k = 0; k < 24 && !canPlace(m, x, y, kitchen); k++) {
-        const p = nearestPlace(m, x + (k ? 0.02 * k : 0), y, kitchen);
-        x = r3(p.x); y = r3(p.y);
-      }
-      shot.x = x; shot.y = y;
+      // `placeSpot` rounds each way and nudges toward the middle (rounding a ball on the rail used
+      // to push it into the rail: every shot refused, 2026-12-21).
+      const p = placeSpot(m, raw.x, raw.y, m.inHand === 'kitchen');
+      if (p) { shot.x = p.x; shot.y = p.y; }
+      else { const r3 = (v) => Math.round(v * 1000) / 1000; shot.x = r3(raw.x); shot.y = r3(raw.y); }
     }
     if (Number.isInteger(raw.c) && raw.c >= 0) shot.c = raw.c;
     // The first shot of the match, whoever takes it, makes quitting a loss (2026-10-29, second pass,
