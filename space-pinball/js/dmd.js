@@ -3,7 +3,7 @@
 // table's call-outs (JACKPOT, MULTIBALL...) and the end-of-ball bonus count. It redraws only when its
 // dots change.
 
-import { MISSIONS, BONUS_LINE, BONUS_SKIP } from './game.js';
+import { MISSIONS, BONUS_LINE } from './game.js';
 
 const COLS = 128, ROWS = 32;
 const F = {
@@ -26,6 +26,16 @@ const NARROW = { ',': [2, 3], '.': [2, 3], '!': [2, 3], ':': [2, 3], "'": [2, 4]
 
 function plain(s) {
   return String(s).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+/** Each letter and its accent (2026-12-21: Spanish read "MISION"): [base, mark], mark = 'acute' | 'tilde' | 'umlaut' | ''. */
+function marked(s) {
+  const out = [];
+  for (const ch of String(s).toUpperCase().normalize('NFC')) {
+    const d = ch.normalize('NFD');
+    const mk = d.includes('́') ? 'acute' : d.includes('̃') ? 'tilde' : d.includes('̈') ? 'umlaut' : '';
+    out.push([d.replace(/[̀-ͯ]/g, '')[0] || ch, mk]);
+  }
+  return out;
 }
 function glyphCols(ch) {
   const n = NARROW[ch];
@@ -66,7 +76,7 @@ export function createDmd(canvas) {
   function dot(x, y, v = 2) { if (x >= 0 && x < COLS && y >= 0 && y < ROWS) buf[y * COLS + x] = Math.max(buf[y * COLS + x], v); }
   function text(s, x, y, k = 1, v = 2) {
     let cx = x;
-    for (const ch of plain(s)) {
+    for (const [ch, mk] of marked(s)) {
       const rows = F[ch] || F['?'];
       const [a, b] = glyphCols(ch);
       for (let r = 0; r < 7; r++) {
@@ -74,6 +84,9 @@ export function createDmd(canvas) {
           if (rows[r] & (1 << (4 - c))) for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) dot(cx + (c - a) * k + dx, y + r * k + dy, v);
         }
       }
+      // the accent sits on the row above the letter
+      const cols = mk === 'acute' ? [2, 3] : mk === 'tilde' ? [1, 2, 3] : mk === 'umlaut' ? [1, 3] : [];
+      for (const c of cols) for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) dot(cx + (c - a) * k + dx, y - k + dy, v);
       cx += (b - a + 1) * k + k;
     }
     return cx;
@@ -87,7 +100,9 @@ export function createDmd(canvas) {
     const mc = G.missions && G.missions.cur;
     if (mc) {
       // a mission running: its name and the seconds left, in place of the ball and multiplier
-      const line = tr(MISSIONS[mc.i].name) + '  ' + Math.max(0, Math.ceil(mc.t));
+      // its name, how many of its goal are made, and the seconds left (2026-12-21: the goal was never shown)
+      const def = MISSIONS[mc.i];
+      const line = tr(def.name) + ' ' + Math.min(mc.n, def.goal) + '/' + def.goal + ' ' + Math.max(0, Math.ceil(mc.t));
       center(line, 1, 1, Math.ceil(mc.t) <= 5 && Math.floor(attractT * 4) % 2 ? 1 : 2);
     } else if (G.nova) center('SUPERNOVA', 1, 1, Math.floor(attractT * 6) % 2 ? 1 : 2);
     else {
@@ -102,8 +117,8 @@ export function createDmd(canvas) {
   }
   function messageScreen(m, tr) {
     const tt = m.t;
-    const big = plain(tr(m.text));
-    const sub = m.sub ? plain(tr(m.sub)) : '';
+    const big = String(tr(m.text)).toUpperCase();
+    const sub = m.sub ? String(tr(m.sub)).toUpperCase() : '';
     const blink = m.flash && Math.floor(tt * 8) % 2 === 1;
     // big words: one line if it fits at x2, else two lines
     const words = big.split(' ');
@@ -131,7 +146,7 @@ export function createDmd(canvas) {
       const [name, v] = B.lines[i];
       center(tr('dmd_' + name.toLowerCase()), 2, 2, 2);
       center(fmt(v), 18, 2, 2);
-    } else if (t < BONUS_SKIP) {
+    } else if (t < B.skip) {
       center(tr('dmd_bonus') + ' ' + fmt(B.base), 2, 1, 2);
       center('X ' + B.mult, 14, 2, 2);
     } else {
