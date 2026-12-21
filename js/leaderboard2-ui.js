@@ -811,10 +811,11 @@ function meHTML() {
       ${art(baseOf(x.game))}<span class="lb2-grow"><span class="lb2-t1">${esc(mkTitle(x.game))}</span><span class="lb2-t2">${medal(1, 'xs')}${esc(x.takenBy.join(', '))} · ${esc(day(x.at))}</span></span>
       <span class="lb2-right">${placeHTML(defPlace(x.game, _meKey))}</span>${CHEV}</button>`).join('')}</div>` : '';
   // Narrowest margin (admin devices only): each gold held, the person right behind it and what they need to take it,
-  // closest first; a tie for gold first of all.
+  // closest first; a tie for gold first of all. The name on one line, the gap on the line under it, neither ever
+  // wrapping (2026-12-21, Matt: "You know how much I hate random text wrapping. Put the points/whatever below the name").
   const narrow = R.narrow.length ? `<div class="lb2-card">${R.narrow.map((x) => `<button type="button" class="lb2-row lb2-close" data-act="game" data-game="${esc(x.id)}"${langAttr(x.lang)}>
       ${art(x.id)}<span class="lb2-grow"><span class="lb2-t1">${esc(mkTitle(mkOf(x.id, x.lang)))}</span>
-      <span class="lb2-t2 lb2-need num">${x.tied ? esc(t2('lb2_tied_with', { name: nameOf(x.runner) })) : `${medal(Math.min(3, x.rank || 2), 'xs')}${esc(nameOf(x.runner))}${x.need ? ` · ${needLine(x)}` : ''}`}</span></span>
+      ${x.tied ? `<span class="lb2-t2 lb2-need num">${esc(t2('lb2_tied_with', { name: nameOf(x.runner) }))}</span>` : `<span class="lb2-t2 lb2-nrw">${medal(Math.min(3, x.rank || 2), 'xs')}<span class="lb2-nmt">${esc(nameOf(x.runner))}</span></span>${x.need ? `<span class="lb2-t2 lb2-need lb2-need1 num">${needLine(x)}</span>` : ''}`}</span>
       <span class="lb2-right">${med(1, x.tied, 'sm')}</span>${CHEV}</button>`).join('')}</div>` : '';
   // Which list: the one picked last; else the first that has rows (Golds, Lost, Closest); else Golds.
   const L = meLists();
@@ -1618,6 +1619,9 @@ html[lang="es"] .lb2-bar.lb2-bar-big h1{font-size:24px}
 .lb2-need{display:block;color:var(--l2-text);white-space:normal;overflow:visible}
 .lb2-need b{font-weight:800;color:var(--l2-gold)}
 .lb2-need .lb2-shape{--sh:14px;margin:0 4px 0 1px}
+.lb2-nrw{display:flex;align-items:center;min-width:0}
+.lb2-nrw .lb2-nmt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb2-need1{white-space:nowrap;margin-top:2px}
 .lb2-close .lb2-vsr .lb2-nmt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lb2-frow{display:flex;gap:8px;align-items:stretch}
 .lb2-catpick{position:relative;flex:1;min-width:0;min-height:44px;border-radius:12px;background:var(--l2-seg);display:flex;align-items:center;gap:8px;padding:0 36px 0 14px;font-size:15px;font-weight:600;color:var(--l2-text)}
