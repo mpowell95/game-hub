@@ -424,7 +424,7 @@ export function clubTier(club) {
 export const ZONE_POWER_PUTTER = 0.55;
 
 export function swingZone(club) {
-  if (club && club.id === 'powerputter') return ZONE_POWER_PUTTER;
+  // The power putter's narrower band (ZONE_POWER_PUTTER) is gone (2026-12-21, no penalty for length): a putter's band.
   const tier = clubTier(club);
   if (tier === 'putter') return 1;
   if (tier === 'woods') return ZONE_WOODS;

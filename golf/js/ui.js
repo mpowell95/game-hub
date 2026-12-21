@@ -2121,7 +2121,7 @@ class GolfGame {
       // THE PUTTER HAS ITS OWN ACCURACY. See puttMishit's header in swing.js: the old
       // `m.deg * 0.25` could not miss a cup that captures at a fixed 0.30 yds, and the green band
       // carried no pace error at all, so every putt inside 30 ft went in.
-      const pm = puttMishit(barPosOf(pos), zone, this._activeClub());
+      const pm = puttMishit(barPosOf(pos), zone, this._activeClub(), this._distToPin() * FT_PER_YD);
       spec = {
         type: 'putt', aimRad: this.aimRad + pm.deg * DEG,
         power: Math.max(0, Math.min(1, power * pm.paceMul)),

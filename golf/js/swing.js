@@ -454,13 +454,22 @@ export const PUTT_PACE = 0.06;
 /** How much worse the POWER putter's line and pace are than the putter's, on the same strike.
  *  2.5x the line error and 2x the pace error, on top of its narrower green band (clubs.js,
  *  ZONE_POWER_PUTTER): from 75 ft a well-struck one still gets close; a sloppy one does not. */
-export const POWER_PUTT_LINE_MUL = 2.5;
-export const POWER_PUTT_PACE_MUL = 2.0;
+// NO PENALTY FOR LENGTH (2026-12-21, Matt: "I don't like the rigging of putts"; then, choosing between "the tap still
+// matters" and "right aim and speed drops": the tap still matters, the same way at every distance). The power putter's
+// own penalties (2.5x line, 2x pace, a narrower band) are gone: it is a putter that reaches further, nothing else.
+export const POWER_PUTT_LINE_MUL = 1;
+export const POWER_PUTT_PACE_MUL = 1;
+/** Past PUTT_EVEN_FT a tap misses by the SAME distance at the hole, and the same feet of pace, as it does from
+ *  PUTT_EVEN_FT (the line error was an angle, so the same tap missed 2.25x further at 45 ft than at 20). Shorter putts
+ *  are unchanged. At 20 ft a tap near the middle of the green band drops and one near its edge misses, so that is how
+ *  every longer putt plays too: reading the break and setting the pace are the only things length adds. */
+export const PUTT_EVEN_FT = 20;
+export function puttEvenK(ft) { return ft > PUTT_EVEN_FT ? PUTT_EVEN_FT / ft : 1; }
 
-export function puttMishit(barPos, zone = 1, club = null) {
-  const power = !!(club && club.id === 'powerputter');
-  const lineMul = power ? POWER_PUTT_LINE_MUL : 1;
-  const paceMul = power ? POWER_PUTT_PACE_MUL : 1;
+export function puttMishit(barPos, zone = 1, club = null, ft = 0) {
+  const k = puttEvenK(ft);
+  const lineMul = POWER_PUTT_LINE_MUL * k;
+  const paceMul = POWER_PUTT_PACE_MUL * k;
   const m = classicMishit(barPos, 1, zone, 1, 0);
   const signed = (barPos - 0.5) * 2;
   const off = Math.min(1, Math.abs(signed));
