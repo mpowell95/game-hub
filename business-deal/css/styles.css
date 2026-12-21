@@ -1144,7 +1144,7 @@ html, body {
 @media (max-height: 700px) {
   #topbar { min-height: 44px; padding-top: 0; padding-bottom: 0; }
   #opponents[data-n="3"] .opp-head, #opponents[data-n="4"] .opp-head { padding: 2px 5px; }
-  #opponents[data-n="3"] .opp-avatar, #opponents[data-n="4"] .opp-avatar { width: 24px; height: 24px; font-size: 14px; }
+  #opponents[data-n="3"] .opp-avatar, #opponents[data-n="4"] .opp-avatar { width: 26px; height: 26px; font-size: 15px; }
   #opponents[data-n="3"] .opp-name, #opponents[data-n="4"] .opp-name { font-size: 16px; }
   #opponents[data-n="3"] .opp-meta, #opponents[data-n="4"] .opp-meta { padding-top: 1px; }
   #opponents[data-n="3"] .opp-act, #opponents[data-n="4"] .opp-act { padding-bottom: 3px; }
@@ -1170,3 +1170,9 @@ html, body {
 .opp-meta { flex-wrap: nowrap; white-space: nowrap; gap: 6px; }
 .opp-bank, .opp-hand { white-space: nowrap; flex: 0 0 auto; }
 @media (max-height: 700px) { #opponents:not([data-n="1"]):not([data-n="2"]) .opp-done { display: none; } }
+.pay-scroll > * { flex-shrink: 0; }
+.pay-zone { align-items: flex-start; }
+.pay-footer { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 8px; }
+.pay-actions { flex-wrap: nowrap; gap: 8px; }
+.pay-go, .pay-clear, .pay-jsn { flex: 1 1 0; padding: 0 8px; white-space: nowrap; }
+.pay-selected { text-align: center; }
