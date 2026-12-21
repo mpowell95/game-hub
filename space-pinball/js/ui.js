@@ -81,7 +81,7 @@ function helpSVG() {
     <circle cx="258" cy="178" r="9" fill="#000" stroke="#aab3c7" stroke-width="2.5"/>
     ${lab(278, 158, 'help_scoop', 'end')}
     <g><circle cx="112" cy="252" r="6" fill="#28e6ff"/><circle cx="128" cy="252" r="6" fill="#ffb020"/><circle cx="144" cy="252" r="6" fill="#ff3648"/><circle cx="160" cy="252" r="6" fill="#aa6eff"/><circle cx="176" cy="252" r="6" fill="#ffd63c"/></g>
-    ${lab(144, 274, 'help_planets', 'middle')}
+    ${lab(102, 274, 'help_planets')}
     <path d="M44 250 L44 130" stroke="#ff3cdc" stroke-width="3" fill="none"/>
     <path d="M28 120 L44 100 L60 120" stroke="#28e6ff" stroke-width="3" fill="none"/>
     ${lab(52, 228, 'help_orbit')}
@@ -321,6 +321,7 @@ class PinballUI {
     this.game.start(this.settings.difficulty);
     this._runBest = bestFor(this.settings.difficulty);
     this.hints.hidden = !!this.settings.helped;
+    this.hints.classList.remove('is-pull', 'is-flip');
     this._start();
   }
   _pause() {
@@ -330,6 +331,7 @@ class PinballUI {
     this._showOnly('pause');
   }
   _resume() {
+    this._coverPaused = false;
     if (this.screen !== 'paused') return;
     this.screen = 'game';
     this._showOnly(null);
@@ -431,12 +433,16 @@ class PinballUI {
   _zone(clientX) {
     const r = this.root.getBoundingClientRect();
     const right = clientX >= r.left + r.width / 2;
-    if (right && this.game.ballOnPlunger() && this.game.world.balls.length === 1) return 'P';
+    // ONE finger works the plunger; a second finger on the right half is the right flipper (2026-12-21: a second
+    // finger used to join the plunger, and lifting one left it pulled with the ball never launched)
+    const plungerHeld = [...this.pointers.values()].includes('P') || this.keys.P;
+    if (right && !plungerHeld && this.game.ballOnPlunger() && this.game.world.balls.length === 1) return 'P';
     return right ? 'R' : 'L';
   }
   _press(zone, on) {
     if (zone === 'P') {
       this.game.plunge(on);
+      if (on) this.hints.classList.add('is-pull');
       if (!on && !this.settings.helped) {
         // the first launch ever: the hint turns into "Flip" on both sides for a moment
         this.settings.helped = true; saveSettings(this.settings);
@@ -459,8 +465,8 @@ class PinballUI {
     const zone = this.pointers.get(e.pointerId);
     if (!zone) return;
     this.pointers.delete(e.pointerId);
-    // another finger may still hold the same flipper
-    if ([...this.pointers.values()].includes(zone) || (zone !== 'P' && this.keys[zone])) return;
+    // another finger may still hold the same flipper (the plunger always lets go with its own finger)
+    if (zone !== 'P' && ([...this.pointers.values()].includes(zone) || this.keys[zone])) return;
     this._press(zone, false);
   }
   _releaseAll() {
@@ -509,6 +515,8 @@ class PinballUI {
     if (instance !== this) return;
     let dt = Math.max(0, (now - this.last) / 1000); this.last = now;
     if (dt > 0.05) dt = 0.05;
+    // a plunger pulled with no finger or key on it any more (a lost pointerup) launches
+    if (this.game.pulling && !this.keys.P && ![...this.pointers.values()].includes('P')) this.game.plunge(false);
     const paused = this.screen === 'paused' || this.screen === 'over';
     if (!paused) this.game.update(dt);
     this._draw(paused ? 0 : dt);
@@ -555,5 +563,7 @@ export function isInProgress() {
   return !!(instance && instance.live && (instance.screen === 'game' || instance.screen === 'paused'));
 }
 /** The hub covers the game (Leave? dialog, a sideways phone): pause, as when the app is hidden. */
-export function onCovered() { try { if (instance && instance.screen === 'game') instance._pause(); } catch (err) { console.warn('[pinball] pause', err); } }
-export default { init, destroy, isInProgress, onCovered };
+export function onCovered() { try { if (instance && instance.screen === 'game') { instance._pause(); instance._coverPaused = true; } } catch (err) { console.warn('[pinball] pause', err); } }
+/** "Keep playing" on the hub's Leave? dialog: carry on where the cover paused it (2026-12-21, a tester stayed paused). */
+export function onUncovered() { try { if (instance && instance._coverPaused && instance.screen === 'paused') instance._resume(); if (instance) instance._coverPaused = false; } catch (err) { console.warn('[pinball] resume', err); } }
+export default { init, destroy, isInProgress, onCovered, onUncovered };
