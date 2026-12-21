@@ -34,7 +34,7 @@
   // 2026-09-01 (this said v26 while sw.js was serving v32), which made the
   // stamp on the setup screen - the whole point of which is telling you which
   // build you are on - a lie. Resynced to the cache number; keep them equal.
-  const APP_VERSION = 'v52';
+  const APP_VERSION = 'v53';
 
   // F1 (durability, ARCH-REVIEW.md S4-1/S5-1): _recordResult's write to window.__ghStats used to
   // be a silent no-op if that global wasn't loaded yet (its own nested SW's cache may not have had
@@ -393,6 +393,7 @@
       }
     } else if (card.type === T.RENT) {
       t.classList.add('t-rent');
+      if (card.isWild) t.classList.add('t-rentany');
       const cols = card.isWild ? ['Any color'] : card.colors.map(shortColor);
       t.innerHTML = `<span class="t-row">${pill(card.value)}<span class="t-tag">Rent</span></span>` +
         `<span class="t-two">${cols.map(x => `<b>${esc(x)}</b>`).join('')}</span>`;
@@ -722,7 +723,7 @@
         root.querySelectorAll('[data-p]').forEach(b =>
           b.addEventListener('click', () => { pace = b.dataset.p; this._setPace(pace); render(); }));
         this.$('start-btn').addEventListener('click', () => {
-          if (hasGame && !live) { confirming = true; render(); return; }
+          if (hasGame) { confirming = true; render(); return; }
           root.classList.remove('show');
           saveSetupPrefs({ numAI: chosen, difficulty: diff, pace });
           this.newGame(chosen, diff);
@@ -1066,7 +1067,7 @@
       const line = (fresh || []).map(l => String(l).trim()).find(l => l && !/^--/.test(l) && !/draws/.test(l));
       if (!line) return '';
       const t = nameize(line.replace(new RegExp('^' + pl.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+'), '')).replace(/\.$/, '');
-      const short = t.replace(/ property into [^,]+$/, ' property').replace(/ Wildcard into .+$/, ' wildcard');
+      const short = t.replace(/ property into [^,]+$/, ' property').replace(/ Wildcard into .+$/, ' wildcard').replace(/ \(\$\d+M\)$/, '');
       return short.charAt(0).toUpperCase() + short.slice(1);
     }
 
@@ -1311,7 +1312,7 @@
     _renderTable() {
       const g = this.game;
       this.$('draw-pile').innerHTML =
-        `<div class="cardback"><span>Deck</span><span class="dn">${g.deck.length}</span></div>`;
+        `<div class="cardback"><span class="dk">Deck</span><span class="dk dn">${g.deck.length}</span><span class="mm">MATT'S</span><span class="mm">MONOPOLY</span></div><div class="count mm">×${g.deck.length}</div>`;
       const disc = this.$('discard-pile');
       const top = g.discard[g.discard.length - 1];
       disc.innerHTML = '';
@@ -1361,13 +1362,13 @@
       if (!n) return;
       // A grid of tiles: every card's value, set and name are on screen, nothing overlaps, nothing
       // scrolls. Columns fit the width (tiles 72px and up); the row height shrinks to fit the
-      // rows left under the board (never under 50px).
+      // rows left under the board (never under 62px; 54px on a very short phone).
       const gap = 5, pad = 6;
       const W = (handEl.clientWidth || Math.min(window.innerWidth, 560)) - pad * 2;
       const cols = Math.max(2, Math.floor((W + gap) / (72 + gap)));
       const rows = Math.ceil(n / cols);
       const maxH = Math.max(112, Math.round(window.innerHeight * 0.27));
-      const rowH = Math.max(54, Math.min(66, Math.floor((maxH - pad * 2 - (rows - 1) * gap) / rows)));
+      const rowH = Math.max(window.innerHeight <= 600 ? 54 : 62, Math.min(66, Math.floor((maxH - pad * 2 - (rows - 1) * gap) / rows)));
       handEl.style.setProperty('--cols', cols);
       handEl.style.setProperty('--rowh', rowH + 'px');
       if (typeof Element.prototype.animate === 'function') {

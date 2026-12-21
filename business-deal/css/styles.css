@@ -1009,7 +1009,6 @@ html, body {
 .pset.done { background: var(--sc); box-shadow: 0 0 0 2px var(--coin), 0 0 6px rgba(255,210,63,.7); }
 .pset .pset-t { white-space: nowrap; }
 .pset.tappable { min-height: 34px; }
-@media (max-height: 700px) { #opponents:not([data-n="1"]):not([data-n="2"]) .opp-sets { display: none; } }
 .oppb-sum { display: flex; align-items: center; gap: 6px; font-size: 17px; color: #fff; }
 .oppb-row { gap: 6px; }
 .oppb-row .tile { width: 72px; height: 66px; flex: 0 0 auto; }
@@ -1176,3 +1175,45 @@ html, body {
 .pay-actions { flex-wrap: nowrap; gap: 8px; }
 .pay-go, .pay-clear, .pay-jsn { flex: 1 1 0; padding: 0 8px; white-space: nowrap; }
 .pay-selected { text-align: center; }
+
+/* --- the session's own check of the above (2026-12-21) --- */
+/* Money tiles wear their bill's colour, dark ink: 4M/5M/10M were white on white. */
+.tile.t-money, .tile.t-money.m4, .tile.t-money.m5, .tile.t-money.m10 { color: #161616; text-shadow: none; }
+.tile.t-money.m1 { background: #e6d3a3; }
+.tile.t-money.m2 { background: #b5dba6; }
+.tile.t-money.m3 { background: #a9dccb; }
+.tile.t-money.m4 { background: #f2a9cf; }
+.tile.t-money.m5 { background: #c9b2ee; }
+.tile.t-money.m10 { background: #f7a552; }
+.tile.t-rentany .t-tag, .tile.t-rentany .t-two { color: #161616; text-shadow: none; }
+/* The last line of an action never shows half a third row in its padding. */
+.opp-act { padding-bottom: 0; margin-bottom: 5px; }
+.bdsu-segbtn { flex: 1 1 auto; }
+#winner p { text-wrap: balance; }
+#draw-pile .mm { display: none; }
+@media (min-height: 701px) {
+  .zone { max-height: 164px; }
+  #draw-pile .dk { display: none; }
+  #draw-pile .mm { display: block; }
+  #draw-pile .cardback { width: 96px; height: 62px; }
+}
+/* Short phones, 3-4 opponents: one row of sets and one line of action (the sets were hidden). */
+@media (max-height: 700px) {
+  #opponents[data-n="3"] .opp-body, #opponents[data-n="4"] .opp-body { padding: 2px 5px; height: 28px; max-height: 28px; }
+  #opponents[data-n="3"] .pset, #opponents[data-n="4"] .pset { padding: 0 5px; min-height: 22px; gap: 2px; }
+  #opponents[data-n="3"] .opp .opp-act, #opponents[data-n="4"] .opp .opp-act { display: block; white-space: nowrap; text-overflow: ellipsis; min-height: 1.15em; margin-bottom: 3px; }
+}
+/* Your own sets: two rows fit a short phone's zone, three across on a wide one. */
+.zone .zlabel.zlabel-tap { min-height: 20px; }
+.pset.tappable { min-height: 30px; padding: 0 6px; }
+@media (max-height: 600px) {
+  #opponents[data-n="3"] .opp-body, #opponents[data-n="4"] .opp-body { display: none; }
+  .cardface.tile, .tile .t-name, .tile .t-two { line-height: 1; }
+  .tile .t-name { margin-top: 0; }
+}
+@media (max-width: 350px) {
+  .bdsu-in { padding-left: 10px; padding-right: 10px; }
+  .bdsu-card { padding: 10px; }
+  .bdsu-exp { padding: 0 6px 10px; }
+  .bdsu-segbtn .bd-dshape { width: 13px; height: 13px; }
+}
