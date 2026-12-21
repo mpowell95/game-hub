@@ -234,7 +234,14 @@ const WINDUP_MS = 850;
 // shot is about a full second too long. Reduce that time by 75%"): was 1000.
 const INTRO_HOLD_MS = 250;
 const INTRO_MOVE_MS = 2600;
-const FOLLOW_MIN_MS = 450;   // the shortest glide when aim re-aims the camera near the end of its move (`_followAim`)
+// The course map's first view: the course's own extent plus this much (`_renderCourseMap`).
+const MAP_FIT_PAD_YD = 30;
+// The course sign keeps this far from the golfer's ball (`_showCourseSign`).
+const SIGN_CLEAR_PX = 60;
+// The 100 % dot counts as on screen this far inside the clear band (`_keepDotInView`).
+const DOT_VIEW_MARGIN_PX = 30;
+const FOLLOW_MIN_MS = 450;
+const FOLLOW_MS_PER_YD = 16;   // a follow glide's length per yard to go: its fastest frame stays near 3 yd   // the shortest glide when aim re-aims the camera near the end of its move (`_followAim`)
 // AFTER EVERY SHOT TOO (2026-12-04, Matt: "It shows the ball stop rolling, then shows your guys there. But
 // the camera should again move to the new landing zone automatically"): once the ball is at rest the
 // camera eases to the golfer as before (POST_LOOK_WAIT_MS), holds on him (POST_LOOK_HOLD_MS), then makes
@@ -1570,7 +1577,7 @@ class GolfGame {
    *  100 % dot with the camera kept exactly where it is this frame (`from` re-based), and it finishes there as the
    *  usual free look. The lesson keeps the old rule (its cards point at the golfer). */
   _followAim() {
-    if (!this.intro) return;
+    if (!this.intro) { this._keepDotInView(); return; }
     if (this.coach) { this._endIntro(); return; }
     const it = this.intro;
     if (!it.t0 || !it.to || !it.from || !this.cam) return;   // not started: its first frame reads the aim itself
@@ -1588,12 +1595,43 @@ class GolfGame {
     const left = (it.hold ?? INTRO_HOLD_MS) + (it.dur ?? INTRO_MOVE_MS) - (now - it.t0);
     if (it.out || left < FOLLOW_MIN_MS) {
       it.from = [sx, sy]; it.to = to; it.t0 = now; it.hold = 0;
-      it.dur = Math.max(left, FOLLOW_MIN_MS); it.out = true; it.e = 0;
+      // Never faster than the opening move: a far glide takes FOLLOW_MS_PER_YD a yard (an ease-out starts at 3x its
+      // average speed; 2026-12-21, a held aim after the move made a 6.5 yd step in one frame at 450 ms).
+      it.dur = Math.max(left, FOLLOW_MIN_MS, Math.hypot(to[0] - sx, to[1] - sy) * FOLLOW_MS_PER_YD); it.out = true; it.e = 0;
       return;
     }
     const e = it.e || 0;
     it.from = [(sx - to[0] * e) / (1 - e), (sy - to[1] * e) / (1 - e)];
     it.to = to;
+  }
+
+  /** AIMING AFTER THE MOVE KEEPS THE 100 % DOT ON SCREEN (2026-12-21, Matt: "Fix all four", the Worcester test-play:
+   *  held aim 45 deg left on hole 9 after the opening move left the line and its dots off the screen). While the
+   *  camera sits on a free look (where the move or the player left it), an aim or club change that would put the
+   *  100 % dot outside the band the HUD leaves clear starts the same short ease-out glide as `_followAim`, to the new
+   *  dot; it ends there as the free look. A dot still on screen moves nothing. Never from the address view (there
+   *  the ladder runs up from the golfer), during a shot, a drag, the lesson, or a putt. */
+  _keepDotInView() {
+    if (!this.cam || this.anim || this.dragging || this.coach || this.holed || this._putting()) return;
+    if (!this.previewDx && !this.previewDy) return;
+    const band = this._clearBand();
+    if (!band) return;
+    const vx = this.cam.x + this.previewDx, vy = this.cam.y + this.previewDy;
+    const land = this._introLanding();
+    const cx = this.cam.x, cy = this.cam.y;
+    this.cam.x = vx; this.cam.y = vy;
+    const [px, py] = this.cam.scr(land[0], land[1]);
+    this.cam.x = cx; this.cam.y = cy;
+    const M = DOT_VIEW_MARGIN_PX;
+    if (px >= M && px <= band.w - M && py >= band.top + M && py <= band.bottom - M) return;
+    const sw = this.cam.widthYds;
+    this.cam.setWidth(VIEW_W_YDS);
+    this.cam.x = land[0]; this.cam.y = land[1]; this.cam.clamp();
+    const to = [this.cam.x, this.cam.y];
+    this.cam.setWidth(sw); this.cam.x = vx; this.cam.y = vy;
+    this.previewDx = 0; this.previewDy = 0; this.returning = false;
+    const dur = Math.max(FOLLOW_MIN_MS, Math.hypot(to[0] - vx, to[1] - vy) * FOLLOW_MS_PER_YD);
+    this.intro = { t0: performance.now(), hold: 0, dur, out: true, e: 0, from: [vx, vy], to };
   }
 
   _introLanding() {
@@ -2939,6 +2977,21 @@ class GolfGame {
     el.className = 'gf-sign';
     el.innerHTML = `<div class="gf-sign__board"><b>${esc(t(`course_${c.id}`))}</b></div><i></i>`;
     this.rootEl.appendChild(el);
+    // NEVER OVER THE GOLFER (2026-12-21, Matt: "Fix all four", the Worcester test-play: on Worcester 1 the golfer stood
+    // under the sign for its first 0.7 s). When the ball, as the opening look starts, is within SIGN_CLEAR_PX of where
+    // the sign stands, the sign goes just above the bottom controls instead.
+    if (this.cam && this.ball) {
+      const r = el.getBoundingClientRect(); const v = this.rootEl.getBoundingClientRect();
+      const [, by] = this.cam.scr(this.ball[0], this.ball[1]);
+      const t0 = r.top - v.top; const b0 = r.bottom - v.top;
+      if (by > t0 - SIGN_CLEAR_PX && by < b0 + SIGN_CLEAR_PX) {
+        const band = this._clearBand();
+        if (band) {
+          const low = band.bottom - (b0 - t0);
+          if (low > b0 && (by < low - SIGN_CLEAR_PX || by > band.bottom + SIGN_CLEAR_PX)) el.style.top = `${Math.round(low)}px`;
+        }
+      }
+    }
     setTimeout(() => { if (el.parentNode) el.remove(); }, 3600);
   }
 
@@ -3529,7 +3582,6 @@ class GolfGame {
     if (this.intro) {
       if (!this.intro.t0) {
         this.intro.t0 = now;
-        if (this._signDue) { this._signDue = false; this._showCourseSign(); }
         // Where it ends: THE LANDING ZONE, the aim ladder's 100 % dot (the 4th white dot) centred,
         // at the play view's width (2026-12-04, Matt: "I wanted the landing zone. The 100% power,
         // 4th white dot, should be centered when the camera movement is finished. You don't need
@@ -3543,6 +3595,8 @@ class GolfGame {
         // Where it starts: the address view itself, so the first frame IS the golfer as he will play.
         this._aimCamera(true);
         this.intro.from = [this.cam.x, this.cam.y];
+        // The sign goes up once the camera is on the golfer, so it can keep clear of him (`_showCourseSign`).
+        if (this._signDue) { this._signDue = false; this._showCourseSign(); }
       }
       const el = now - this.intro.t0;
       const q = Math.min(1, Math.max(0, el - (this.intro.hold ?? INTRO_HOLD_MS)) / (this.intro.dur ?? INTRO_MOVE_MS));
@@ -4276,7 +4330,17 @@ class GolfGame {
       V.cam = clamp({ x: (ballW[0] + pinW[0]) / 2, y: (ballW[1] + pinW[1]) / 2, ppy: Math.min(V.maxPpy, 0.9 * Math.min(V.w / bw, V.h / bh)) });
     }
     else if (opts.hole != null) frameHole(opts.hole, true);
-    else V.cam = clamp({ x: (mb.minX + mb.maxX) / 2, y: (mb.minY + mb.maxY) / 2, ppy: V.minPpy });
+    else {
+      // THE COURSE, NOT THE MAP'S MARGIN (2026-12-21, Matt: "Fix all four", the Worcester test-play: the map opened small,
+      // flags 2, 5 and 6 crowded): the first view fits every tee, green and playing line plus MAP_FIT_PAD_YD, not the
+      // map's whole box (130 yd of woods round it). Still the whole course; zooming out still reaches the whole map.
+      const pts = c.holes.flatMap((h) => [h.tee, ...(h.route || []), ...(h.green && h.green.poly ? h.green.poly : [])].map((q) => holeToWorld(h.frame, q[0], q[1])));
+      const xs = pts.map((q) => q[0]); const ys = pts.map((q) => q[1]);
+      const x0 = Math.min(...xs) - MAP_FIT_PAD_YD, x1 = Math.max(...xs) + MAP_FIT_PAD_YD;
+      const y0 = Math.min(...ys) - MAP_FIT_PAD_YD, y1 = Math.max(...ys) + MAP_FIT_PAD_YD;
+      const ppy = Math.max(V.minPpy, Math.min(V.maxPpy, V.w / (x1 - x0), V.h / (y1 - y0)));
+      V.cam = clamp({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ppy });
+    }
     // The overview (the whole course, once) after the first frame, so the screen is up first.
     // KEPT ON THE PHONE (2026-12-10, Matt: "make both faster"; his iPhone showed "Loading" for about 2 s
     // every time): the drawn overview is saved (`pic-store.js`, keyed by the course's version) and read
