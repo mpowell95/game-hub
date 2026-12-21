@@ -1901,7 +1901,9 @@ export function simulatePutt({ hole, from, aimRad, power, rangeFt }) {
   const maxSpeed = gimme ? Infinity : CUP_MAX_SPEED;
   // ...and inside it the ball only has to TOUCH the hole as drawn (`GIMME_CATCH_YD`, 2026-12-04); past it
   // a ball dying on the drawn hole drops too (cupCheck's `die`).
-  const catchYd = gimme ? GIMME_CATCH_YD : CUP_CAPTURE_YD;
+  // THE HOLE IS ITS DRAWN SIZE AT EVERY LENGTH (2026-12-21, Matt: "I don't like the rigging of putts"): past the gimme it
+  // caught only 0.30 yd of the 0.36 drawn. The pace limit past the gimme (CUP_PAST_FT) still applies.
+  const catchYd = GIMME_CATCH_YD;
 
   // A ball already sitting over the cup is in. Checked BEFORE the speed break below, because a
   // putt with exactly enough pace to reach the hole and die there would otherwise stop on the lip
