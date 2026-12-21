@@ -19,7 +19,7 @@ import { COURSES, ROUNDS, MODES, courseById, courseReady, ensureCourse, roundByI
 import { validateHole, surfaceAt, distYd, greenBox, holeToWorld, pointInPoly } from './holes.js';
 import { SAVE_V, validateSave, resumePos, isComplete, WIND_SEED_MAX } from './save.js';
 import { CLUBS, PUTTER, isPutter, clubById, autoSelectClub, stepClub, lieOf, mustPutt, canPutt, lockedToPutter, swingTempo, swingZone, clubTier, GREEN_FLOOR, maxedZone } from './clubs.js';
-import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT } from './swing.js';
+import { Swing, PHASE, bandsFor, fullBandsFor, overZone, mishit, puttMishit, barPosOf, SWING_MAX, BLOCK_FROM, BAR_HALF, ARC_A0_DEG, ARC_DEG_PER_UNIT, LOCK_MS } from './swing.js';
 import { resolveShot, simulatePutt, aimDots, flightPoint, groundPoint, puttRangeFt, windFor, amongTrees, startAim, treeDropSpot, oobDropSpot, clearLineToPin, FT_PER_YD, PUTT_GAMMA, slopeRead, lippedOut, nextWind, windSeedNear, windWorld, WIND_MPH_PER_UNIT } from './shot.js';
 import { makeWindFx } from './wind-fx.js';
 import { picPrefix, loadPics, loadPic, savePic } from './pic-store.js';
@@ -303,7 +303,14 @@ const NEAR_PIN_ZOOM_YD = 12;
 // The putting view (`_puttFrame`): yards kept round the ball for the golfer, and the widest view.
 const PUTT_GOLFER_PAD_YD = 3.5;
 const PUTT_VIEW_MAX_YDS = 95;
-const PUTT_COLLAR_PAD_YD = 2.5;   // the collar drawn round the green shows too
+const PUTT_COLLAR_PAD_YD = 2.5;
+// SHORT CHIPS ARE FRAMED LIKE PUTTS (2026-12-21, Matt: "if i'm barely off the green and need to chip it to like 50% ...
+// the camera should be more zoomed in than a regular shot from the tee box ... it feels far away for these shots"):
+// off the green within CHIP_ZOOM_YD of the pin, the view is `_puttFrame` (golfer, ball, whole green, and hole, clear of
+// the HUD) with the hole padded CHIP_PIN_PAD_YD for the run-out instead of the whole green, whenever that is closer than
+// the full-shot view; the look after the shot is skipped (it is all on screen).
+const CHIP_ZOOM_YD = 45;
+const CHIP_PIN_PAD_YD = 8;   // the collar drawn round the green shows too
 // The ball marker (`_ballOverHud`) keeps its circle this far clear of a HUD box.
 const MARK_CLEAR_PX = 12;
 const CARET_LEN = 11;
@@ -2034,7 +2041,17 @@ class GolfGame {
     // binding. Everything downstream is a pure function of it, so the shot is resolved against
     // the instant the player's finger landed rather than the instant this handler ran.
     const now = Number.isFinite(atMs) ? atMs : performance.now();
+    // HAMMERING SKIP NEVER SWINGS (2026-12-21, Matt: "after a Skip, ignore taps until you lift your finger and press again
+    // fresh"). Six fast taps on Skip used to run past the 600 ms lock: the 5th began a backswing, the 6th set ~14 % power,
+    // and the shot fired itself at worst accuracy (an extra stroke nobody meant). After a skip, every tap that lands inside
+    // the lock now restarts it, so the button wakes only once the player has stopped tapping for LOCK_MS.
+    if (this._skipChain && this.swing.phase !== PHASE.LIVE && this.swing.locked(now)) {
+      this.swing.lockUntil = Math.max(this.swing.lockUntil, now + LOCK_MS);
+      this._paintHud();
+      return;
+    }
     const r = this.swing.tap(now);
+    if (r !== null) this._skipChain = false;   // a tap the swing took: the chain is over
     // THE VIEW COMES HOME INSTANTLY WHEN THE STROKE STARTS, it does not glide.
     //
     // Matt, 2026-09-04: "when I first press Swing, the entire screen moves to show the golfer.
@@ -2206,6 +2223,7 @@ class GolfGame {
    *  changing about it (§13 flaw 7). Ours is ~4.5 s and skippable. */
   _skipAnim() {
     if (!this.anim) return;
+    this._skipChain = true;   // taps until the lock runs out restart it (`_tap`)
     const roll = (this.anim.res && this.anim.res.rollMs) ? this.anim.res.rollMs : 0;
     const el = performance.now() - this.anim.t0;
     // A SKIP DURING THE FLIGHT LANDS THE BALL; IT DOES NOT END THE SHOT. Skipping used to jump
@@ -3408,7 +3426,7 @@ class GolfGame {
     // the screen should move to make sure the player, ball, and full green and hole are all visible"):
     // `_puttFrame` sizes and centres the view on all four, clear of the HUD boxes; never tighter than
     // VIEW_W_GREEN_YDS. Null (no green, no room) = the old framing below.
-    const pf = !wet && !this.holed && (this._mustPutt() || this._putting()) ? this._puttFrame() : null;
+    const pf = wet || this.holed ? null : (this._mustPutt() || this._putting()) ? this._puttFrame() : this._chipFrame();
     const wantW = pf ? pf.w : wet ? WATER_VIEW_W_YDS : (this._mustPutt() || nearPin) ? VIEW_W_GREEN_YDS : VIEW_W_YDS;
     this.cam.setWidth(snap ? wantW : this.cam.widthYds + (wantW - this.cam.widthYds) * 0.18);
     // The ball sits LOW in the frame so the player sees up the hole toward the green. 0.5 puts it
@@ -3462,7 +3480,15 @@ class GolfGame {
    *  the whole green, and the cup inside the band the HUD leaves clear. Width is at least
    *  VIEW_W_GREEN_YDS and at most PUTT_VIEW_MAX_YDS (a ball far off a big green: the ball and the cup
    *  win, the green's far edge may go). Null when there is no green or no clear band. */
-  _puttFrame() {
+  /** A short chip's view (CHIP_ZOOM_YD): the putt framing when it is tighter than a full shot's, else null. */
+  _chipFrame() {
+    if (!this.ball || !this.hole || this._mustPutt() || this._putting()) return null;
+    if (distYd(this.ball, this.hole.pin) >= CHIP_ZOOM_YD) return null;
+    const f = this._puttFrame(CHIP_PIN_PAD_YD);
+    return f && f.w < VIEW_W_YDS ? f : null;
+  }
+
+  _puttFrame(chipPad = 0) {
     const g = this.hole && this.hole.green && this.hole.green.poly;
     if (!this.cam || !this.ball || !Array.isArray(g) || g.length < 3) return null;
     const band = this._clearBand();
@@ -3481,8 +3507,8 @@ class GolfGame {
       return Math.max(VIEW_W_GREEN_YDS, needW, needH);
     };
     // The golfer stands beside the ball, about his own height off it: PUTT_GOLFER_PAD_YD round the ball.
-    const must = [[this.ball, PUTT_GOLFER_PAD_YD], [this.hole.pin, 1]];
-    const all = [...must, ...g.map((p) => [p, PUTT_COLLAR_PAD_YD])];
+    const must = [[this.ball, PUTT_GOLFER_PAD_YD], [this.hole.pin, chipPad || 1]];
+    const all = chipPad ? must : [...must, ...g.map((p) => [p, PUTT_COLLAR_PAD_YD])];
     let b = box(all); let w = fit(b, 0);
     if (w > PUTT_VIEW_MAX_YDS) { b = box(must); w = Math.min(PUTT_VIEW_MAX_YDS, fit(b, 0)); }
     if (w > PUTT_VIEW_MAX_YDS) return null;
@@ -3572,7 +3598,7 @@ class GolfGame {
       this.lookAt = 0;
       const nearPin = this.ball && this.hole && distYd(this.ball, this.hole.pin) < NEAR_PIN_ZOOM_YD;
       if (!this.anim && !this.waterBeat && !this.dropEl && !this.coach && !this.holed && !this.dragging && !this.camHeld
-        && !this.previewDx && !this.previewDy && this.swing.phase === PHASE.IDLE && !this._putting() && !this._mustPutt() && !nearPin) {
+        && !this.previewDx && !this.previewDy && this.swing.phase === PHASE.IDLE && !this._putting() && !this._mustPutt() && !nearPin && !this._chipFrame()) {
         this.intro = { t0: 0, hold: POST_LOOK_HOLD_MS, dur: POST_LOOK_MOVE_MS };
       }
     }

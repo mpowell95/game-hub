@@ -4600,5 +4600,17 @@ console.log('\n-- a cart path bounces like pavement --');
   if (W4) ok('Worcester 4 tees off the tee box (it played from fringe)', surfaceAt(W4.holes[3], 0, 5) === 'tee');
 }
 
+// 2026-12-21 (Matt): hammering Skip never swings; short chips are framed like putts.
+{
+  console.log('\n-- 16z. SKIP NEVER SWINGS; SHORT CHIPS COME IN CLOSE (2026-12-21) --');
+  const u = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
+  ok('a skip arms the chain (`_skipAnim` sets _skipChain)', /_skipAnim\(\) \{\s*if \(!this\.anim\) return;\s*this\._skipChain = true;/.test(u));
+  ok('a tap inside the lock after a skip restarts the lock and swings nothing',
+    /if \(this\._skipChain && this\.swing\.phase !== PHASE\.LIVE && this\.swing\.locked\(now\)\) \{\s*this\.swing\.lockUntil = Math\.max\(this\.swing\.lockUntil, now \+ LOCK_MS\);[\s\S]{0,40}return;/.test(u));
+  ok('only a tap the swing took ends the chain', /const r = this\.swing\.tap\(now\);\s*if \(r !== null\) this\._skipChain = false;/.test(u));
+  ok('chips within CHIP_ZOOM_YD 45 use the chip frame; the look after the shot skips it',
+    /const CHIP_ZOOM_YD = 45;/.test(u) && /: this\._chipFrame\(\);/.test(u) && /!nearPin && !this\._chipFrame\(\)\)/.test(u));
+}
+
 console.log(`\n${fail ? `${fail} FAILED` : 'all golf engine tests passed'}`);
 process.exit(fail ? 1 : 0);
