@@ -468,6 +468,30 @@ export function nearestPlace(m, x, y, kitchen) {
   }
   return { x: HEAD_SPOT[0], y: HEAD_SPOT[1] };
 }
+/** A legal cue-ball spot near (x, y) with x and y at 3 decimals (what a shot stores and every
+ *  replay checks again). Rounding to nearest can push a ball resting on a cushion or against
+ *  another ball a hair into it (Matt's video, 2026-12-21: on the right rail every shot was refused
+ *  and the game went back to "place the white ball"), so each way of rounding is tried, then spots
+ *  nudged toward the table's middle. Null only if nothing legal is found. */
+export function placeSpot(m, x, y, kitchen) {
+  const fits = (px, py) => canPlace(m, px, py, kitchen);
+  const ways = [Math.round, Math.floor, Math.ceil];
+  const snap = (px, py) => {
+    for (const fx of ways) for (const fy of ways) {
+      const sx = fx(px * 1000) / 1000, sy = fy(py * 1000) / 1000;
+      if (fits(sx, sy)) return { x: sx, y: sy };
+    }
+    return null;
+  };
+  let s = snap(x, y);
+  const ux = x < W / 2 ? 1 : -1, uy = y < H / 2 ? 1 : -1;
+  for (let k = 0; !s && k < 24; k++) {
+    const p = nearestPlace(m, x + ux * 0.02 * k, y + uy * 0.02 * k, kitchen);
+    s = snap(p.x, p.y);
+  }
+  return s;
+}
+
 /** Unit vectors without trigonometry: points on a square, normalised. */
 const SPOKES = (() => {
   const out = [];

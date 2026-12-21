@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1756;
-const CACHE = 'game-hub-v1775';
+const CACHE = 'game-hub-v1776';
 
 const ASSETS = [
   './',
@@ -1159,8 +1159,8 @@ const REST_MANIFEST = {
   './eight-ball/': 'f55ef0ba0e',
   './eight-ball/index.html': 'f55ef0ba0e',
   './eight-ball/css/eight-ball.css': 'd3871f3a54',
-  './eight-ball/js/ui.js': '632403816f',
-  './eight-ball/js/engine.js': '19faf6ec1a',
+  './eight-ball/js/ui.js': '3cbbacd302',
+  './eight-ball/js/engine.js': '69d5b09271',
   './eight-ball/js/ai.js': '58865ccd2c',
   './eight-ball/js/render.js': '517a0ff153',
   './eight-ball/js/strings.js': '66c9304662',

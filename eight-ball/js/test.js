@@ -356,5 +356,32 @@ for (const [mode, diffs, opts] of [['8', ['hard', 'easy'], {}], ['9', ['hard', '
   ok('table 3: a ball of 42 px, holes of 84 px, a ball drops only over the black', Math.abs(E.R * 2 - 42 * 100 / 717) < 1e-9 && E.POCKETS.every((p) => p.rp === p.r && Math.abs(p.r - 2 * E.R) < 1e-9));
 }
 
+// --- ball in hand: a spot on the rail or touching a ball still shoots once rounded ---------------
+{
+  // Matt's video, 2026-12-21: the cue ball on the right rail beside the 6 and the 14; rounding its
+  // spot to 3 decimals pushed it past the rail, the shot was refused, back to "place the white ball".
+  const m = E.newMatch('8', 1, 0, 5, {});
+  m.inHand = 'any'; m.broke = true;
+  for (let i = 1; i < m.b.length; i++) m.b[i].on = false;
+  const x = E.W - E.R - 1e-7, y = 30;   // as `nearestPlace` / the rail clamp leaves it
+  const old = Math.round(x * 1000) / 1000;
+  const s = E.placeSpot(m, x, y, false);
+  ok('ball in hand on the rail: the old rounding was refused (the bug)', !E.canPlace(m, old, y, false));
+  ok('...placeSpot gives a legal 3-decimal spot a hair away', !!s && E.canPlace(m, s.x, s.y, false) && Math.abs(s.x - x) < 0.002 && s.x * 1000 === Math.round(s.x * 1000));
+  ok('...and the shot from it is taken', !!s && !!E.begin(m, { x: s.x, y: s.y, dx: -1, dy: 0, p: 0.5 }));
+  const rnd = rngFrom(99);
+  let bad = 0;
+  for (let n = 0; n < 3000; n++) {
+    const q = E.newMatch('8', 1, 0, 100 + n, {});
+    q.inHand = 'any'; q.broke = true;
+    const cx = 5 + rnd() * (E.W - 10), cy = 5 + rnd() * (E.H - 10);
+    for (let i = 1; i < q.b.length; i++) { q.b[i].on = i < 5; q.b[i].x = cx + (rnd() - 0.5) * 14; q.b[i].y = cy + (rnd() - 0.5) * 14; }
+    const p = E.nearestPlace(q, cx + (rnd() - 0.5) * 14, cy + (rnd() - 0.5) * 14, false);
+    const t = E.placeSpot(q, p.x, p.y, false);
+    if (!t || !E.canPlace(q, t.x, t.y, false) || Math.hypot(t.x - p.x, t.y - p.y) > 0.5) bad++;
+  }
+  ok('3000 tight ball-in-hand spots: every one shoots, never moved over half a unit', bad === 0, bad);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
