@@ -302,7 +302,7 @@ import { WO_TIERS, woList, RUSH_MODES, woRushRuns, woRushBestMap, woRushExtras, 
 import { glBest } from './gridlock-points.js';
 import { wwBest, wwHintBest, wwStarsFor, wwBandOf, wwDailyBest, WW_DAY_RE, wwMerge, wwDailyMerge } from './word-weaver-points.js';
 import { isGameLive } from './admin-config.js';
-import { appendPlayLog, argsJSON } from './play-log-queue.js';
+import { appendPlayLog, argsJSON, readInputQueue, writeInputQueue } from './play-log-queue.js';
 
 const DEVICE_KEY = 'gamehub.deviceId';
 const STATS_KEY = 'gamehub.stats';
@@ -425,6 +425,8 @@ export function notePlay(gameId, fn, args) {
   // A RESULT recorder called outside withMode (2026-11-02): the result still counts, filed under the
   // mode '?' (noteMode below), and the log says so ('?'), so Matt can see which game skipped its mode.
   _bare = !_mode && !NOT_A_RESULT.has(fn) ? { noted: false, fn: String(fn), g: String(gameId) } : null;
+  noteCall(fn, args);
+  if (_replaying) return;   // logged when it was played
   try {
     appendPlayLog(activeCode(), {
       g: gameId, f: fn, a: argsJSON(args),
@@ -495,6 +497,70 @@ export function statsKey() { return resolveStore().key; }
  *  `<deviceId>-<CODE>` for anyone else playing here. Not a network identity - multiplayer still uses
  *  deviceId(), which is per-device by design. */
 export function statsId() { return resolveStore().syncId; }
+
+// --- STATS THAT CANNOT BE READ ARE NEVER WRITTEN OVER (2026-12-22) -------------------------------------
+// A store that would not parse used to read as an EMPTY one: the next load saved the empty one over it, and the next
+// sync copied the zeros over the good copy in players/<id>. Now such a store ('damaged'), one that has gone while its
+// synced plays are on record ('missing', js/stats-net.js SYNC_SIG_KEY `n`), or one the browser will not hand over
+// ('blocked') is left exactly as it is: persistRaw() refuses, new results wait in PENDING_KEY, nothing is uploaded, and
+// syncMyStats() puts the server's copy back (restoreStats), the unreadable text kept beside it.
+const DAMAGED_PREFIX = 'gamehub.stats.damaged.';
+const _badStores = new Map();   // stats key -> 'damaged' | 'missing' | 'blocked', as of the last read
+function readStore(store) {
+  let text = null, raw = null, bad = '';
+  try { text = localStorage.getItem(store.key); } catch { bad = 'blocked'; }
+  if (text != null) {
+    try { raw = JSON.parse(text); } catch { raw = null; }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { raw = null; bad = 'damaged'; }
+  } else if (!bad) {
+    const sig = readJSON('gamehub.syncSig.v1');
+    if (sig && sig.id === store.syncId && (+sig.n || 0) > 0) bad = 'missing';
+  }
+  if (bad && _badStores.get(store.key) !== bad) {
+    console.error(`[game-stats] the stats in ${store.key} are ${bad.toUpperCase()}. Nothing is written over them; new results wait until the next sync puts the server's copy back.`);
+  }
+  if (bad) _badStores.set(store.key, bad); else _badStores.delete(store.key);
+  return { raw, bad, text };
+}
+/** '' when the active player's stats read normally, else 'damaged' | 'missing' | 'blocked'. */
+export function statsTrouble() { return readStore(resolveStore()).bad; }
+
+/** The database hands an object keyed 1, 2, 3 back as a list with a hole at 0; the games keep those as objects. A list
+ *  with no hole was a list. */
+function unlist(v) {
+  if (Array.isArray(v)) {
+    let hole = false;
+    for (let i = 0; i < v.length; i++) if (v[i] == null) hole = true;
+    if (!hole) return v.map(unlist);
+    const o = {};
+    v.forEach((x, i) => { if (x != null) o[i] = unlist(x); });
+    return o;
+  }
+  if (!v || typeof v !== 'object') return v;
+  const o = {};
+  for (const k of Object.keys(v)) o[k] = unlist(v[k]);
+  return o;
+}
+/** Put the server's copy (`players/<statsId()>/stats`, or null when the server has none) where an unreadable store was.
+ *  The unreadable text is kept first, for good. Verified by re-read. True when the stats read normally again. */
+export function restoreStats(server) {
+  const store = resolveStore();
+  const { bad, text } = readStore(store);
+  if (!bad) return true;
+  if (bad === 'blocked') return false;
+  try {
+    if (text != null) {
+      const keep = DAMAGED_PREFIX + store.key + '.' + Date.now();
+      localStorage.setItem(keep, text);
+      if (localStorage.getItem(keep) !== text) throw new Error('the damaged copy did not read back');
+    }
+    localStorage.setItem(store.key, JSON.stringify(server && typeof server === 'object' ? unlist(server) : { version: 1, games: {} }));
+    // An empty first record must not read as 'missing' again; the next sync writes a fresh signature.
+  } catch (err) { console.error('[game-stats] the stats could not be put back yet; it is tried again at the next sync', err); return false; }
+  const ok = !readStore(store).bad;
+  if (ok) console.warn(`[game-stats] ${store.key} was ${bad}: ${server ? "the server's copy is back in place" : 'the server has no copy, so a new record starts'}.`);
+  return ok;
+}
 
 /** Connect 4: the WHO-MOVED-FIRST grid (player|computer x easy/medium/hard/expert x {w,l}). */
 function ensureGrid(g) {
@@ -652,7 +718,7 @@ export function backfillContextoMedals(counts) {
   g.ct.bronze += bronze;
   g.ct.medalsV = 1;
   st.updatedAt = new Date().toISOString();
-  return persist(st);
+  return persistRaw(st);
 }
 
 /** Escoba: the capture-quality counter (escobas the human made). */
@@ -1477,16 +1543,29 @@ function foldAll(st) {
 const PENDING_BD_KEY = 'gamehub.bd.pendingStats.v1';
 function drainPendingBusinessDeal(st) {
   const q = readJSON(PENDING_BD_KEY);
-  if (!Array.isArray(q) || !q.length) return false;
-  for (const e of q) {
-    if (!e || GAMES.indexOf(e.game) < 0) continue;
-    bumpTotals(st.games[e.game], normDiff(e.diff), e.won);
-    // its PRIVATE play data (2026-11-16): the play log's `x` only (logPlayData never throws)
-    if (e.x != null) logPlayData(e.game, 'queued', e.x, { mode: e.mode || null, diff: e.diff });
-  }
-  try { localStorage.removeItem(PENDING_BD_KEY); } catch { /* ignore */ }
+  if (!Array.isArray(q) || !q.length) return null;
+  // Its own mode, never the mode or challenge id of the result being recorded now (see drainPendingResults).
+  const held = _mpMatch, heldMode = _mode, heldBare = _bare;
+  _mpMatch = null;
+  try {
+    for (const e of q) {
+      if (!e || GAMES.indexOf(e.game) < 0) continue;
+      let key = '';
+      try { key = modeKey(e.mode); } catch { key = ''; }
+      _mode = key ? { key, diff: String(e.diff == null ? '' : e.diff).replace(MODE_PART_RE, '').slice(0, 24) || '-', noted: false, score: null, dt: null } : null;
+      _bare = _mode ? null : { noted: false, fn: 'queued Monopoly Deal result', g: String(e.game) };
+      bumpTotals(st.games[e.game], normDiff(e.diff), e.won);
+    }
+  } finally { _mpMatch = held; _mode = heldMode; _bare = heldBare; }
+  return q;
+}
+/** Only once the write that absorbed them has landed (2026-12-22: the queue used to go first, so a failed write lost it). */
+function clearPendingBusinessDeal(q) {
+  try { localStorage.removeItem(PENDING_BD_KEY); }
+  catch (err) { console.error('[game-stats] the Monopoly Deal queue was applied but not cleared', err); }
+  // each one's PRIVATE play data (2026-11-16): the play log's `x` only (logPlayData never throws)
+  for (const e of q) if (e && e.x != null && GAMES.indexOf(e.game) >= 0) logPlayData(e.game, 'queued', e.x, { mode: e.mode || null, diff: e.diff });
   console.warn(`[game-stats] drained ${q.length} pending Monopoly Deal stat(s) that were queued while __ghStats was unavailable`);
-  return true;
 }
 
 // --- Results that could not be written, kept instead of dropped (2026-08-11) ------------------
@@ -1505,19 +1584,35 @@ function drainPendingBusinessDeal(st) {
 // writing that same big object. If even the queue cannot be written there is nothing further this
 // module can do, and it says so at console.error rather than pretending.
 //
-// Generic by shape (`game`, `diff`, `won`, `extras`, `h2h`), wired into Escoba's two writers here.
-// Any other recorder can be moved onto it by routing its failed `persist()` through queueResult().
+// Two shapes. A PLAIN entry (`game`, `diff`, `won`, `extras`, `h2h`, `bank`, `hand`: Escoba, Baseball, Hold'em,
+// head-to-head, and Monopoly Deal / Parchis through game-stats-global.js) is applied by drainQueued(). A CALL entry (`fn`,
+// `a`; every other recorder, 2026-12-22) is the recorder's own call, run again by replayCalls(). Each names the store it
+// belongs to (`k`), so another player on the phone never receives it.
 const PENDING_KEY = 'gamehub.pendingResults.v1';
-const PENDING_MAX = 200;   // a bound, not a policy: this queue drains on the very next load
+const PENDING_MAX = 2000;   // a bound, not a policy: this queue drains on the next load that can write
 
+const readPending = () => { const q = readJSON(PENDING_KEY); return Array.isArray(q) ? q : []; };
+function writePending(q) {
+  if (q.length) localStorage.setItem(PENDING_KEY, JSON.stringify(q)); else localStorage.removeItem(PENDING_KEY);
+}
 function queueResult(entry) {
   try {
-    const q = readJSON(PENDING_KEY);
-    const list = Array.isArray(q) ? q : [];
+    const list = readPending();
     // its mode rides with it (2026-11-02), so the replay files it where the live result would have
     const m = _mode && _mode.key ? { key: _mode.key, diff: _mode.diff } : null;
-    list.push(Object.assign({ at: Date.now() }, m ? { m } : {}, entry));
-    localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-PENDING_MAX)));
+    list.push(Object.assign({ at: Date.now(), id: Math.random().toString(36).slice(2, 10), k: statsKey() }, m ? { m } : {}, entry));
+    if (list.length > PENDING_MAX) console.error(`[game-stats] more than ${PENDING_MAX} results are waiting; the oldest is dropped`);
+    const keep = list.slice(-PENDING_MAX);
+    for (let tries = 0; ; tries++) {
+      try { writePending(keep); break; }
+      catch (err) {
+        // A full phone: the queued TOUCH LOGS make room (evidence; a result outranks it, THE LAW), oldest half first.
+        const logs = readInputQueue();
+        if (tries >= 8 || !logs.length) throw err;
+        console.error(`[game-stats] storage is full: the oldest ${Math.ceil(logs.length / 2)} waiting touch logs are dropped so this result can be kept`);
+        writeInputQueue(logs.slice(Math.ceil(logs.length / 2)));
+      }
+    }
     console.warn('[game-stats] the stats write failed, so this result was queued and will be '
       + 'applied on the next load', entry);
     return true;
@@ -1528,9 +1623,69 @@ function queueResult(entry) {
   }
 }
 
+// THE CALL BEING RECORDED (2026-12-22): every recorder says its name and arguments (notePlay, or noteCall for one that
+// logs no play). When its write fails, persist() queues that call, with its mode, detail, and challenge match, and
+// replayCalls() runs the same recorder again once a write can land: the sub-counters, bests, and stars come out the
+// same as live. A replay is not a new play: no rate gate, no log entry, no activity stamp, no points toast, and
+// playNow() is the time it was played.
+const REPLAYABLE = () => ({
+  recordFlickSoccerTest, recordPassPlay, recordResult, recordSpellingBeeGenius, noteVoidedResult, recordConnect4, recordChinchon,
+  recordSudoku, recordMurdoku, recordContexto, noteContextoFewestNoHint, recordMinesweeper, recordWayOut, recordWayOutReplay,
+  noteWayOutSlips, recordWayOutRush, recordGridlock, recordGridlockHint, recordWordWeaverFreeLost, recordWordWeaverBuy,
+  recordWordWeaverFreeHint, recordWordWeaverHint, recordWordWeaver, recordWordWeaverDaily, recordWordWeaverDailyHint,
+  recordNutsBolts, setBaseballHand, recordBaseballCareerStarted, recordBaseballCareerFinished, recordBallRun, recordTicTacToe,
+  recordDotsBoxes, recordBoggle, recordYahtzee, recordDominoes, recordSnake, recordHillClimb, recordBattleship, recordGolf,
+  recordSkeeball, unlockSkeeballBoard, recordBrickBlitz, recordWordLadder, recordWordLadderHint, recordWordLadderDaily,
+  recordTower, keepTowerShape, recordAirHockey, recordCupPongSolo, recordCupPong,
+});
+const REPLAY_WAIT_MS = 3000;   // after a replay that could not be written, before the next try
+let _call = null;        // { fn, a: JSON } of the recorder running now
+let _replaying = null;   // the queue entry being replayed
+let _replayLanded = false;
+let _replayFailed = false;
+let _replayAfter = 0;
+function noteCall(fn, args) { if (!_replaying) _call = { fn: String(fn), a: argsJSON(args) }; }
+/** The time of the play being recorded: now, or, in a replay, when it was played. */
+function playNow() { return _replaying && +_replaying.at > 0 ? +_replaying.at : Date.now(); }
+function queueCall() {
+  const c = _call;
+  _call = null;
+  if (!c || !Object.prototype.hasOwnProperty.call(REPLAYABLE(), c.fn)) return false;
+  const m = _mode && _mode.key ? { key: _mode.key, diff: _mode.diff, score: _mode.score || null, dt: _mode.dt || null } : null;
+  return queueResult({ fn: c.fn, a: JSON.parse(c.a), ...(m ? { m } : {}), ...(_mpMatch ? { mp: _mpMatch.id } : {}) });
+}
+/** Run every queued call of the active player again, oldest first, each leaving the queue only once its write landed. */
+function replayCalls(key) {
+  if (_replaying || Date.now() < _replayAfter) return;
+  const mine = readPending().filter((e) => e && e.fn && e.k === key);
+  if (!mine.length) return;
+  const held = { _call, _mode, _bare, _mpMatch, _curGame, _winHelp };
+  let done = 0;
+  try {
+    for (const e of mine) {
+      const fns = REPLAYABLE();
+      if (!Object.prototype.hasOwnProperty.call(fns, e.fn)) continue;   // a newer build's recorder: kept for it
+      _replaying = e; _replayLanded = false; _replayFailed = false;
+      _mode = e.m && e.m.key ? { key: String(e.m.key), diff: String(e.m.diff || '-'), noted: false, score: e.m.score || null, dt: e.m.dt || null } : null;
+      _mpMatch = e.mp ? { id: String(e.mp), noted: false } : null;
+      try { fns[e.fn](...(Array.isArray(e.a) ? e.a : [])); }
+      catch (err) { console.error('[game-stats] a queued result could not be replayed; it stays queued', e, err); if (!_replayLanded) continue; }
+      if (_replayFailed) { _replayAfter = Date.now() + REPLAY_WAIT_MS; break; }
+      // Landed, or the recorder had nothing to change (a best that is already better).
+      try { writePending(readPending().filter((x) => !(x && x.id === e.id))); }
+      catch (err) { console.error('[game-stats] a queued result was applied but could not be taken off the queue; it may count twice', e, err); }
+      done++;
+    }
+  } finally {
+    _replaying = null;
+    ({ _call, _mode, _bare, _mpMatch, _curGame, _winHelp } = held);
+  }
+  if (done) console.warn(`[game-stats] ${done} result(s) that an earlier write could not save are now counted`);
+}
+
 /** Apply a stats write and, if it did not land, keep the result instead of dropping it. */
 function persistOrQueue(st, entry) {
-  if (persist(st)) return true;
+  if (persistRaw(st)) return true;
   queueResult(entry);
   return false;
 }
@@ -1546,9 +1701,10 @@ function persistOrQueue(st, entry) {
  *  in test-stats-replay.mjs, which drains once under a still-failing write before letting one
  *  through. Draining twice is harmless: the second drain lands on a store that never kept the
  *  first one. */
-function drainPendingResults(st) {
-  const q = readJSON(PENDING_KEY);
-  if (!Array.isArray(q) || !q.length) return false;
+const isPlain = (e, key) => !!e && !e.fn && (!e.k || e.k === key);   // no `k`: queued by a build before 2026-12-22
+function drainPendingResults(st, key) {
+  const q = readPending().filter((e) => isPlain(e, key));
+  if (!q.length) return false;
   // A queued result is an OLDER play: it must not take the id of the challenge being counted now.
   const held = _mpMatch;
   _mpMatch = null;
@@ -1564,7 +1720,7 @@ function drainQueued(st, q) {
     if (e.h2h) { applyHeadToHead(st, e.game, e.h2h, e.won); applied++; continue; }
     if (e.bank) { applyHoldemBank(st.games.holdem, e.bank); applied++; continue; }
     if (e.hand) { applyHoldemHand(st.games.holdem, e.hand); applied++; continue; }
-    _mode = e.m && typeof e.m === 'object' && e.m.key ? { key: String(e.m.key), diff: String(e.m.diff || '-'), noted: false, score: null, dt: null } : null;
+    _mode = e.m && typeof e.m === 'object' && e.m.key ? { key: String(e.m.key), diff: String(e.m.diff || '-'), noted: false, score: null, dt: e.m.dt || null } : null;
     _bare = _mode ? null : { noted: false, fn: 'queued result', g: String(e.game) };
     bumpTotals(st.games[e.game], normDiff(e.diff), e.won);
     if (e.game === 'escoba') {
@@ -1581,8 +1737,8 @@ function drainQueued(st, q) {
 }
 
 /** Retire the queue, only ever after the write that absorbed it succeeded. */
-function clearPendingResults() {
-  try { localStorage.removeItem(PENDING_KEY); }
+function clearPendingResults(key) {
+  try { writePending(readPending().filter((e) => e && !isPlain(e, key))); }
   catch (err) {
     // removeItem frees space rather than needing it, so this is close to impossible -- but if it
     // ever happens the queue would replay on the next load and double-count, which is worth
@@ -1695,10 +1851,18 @@ function verifyEscobaMpSplit(st, persisted) {
 // discards this function's return value, so returning a success flag (instead of nothing) and
 // logging on failure is purely additive: zero risk to any existing game, strictly more visibility
 // for every game that shares this store.
-function persist(st) {
+function persistRaw(st) {
   const key = statsKey();
+  if (_badStores.has(key)) { console.error(`[game-stats] not saved: ${key} is ${_badStores.get(key)}, and is never written over`); return false; }
   try { localStorage.setItem(key, JSON.stringify(storedShape(st))); return true; }
   catch (err) { console.error(`[game-stats] persist failed, this write was not saved (${key})`, err); return false; }
+}
+
+/** A recorder's write. True when it is stored, or, failing that, when the recorder's call is safely queued. */
+function persist(st) {
+  if (persistRaw(st)) { _call = null; _replayLanded = true; _replayAfter = 0; return true; }
+  if (_replaying) { _replayFailed = true; return false; }
+  return queueCall();
 }
 
 // ONE-TIME, ONE-DEVICE reset of King of Games' Skeeball objectives (Matt, 2026-08-24). His phone
@@ -1976,7 +2140,20 @@ export function loadStoredStats() { return storedShape(loadStats()); }
 /** The unified stats, with the legacy stores folded in (persisted the first time). */
 export function loadStats() {
   const store = resolveStore();
-  const raw = readJSON(store.key);
+  const { raw, bad } = readStore(store);
+  if (bad) {   // an empty VIEW only: nothing is folded, drained, or saved until the stats are back
+    const empty = swapInTestGames(normalize(null));
+    ensureBr(empty.games.ballrun);
+    ensureBrOrbital(empty.games.ballrun);
+    return empty;
+  }
+  if (!_replaying) {
+    const waiting = readPending().some((e) => e && e.fn && e.k === store.key);
+    if (waiting) { replayCalls(store.key); return loadNow(store, readStore(store).raw); }
+  }
+  return loadNow(store, raw);
+}
+function loadNow(store, raw) {
   // Snapshot `br` BEFORE normalize() runs: normalize() mutates `raw` in place (`st` below is the
   // same object, never cloned) and calls ensureBr() on it, which would otherwise stamp fresh
   // bestObstacles/bestObstaclesByDiff fields onto an old-shape `br` before migrateBallRunMetric
@@ -1993,7 +2170,8 @@ export function loadStats() {
   changed = migrateBallRunMetric(st, preNormalizeBr) || changed;
   changed = refoldBallRunLegacyRuns(st) || changed;
   changed = seedSnWallsLegacy(st.games.snake) || changed;
-  changed = drainPendingBusinessDeal(st) || changed;
+  const fromBd = drainPendingBusinessDeal(st);
+  changed = !!fromBd || changed;
   // Escoba's multiplayer plays, out of the AI bucket they were misfiled into. Runs on a FORKED
   // store too, unlike the legacy folds above: unlike chinchon-stats/bd-stats, the evidence it reads
   // (`h2h`) lives in THIS store and describes only this player's own matches, so there is nobody
@@ -2005,14 +2183,15 @@ export function loadStats() {
   // both land on the same load are saved together rather than one overwriting the other.
   changed = carryTestRecords(st) || changed;   // released games' test plays, once (CARRY_TEST)
   swapInTestGames(st);   // admin-only games: the view below plays into their test record
-  const drained = drainPendingResults(st);
+  const drained = drainPendingResults(st, store.key);
   changed = drained || changed;
   changed = resetKingOfGamesSkeeball(st) || changed;   // one-time, one-device (see the function's note)
   ensureBr(st.games.ballrun); // re-fill BR_DIFFS defaults; migration may have reset `br` to a bare shape
   ensureBrOrbital(st.games.ballrun);
   if (changed) {
-    const persisted = persist(st);
-    if (drained && persisted) clearPendingResults();   // only once it is genuinely stored
+    const persisted = persistRaw(st);
+    if (drained && persisted) clearPendingResults(store.key);   // only once it is genuinely stored
+    if (fromBd && persisted) clearPendingBusinessDeal(fromBd);
     if (movedAny) verifyEscobaMpSplit(st, persisted);
   }
   return st;
@@ -2097,7 +2276,7 @@ function announceWin(g, d) {
   } catch { /* display only: never touches the result */ }
 }
 function tooFast(gameId) {
-  if (!gameId) return false;
+  if (!gameId || _replaying) return false;
   let rec = null;
   try { rec = JSON.parse(localStorage.getItem(RATE_KEY) || 'null'); } catch { rec = null; }
   if (!rec || typeof rec !== 'object') rec = { seen: {}, blocked: {} };
@@ -2309,6 +2488,7 @@ export function recordSpellingBeeGenius() {
  *  rule 2), the note is never removed, and un-voiding the match makes it count again. Not rate-gated:
  *  it is not a play. Returns true once the note is stored. */
 export function noteVoidedResult(gameId, matchId, result) {
+  noteCall('noteVoidedResult', arguments);
   if (GAMES.indexOf(gameId) < 0 || !/^[a-z0-9]{6,24}$/.test(String(matchId || ''))) return false;
   if (!['won', 'lost', 'draw'].includes(result)) return false;
   const st = loadStats();
@@ -2513,6 +2693,7 @@ export function recordContexto(lang, won, extras = {}) {
  *  from before `fewestNH` existed count too. Only ever lowers a positive best (rule 2); not a play, so no
  *  rate gate or play log. Returns true when it wrote. */
 export function noteContextoFewestNoHint(n) {
+  noteCall('noteContextoFewestNoHint', arguments);
   const v = Math.floor(Number(n));
   if (!(v > 0)) return false;
   const st = loadStats();
@@ -2635,7 +2816,7 @@ export function recordWayOut(tier, f = {}) {
     // server's time when the game knows it (`f.at`), written once.
     if (!isObj(g.wo.ct)) g.wo.ct = {};
     if (!isObj(g.wo.ct[d])) g.wo.ct[d] = {};
-    if (!(Number(g.wo.ct[d]['L' + ln]) > 0)) g.wo.ct[d]['L' + ln] = Math.floor(Number(f.at)) > 0 ? Math.floor(Number(f.at)) : Date.now();
+    if (!(Number(g.wo.ct[d]['L' + ln]) > 0)) g.wo.ct[d]['L' + ln] = Math.floor(Number(f.at)) > 0 ? Math.floor(Number(f.at)) : playNow();
   }
   bumpTotals(g, d, true);
   const t = Math.round(Math.max(0, +f.timeMs || 0) + Math.max(0, +f.penaltyMs || 0));
@@ -2665,7 +2846,7 @@ export function recordWayOut(tier, f = {}) {
     // Additive fields; kept so time can come back into the score once there is enough of it (Matt).
     if ((f.level | 0) > 0) e.l = f.level | 0;
     if ((f.gen | 0) > 0) e.g = f.gen | 0;
-    e.d = Date.now();
+    e.d = playNow();
     g.wo.log[d] = g.wo.log[d].concat([e]);
     // Hints and lost lives cost points from 2026-10-17 (woEarnedPoints): a timed level's slips are
     // known, so it is scored with them. An untimed one keeps its full points (nothing invented).
@@ -2708,7 +2889,7 @@ export function recordWayOutReplay(tier, f = {}) {
   const earned = woEarnedPoints(d, slips, gen);   // an old Expert board's level replays at its old points
   const up = miss ? Math.max(0, earned - miss.best) : 0;
   if (!g.wo.replay) g.wo.replay = {};
-  const e = { t, a, r, m, h, l, g: gen, d: Date.now(), u: up };
+  const e = { t, a, r, m, h, l, g: gen, d: playNow(), u: up };
   if (slips > m + h) e.s = slips;
   g.wo.replay[d] = woReplayList(g.wo.replay[d]).concat([e]);
   g.wo.pts[d] += up;
@@ -2747,7 +2928,7 @@ export function repairWayOutTry1116(t = {}) {
     if (!isObj(g.wo.cl)) g.wo.cl = {};
     g.wo.cl.hard = woClSet(g.wo.cl.hard, 247, now);
     st.updatedAt = new Date().toISOString();
-    if (!persist(st)) { console.error('[game-stats] Arrow Maze repair 11-16 NOT saved'); return 0; }
+    if (!persistRaw(st)) { console.error('[game-stats] Arrow Maze repair 11-16 NOT saved'); return 0; }
     const back = loadStats().games.wayout.wo;
     if (!(back.log.hard[i] && back.log.hard[i].tm === 0 && woClMap(back.cl.hard).get(247) === now)) {
       console.error('[game-stats] Arrow Maze repair 11-16: re-read does not match');
@@ -2779,7 +2960,7 @@ export function noteWayOutSlips(band, n, slips, at) {
   if (!isObj(g.wo.sf)) g.wo.sf = {};
   if (!isObj(g.wo.sf[d])) g.wo.sf[d] = {};
   const stamp = !(Number(g.wo.sf[d][k]) > 0);
-  if (stamp) g.wo.sf[d][k] = Math.floor(Number(at)) > 0 ? Math.floor(Number(at)) : Date.now();
+  if (stamp) g.wo.sf[d][k] = Math.floor(Number(at)) > 0 ? Math.floor(Number(at)) : playNow();
   if (!stamp && (Math.floor(Number(g.wo.sl[d][k]) || 0)) >= s) return true;
   g.wo.sl[d][k] = Math.max(s, Math.floor(Number(g.wo.sl[d][k]) || 0));
   st.updatedAt = new Date().toISOString();
@@ -2804,7 +2985,7 @@ export function recordWayOutRush(mode, run = {}) {
   if (!r.runs || typeof r.runs !== 'object' || Array.isArray(r.runs)) r.runs = {};
   if (!r.best || typeof r.best !== 'object' || Array.isArray(r.best)) r.best = {};
   for (const m of RUSH_MODES) { r.runs[m] = woRushRuns(r.runs[m]); r.best[m] = woRushBestMap(r.best[m]); }
-  const d = Math.floor(+run.at) > 0 ? Math.floor(+run.at) : Date.now();
+  const d = Math.floor(+run.at) > 0 ? Math.floor(+run.at) : playNow();
   const e = { s: Math.max(0, run.arrows | 0), b: Math.max(0, run.boards | 0), ms: Math.max(0, Math.round(+run.ms || 0)),
     m: Math.max(0, run.mistakes | 0), d, w: woWeekKey(d) };
   if (Number.isFinite(+run.seed)) e.sd = +run.seed;
@@ -2846,7 +3027,7 @@ export function recordGridlock(band, f = {}) {
     const e = { m, s, c };
     // The crown's time decides it against a hint on another phone (gridlock-points glCrowned), so it
     // is the SERVER's time when the game knows it (`f.at`, 2026-10-29), not the phone's alone.
-    if (c) e.t = Math.floor(Number(f.at)) > 0 ? Math.floor(Number(f.at)) : Date.now();
+    if (c) e.t = Math.floor(Number(f.at)) > 0 ? Math.floor(Number(f.at)) : playNow();
     g.gl.lv2['L' + n] = glBest(g.gl.lv2['L' + n], e);
   }
   st.updatedAt = new Date().toISOString();
@@ -2867,7 +3048,7 @@ export function recordGridlockHint(level, at) {
   ensureGl(g);
   const k = 'L' + n;
   if (Number(g.gl.hint[k]) > 0) return st;
-  g.gl.hint[k] = Math.floor(Number(at)) > 0 ? Math.floor(Number(at)) : Date.now();   // the server's time where known (2026-10-29)
+  g.gl.hint[k] = Math.floor(Number(at)) > 0 ? Math.floor(Number(at)) : playNow();   // the server's time where known (2026-10-29)
   st.updatedAt = new Date().toISOString();
   persist(st);
   return st;
@@ -2937,7 +3118,7 @@ export function recordWordWeaverHint(level, count, lang) {
   const key = lang === 'es' ? 'esHint' : 'hint';
   const map = g.ww[key] || (g.ww[key] = {});
   const k = 'L' + n;
-  const next = wwHintBest(map[k], { c: Math.max(1, Math.floor(Number(count) || 0)), t: Date.now() });
+  const next = wwHintBest(map[k], { c: Math.max(1, Math.floor(Number(count) || 0)), t: playNow() });
   if (JSON.stringify(next) === JSON.stringify(map[k])) return st;
   map[k] = next;
   st.updatedAt = new Date().toISOString();
@@ -2974,7 +3155,7 @@ export function recordWordWeaver(level, { hints, extra, sym, lang } = {}) {
   if (n >= 1 && n === Number(level)) {
     const k = 'L' + n;
     const map = lang === 'es' ? (g.ww.es || (g.ww.es = {})) : g.ww.lv;
-    map[k] = wwBest(map[k], { s: wwStarsFor(h), h, t: Date.now() });
+    map[k] = wwBest(map[k], { s: wwStarsFor(h), h, t: playNow() });
   }
   st.updatedAt = new Date().toISOString();
   persist(st);
@@ -3003,7 +3184,7 @@ export function recordWordWeaverDaily(key, { hints, extra, sym, ms } = {}) {
   const b = Math.min(3, Math.max(0, Math.floor(Number(sym) || 0)));
   if (b) g.ww.b = (Number(g.ww.b) || 0) + b;
   const t = Math.max(0, Math.floor(Number(ms) || 0));
-  map[k] = wwDailyBest(map[k], { s: wwStarsFor(h), h, t: Date.now(), ...(t ? { ms: t } : {}) });
+  map[k] = wwDailyBest(map[k], { s: wwStarsFor(h), h, t: playNow(), ...(t ? { ms: t } : {}) });
   st.updatedAt = new Date().toISOString();
   persist(st);
   return st;
@@ -3020,7 +3201,7 @@ export function recordWordWeaverDailyHint(key, count) {
   const g = st.games.wordweaver;
   ensureWw(g);
   const map = g.ww.dh || (g.ww.dh = {});
-  const next = wwHintBest(map[k], { c: Math.max(1, Math.floor(Number(count) || 0)), t: Date.now() });
+  const next = wwHintBest(map[k], { c: Math.max(1, Math.floor(Number(count) || 0)), t: playNow() });
   if (JSON.stringify(next) === JSON.stringify(map[k])) return st;
   map[k] = next;
   st.updatedAt = new Date().toISOString();
@@ -3142,6 +3323,7 @@ export function recordBaseball(league, won, extras) {
  *  value either way, so a caller always learns what is now on record. Warns (never throws) when it
  *  refused a later write, and rejects any value outside BB_HANDS. */
 export function setBaseballHand(hand) {
+  noteCall('setBaseballHand', arguments);
   const st = loadStats();
   const g = st.games.baseball;
   ensureBb(g);
@@ -3153,7 +3335,7 @@ export function setBaseballHand(hand) {
     console.warn('[game-stats] setBaseballHand: hand already recorded; refusing to overwrite', g.bb.hand);
     return g.bb.hand;
   }
-  g.bb.hand = { v: hand, at: Date.now() };
+  g.bb.hand = { v: hand, at: playNow() };
   st.updatedAt = new Date().toISOString();
   persist(st);
   return g.bb.hand;
@@ -3571,7 +3753,7 @@ export function recordSkeeball(boardId, extras) {
   // in sk.practice and RETURNS HERE: no totals, no lifetime counters, no bests, no unlock, and
   // nothing for js/players-agg.js or the leaderboard to find. See ensureSk for why.
   if (e.practice) {
-    recordBoardGame(g.sk.practice, board, { score, bestThrow: e.bestThrow | 0, at: e.at });
+    recordBoardGame(g.sk.practice, board, { score, bestThrow: e.bestThrow | 0, at: e.at || (_replaying ? playNow() : undefined) });
     st.updatedAt = new Date().toISOString();
     persist(st);
     return st;
@@ -3596,7 +3778,7 @@ export function recordSkeeball(boardId, extras) {
       const slots = {}; for (const id of Object.keys(b.slots || {})) if (b.slots[id]) slots[id] = true;
       const hits = {}; for (const id of Object.keys(b.slotHits || {})) if (b.slotHits[id] | 0) hits[id] = b.slotHits[id] | 0;
       g.sk.chk[board] = { pre: { plays: b.plays | 0, points: b.points | 0, best: b.best | 0, bestThrow: b.bestThrow | 0, slots, cleanRacks: b.cleanRacks | 0,
-        slotHits: hits, perfectRacks: b.perfectRacks | 0, fullRacks: b.fullRacks | 0 }, boards: {}, at: Date.now() };
+        slotHits: hits, perfectRacks: b.perfectRacks | 0, fullRacks: b.fullRacks | 0 }, boards: {}, at: playNow() };
     }
   } else if (isObj(chk)) {
     recordBoardGame(chk, board, { score, bestThrow: e.bestThrow | 0, slotsHit: e.slotsHit, cleanRack: e.cleanRack,
@@ -3621,7 +3803,7 @@ export function recordSkeeball(boardId, extras) {
   // answer questions about ONE machine's face, and a global counter would let another machine
   // satisfy them. Both are additive there - slots union, cleanRacks climbs.
   recordBoardGame(g.sk, board, {
-    score, bestThrow: e.bestThrow | 0, at: e.at, slotsHit: e.slotsHit, cleanRack: e.cleanRack,
+    score, bestThrow: e.bestThrow | 0, at: e.at || (_replaying ? playNow() : undefined), slotsHit: e.slotsHit, cleanRack: e.cleanRack,
     slotCounts: e.slotCounts, perfectRack: e.perfectRack, fullRack: e.fullRack,
   });
   // You have played it, so it is yours - EXCEPT a challenge rack (`challenge: true`, 2026-10-29): the
@@ -3635,6 +3817,7 @@ export function recordSkeeball(boardId, extras) {
 
 /** Open a machine the player has just earned. Additive and idempotent (js/arcade-scores.js). */
 export function unlockSkeeballBoard(boardId) {
+  noteCall('unlockSkeeballBoard', arguments);
   const st = loadStats();
   ensureSk(st.games.skeeball);
   unlockBoard(st.games.skeeball.sk, String(boardId || ''));
@@ -3825,7 +4008,7 @@ export function recordWordLadder(level, { moves, par, hints, lang, band, ver } =
   // The puzzle actually solved: `ver` = the level's data `v` (absent = 1: every attempt saved before the 2026-11-19
   // remake was a version 1 puzzle). A remade number's new result never lands on (or improves) the old puzzle's entry.
   const k = wlKey(n, ver);
-  const now = Date.now();
+  const now = playNow();
   const e = { s: wlStars(moves, par, hints), m: Math.max(0, Math.floor(Number(moves) || 0)), p: Math.max(0, Math.floor(Number(par) || 0)), h: Math.max(0, Math.floor(Number(hints) || 0)), t: now, w: now };
   if (!map[k]) bumpTotals(g, WL_TIERS.indexOf(band) >= 0 ? band : 'ladder', true);
   else {
@@ -3853,7 +4036,7 @@ export function recordWordLadderHint(level, count, { lang, ver } = {}) {
   const mk = lang === 'es' ? 'hues' : 'hu';
   const map = g.wl[mk] || (g.wl[mk] = {});
   const k = wlKey(n, ver);
-  const next = wlHintBest(map[k], { c, t: Date.now() });
+  const next = wlHintBest(map[k], { c, t: playNow() });
   if (JSON.stringify(next) === JSON.stringify(map[k])) return st;
   map[k] = next;
   st.updatedAt = new Date().toISOString();
@@ -3879,7 +4062,7 @@ export function recordWordLadderDaily(key, { moves, par, hints } = {}) {
   const map = g.wl.dl || (g.wl.dl = {});
   if (!map[k]) bumpTotals(g, 'daily', true);
   else if (_mode) _mode.noted = true;
-  const e = { s: wlStars(moves, par, hints), m: Math.max(0, Math.floor(Number(moves) || 0)), p: Math.max(0, Math.floor(Number(par) || 0)), h: Math.max(0, Math.floor(Number(hints) || 0)), t: Date.now() };
+  const e = { s: wlStars(moves, par, hints), m: Math.max(0, Math.floor(Number(moves) || 0)), p: Math.max(0, Math.floor(Number(par) || 0)), h: Math.max(0, Math.floor(Number(hints) || 0)), t: playNow() };
   map[k] = wlBest(map[k], e);
   st.updatedAt = new Date().toISOString();
   persist(st);
@@ -3935,6 +4118,7 @@ export function recordTower(height, difficulty, extras) {
  *  Kept only when this run IS the best at that difficulty (height >= bestByDiff) and taller than the shape
  *  already kept, so a shape always belongs to a best and only ever improves (rule 2). */
 export function keepTowerShape(difficulty, height, stack, look) {
+  noteCall('keepTowerShape', arguments);
   const d = TW_DIFFS.indexOf(normDiff(difficulty)) >= 0 ? normDiff(difficulty) : null;
   const h = Number.isFinite(height) ? Math.max(0, Math.floor(height)) : 0;
   if (!d || h < 1 || !Array.isArray(stack) || stack.length !== h + 1 || h > 5000) return false;
@@ -3949,7 +4133,7 @@ export function keepTowerShape(difficulty, height, stack, look) {
   const wid = (v) => (Number.isFinite(v) && v > 0 ? Math.max(0.1, num(v)) : 0);
   if (!g.tw.shapes || typeof g.tw.shapes !== 'object') g.tw.shapes = {};
   g.tw.shapes[d] = { n: h, s: stack.map((b) => num(b && b.x) + ',' + wid(b && b.w)).join(';'),
-    l: typeof look === 'string' ? look.slice(0, 12) : '', t: Date.now() };
+    l: typeof look === 'string' ? look.slice(0, 12) : '', t: playNow() };
   st.updatedAt = new Date().toISOString();
   persist(st);
   return true;

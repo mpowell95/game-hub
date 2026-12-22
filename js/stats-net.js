@@ -12,7 +12,7 @@
 // The named app + auth are booted through js/firebase-boot.js, shared with net.js, so there is
 // only ever one initializeApp('stats') call on the page (see firebase-boot.js for why).
 
-import { statsId, statsKey, loadStoredStats, rateReport, activityReport, GAMES } from './game-stats.js';
+import { statsId, statsKey, loadStoredStats, rateReport, activityReport, statsTrouble, restoreStats, GAMES } from './game-stats.js';
 import { loadProfile } from './profile-store.js';
 import { getStatsApp, perfReport } from './firebase-boot.js';
 import { installState, appVersion } from './install-state.js';
@@ -137,6 +137,18 @@ const RESET_ACK_KEY = 'gamehub.statsResetAck.v1';
 function readResetAck() {
   try { return +JSON.parse(localStorage.getItem(RESET_ACK_KEY) || '0') || 0; } catch { return 0; }
 }
+// THE STAMP IS A 13-DIGIT NUMBER (2026-12-22). It used to be cut to 32 bits (`| 0`): about half of all dates came out
+// negative and the reset was ignored, and the acks stored are the cut numbers. A stamp from before RESET_FIXED_AT is
+// therefore judged exactly as it always was, so neither a reset already done nor one that was ignored can run now and
+// clear what has been played since (THE LAW). Only a stamp made after it is compared whole.
+export const RESET_FIXED_AT = Date.UTC(2026, 11, 22, 3);   // 2026-12-21 22:00 America/New_York, just after this shipped
+export function resetDue(at, ack) {
+  if (!(Number.isFinite(at) && at > 0)) return false;
+  const cut = at | 0;
+  if (ack && ack === cut) return false;   // done already, by a build that stored the cut number
+  if (at >= RESET_FIXED_AT) return at > ack;
+  return cut > 0 && cut > ack;
+}
 
 /**
  * Clear this device's stats store if it has been told to, and say whether it did.
@@ -153,12 +165,12 @@ export async function applyDeviceReset() {
   let at = 0;
   try {
     const { deviceResetAt } = await import('./admin-config.js');
-    at = deviceResetAt(statsId()) | 0;
+    at = Math.floor(+deviceResetAt(statsId())) || 0;
   } catch { return false; }
-  if (!at) return false;
-  if (at <= readResetAck()) return false;
+  if (!resetDue(at, readResetAck())) return false;
   const key = statsKey();
   try {
+    localStorage.removeItem(SYNC_SIG_KEY);   // or the cleared store would read as 'missing' and come back (game-stats.js readStore)
     localStorage.removeItem(key);
     // Stamp the ack ONLY after the removal succeeded. Stamping first and failing to clear would
     // mark the reset done on a device that still holds everything, and it would re-upload on the
@@ -259,7 +271,7 @@ export async function syncMyStats() {
   // the mirror below would otherwise write the whole local store straight back over the node the
   // delete just emptied. See the DEVICE RESET block above.
   await applyDeviceReset();
-  const localPlays = localPlayCount();
+  let localPlays = localPlayCount();
   if (!writesAllowed('syncMyStats')) {
     writeSyncHealth({ ok: false, lastErrAt: Date.now(), lastErr: 'dev-origin-blocked', localPlays });
     return false;
@@ -272,6 +284,17 @@ export async function syncMyStats() {
     return false;
   }
   try {
+    // STATS THIS PHONE CANNOT READ ARE NEVER UPLOADED (2026-12-22, js/game-stats.js readStore): the empty view would
+    // replace the good copy. The server's copy comes back first; if it cannot be read now, nothing is sent.
+    if (statsTrouble()) {
+      const why = statsTrouble();
+      const have = await _api.get(_api.ref(_db, 'players/' + id + '/stats'));
+      if (!have || typeof have.exists !== 'function' || !restoreStats(have.exists() ? have.val() : null)) {
+        writeSyncHealth({ ok: false, lastErrAt: Date.now(), lastErr: 'local-stats-' + why });
+        return false;
+      }
+      localPlays = localPlayCount();
+    }
     const prof = loadProfile() || {};
     const rec = {
       profile: {
@@ -358,7 +381,7 @@ export async function syncMyStats() {
       return false;
     }
     writeSyncHealth({ ok: true, lastOkAt: Date.now(), lastErr: '', localPlays, remotePlays });
-    writeSyncSig({ id, sig, at: Date.now() });
+    writeSyncSig({ id, sig, at: Date.now(), n: localPlays });   // `n`: this store held plays (readStore's 'missing')
     _playersMemo = null; _playersGen += 1;   // this device's record just changed: the next one-shot read goes to the server
     return true;
   } catch (err) {
