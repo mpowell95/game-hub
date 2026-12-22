@@ -43,7 +43,7 @@ const collar = (g) => {
 // (every shape) and heritage-ground.js (the lidar heights). A phone keeps each and re-downloads only the one whose bytes
 // changed. Each part states its own content hash; this file checks them, so a phone can never play
 // a new hole list on an old map.
-if (MAP_HASH !== "ff11288f3fca" || GROUND_HASH !== "0a5734bed28f") throw new Error('[golf] Heritage CC: a part of the course is out of date');
+if (MAP_HASH !== "d07647722a23" || GROUND_HASH !== "0a5734bed28f") throw new Error('[golf] Heritage CC: a part of the course is out of date');
 
 const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, trees: TREES, deep: DEEP, grass: GRASS },
   { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 8400), collar, slopeFrom });
@@ -296,4 +296,4 @@ export const HERITAGE = {
 export default HERITAGE;
 
 /** This file's own content hash (before this line); heritage-card.js names the one it expects. */
-export const V = '9e6bb99a417b';
+export const V = '32ecc64fdc59';

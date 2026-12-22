@@ -9,7 +9,7 @@ export const HERITAGE_CARD = {
   name: 'Heritage CC',
   theme: 'pine',
   blurbKey: 'blurb_heritage',
-  v: '9e6bb99a417b',   // the course files this scorecard belongs with (heritage.js `V`)
+  v: '32ecc64fdc59',   // the course files this scorecard belongs with (heritage.js `V`)
   holes: [
     { n: 1, par: 4, cardYards: 349.1, view: {"minX":-90,"maxX":65,"minY":-55,"maxY":407} },
     { n: 2, par: 4, cardYards: 360.1, view: {"minX":-62,"maxX":99,"minY":-55,"maxY":413} },

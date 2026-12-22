@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1784';
+const CACHE = 'game-hub-v1786';
 
 const ASSETS = [
   './',
@@ -905,7 +905,7 @@ const REST_MANIFEST = {
   './js/tabbar-fix.js': 'ee9e1bf920',
   './js/desk-preview.js': 'f5ca99f1f5',
   './js/viewport.js': '756ba19ed9',
-  './js/strings.js': '875679a790',
+  './js/strings.js': '2385479594',
   './js/profile-store.js': '33523b1fdd',
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
@@ -962,8 +962,8 @@ const REST_MANIFEST = {
   './js/hidden-players.js': 'acb66a6163',
   './js/automation.js': '788dc38547',
   './js/leaderboard-ui.js': '5954d08a44',
-  './js/leaderboard2-ui.js': '1ed0a84602',
-  './js/leaderboard2-boards.js': '97be9b11eb',
+  './js/leaderboard2-ui.js': 'fc199857d8',
+  './js/leaderboard2-boards.js': 'e7f2bd4d7f',
   './js/leaderboard2-strings.js': 'd840d644ba',
   './js/leaderboard-rank.js': 'd08a2164f5',
   './js/arrow-maze-time.js': 'c9504dc236',
@@ -1408,10 +1408,10 @@ const REST_MANIFEST = {
   './golf/courses/worcester-map.js': 'bb4662c660',
   './golf/courses/worcester-ground.js': '84496e8a86',
   './golf/courses/worcester-card.js': '7949ab13c8',
-  './golf/courses/heritage.js': '08585d0500',
-  './golf/courses/heritage-map.js': 'c541a41eef',
+  './golf/courses/heritage.js': 'e6b392d19d',
+  './golf/courses/heritage-map.js': 'b6d08b4d0e',
   './golf/courses/heritage-ground.js': '766bb5aa1b',
-  './golf/courses/heritage-card.js': 'b1e3324dd8',
+  './golf/courses/heritage-card.js': 'a8429b33a3',
   './golf/courses/tutorial.js': '5f72833828',
   './dominoes/': '03cb6f73c0',
   './dominoes/index.html': '03cb6f73c0',

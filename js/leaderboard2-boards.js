@@ -15,8 +15,10 @@ export function rankInPlace(rows, same) {
 }
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
 
-/** `standings` = [{ game, rows: [{ key, g, name, emoji, rank, noMedal }] }] (one per game). */
-export function hallOfFame(standings, playsOf = null) {
+/** `standings` = [{ game, rows: [{ key, g, name, emoji, rank, noMedal }] }] (one per game).
+ *  `everyone` (2026-12-22, Matt: "it should show everyone who's played ... just farther and farther down"): the people
+ *  to list even with no medal, under every medal holder, MORE plays first (needs `playsOf`; no plays = not listed). */
+export function hallOfFame(standings, playsOf = null, everyone = null) {
   const tally = new Map();
   for (const st of standings || []) {
     for (const r of st.rows) {
@@ -31,7 +33,15 @@ export function hallOfFame(standings, playsOf = null) {
   const cmp = (a, b) => (b.firsts - a.firsts) || (b.seconds - a.seconds) || (b.thirds - a.thirds)
     || (playsOf ? playsOf(a.g) - playsOf(b.g) : 0);
   rows.sort((a, b) => cmp(a, b) || byName(a, b));
-  return rankInPlace(rows, (a, b) => cmp(a, b) === 0);
+  rankInPlace(rows, (a, b) => cmp(a, b) === 0);
+  if (!everyone || !playsOf) return rows;
+  const rest = everyone.filter((g) => g && !tally.has(g.key) && playsOf(g) > 0)
+    .map((g) => ({ key: g.key, g, name: g.name || '', emoji: g.emoji || '', p: [0, 0, 0], firsts: 0, seconds: 0, thirds: 0, none: true }));
+  rest.sort((a, b) => (playsOf(b.g) - playsOf(a.g)) || byName(a, b));
+  rankInPlace(rest, (a, b) => playsOf(a.g) === playsOf(b.g));
+  const held = rows.length;
+  for (const r of rest) r.rank += held;
+  return rows.concat(rest);
 }
 /** Medal totals over every standing: [golds, silvers, bronzes]. */
 export function medalTotals(standings) {
