@@ -1975,22 +1975,10 @@ export function drawFrame(ctx, map, hole, cam, st) {
     }
     // EVERY dot is white, on either side of 100 %. They are painted AFTER the cup (below), so a dot
     // that falls on the hole (a 15 ft putt's first dot) is seen on top of it, not hidden under it.
-    // A DOT ON THE HOLE IS A FRAME ROUND IT (2026-12-21, Matt: "Fix the aim dot"; his rule: "I need the hole to never be
-    // covered by the on screen controls or anything"). A solid dot hid the cup on a 15, 30 or 45 ft putt aimed at the pin.
-    // Now a dot whose square would touch the cup is drawn as an open white square just outside the cup's rim: the mark
-    // stays where it was (the pace gauge), and the hole shows through it.
-    ladderDots = (cx, cy, cr) => {
+    ladderDots = () => {
       for (const d of dots) {
         const [dx, dy] = at(d.at);
         const sz = d.risk ? 5 : 7;
-        if (cr && Math.max(Math.abs(dx - cx), Math.abs(dy - cy)) < cr + sz / 2 + 1) {
-          const half = Math.ceil(cr) + 2.5;
-          ctx.lineWidth = 3.5; ctx.strokeStyle = pal.aimEdge || '#111111';
-          ctx.strokeRect(Math.round(cx) - half, Math.round(cy) - half, half * 2, half * 2);
-          ctx.lineWidth = 1.5; ctx.strokeStyle = pal.aim;
-          ctx.strokeRect(Math.round(cx) - half, Math.round(cy) - half, half * 2, half * 2);
-          continue;
-        }
         ctx.fillStyle = pal.aimEdge || '#111111';
         ctx.fillRect(Math.round(dx) - sz / 2 - 1, Math.round(dy) - sz / 2 - 1, sz + 2, sz + 2);
         ctx.fillStyle = pal.aim;
@@ -2053,7 +2041,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
   ctx.lineWidth = Math.max(0.75, Math.min(1.5, cupR * 0.25));
   ctx.beginPath(); ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.stroke();
-  if (ladderDots) ladderDots(px, py, st.holed ? 0 : cupR);
+  if (ladderDots) ladderDots();
 
   // --- the golfer -----------------------------------------------------------
   // A small pixel figure stands at the ball: white cap with a black outline, skin-tone face, grey
