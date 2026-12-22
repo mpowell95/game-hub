@@ -535,21 +535,18 @@ function rowSub(r) {
   const two = !r.nohint && r.sub2 ? `<span class="lb2-sub">${esc(sepText(r.sub2))}</span>` : '';
   return (inner ? `<span class="lb2-sub">${inner}</span>` : '') + two;
 }
-/** GOLF'S TOTAL BOARD (2026-12-09, Matt's sketch; admin devices only, leaderboard-ui.js golfTotalsOn): under the
- *  name, one column per course (Pine Valley, Fresh Pond, Bay Club): its best holes to par, and "9 of 18" holes played
- *  under it; a course never played is a dash. The column labels sit once above the list (gfHeadHTML). Display only. */
+/** GOLF'S TOTAL BOARD (2026-12-09, Matt's sketch; admin devices only, leaderboard-ui.js golfTotalsOn), laid out as a
+ *  scorecard since 2026-12-22: one line per player, each course's to-par number straight under its name, the Total last,
+ *  and the holes played of all three once, under the name. A course never played is a faint dot, never a dash (it read
+ *  as a minus sign). Display only. */
 const GF_COURSE_NAME = { pinevalley: 'Pine Valley', freshpond: 'Fresh Pond', bayclub: 'Bay Club' };
+const GF_COLS = 'var(--gf-cols)';
 const gfPar = (n) => (n === 0 ? t('lb_golf_even') : n > 0 ? '+' + n : '\u2212' + (-n));
-function gfSlotsHTML(gt) {
-  const cell = (c) => (c.n
-    ? `<span class="lb2-gfs"><b class="num">${esc(gfPar(c.tp))}</b><span class="lb2-gfn num">${esc(t('lb_gf_of', { n: c.n, of: c.of }))}</span></span>`
-    : '<span class="lb2-gfs lb2-gf0" aria-hidden="true"><b>\u2013</b></span>');
-  return `<span class="lb2-gfslots" role="img" aria-label="${esc(gt.courses.map((c) => `${GF_COURSE_NAME[c.id]} ${c.n ? gfPar(c.tp) : '\u2013'}`).join(', '))}">${gt.courses.map(cell).join('')}</span>`;
-}
-function gfHeadHTML(rows) {
-  const r = rows.find((x) => x.golf);
-  return r ? `<span class="lb2-gfslots lb2-gfhead">${r.golf.courses.map((c) => `<span>${esc(GF_COURSE_NAME[c.id])}</span>`).join('')}</span>` : '<span></span>';
-}
+const gfCellsHTML = (gt) => gt.courses.map((c) => (c.n
+  ? `<span class="lb2-gfc num" aria-label="${esc(GF_COURSE_NAME[c.id] + ' ' + gfPar(c.tp))}">${esc(gfPar(c.tp))}</span>`
+  : '<span class="lb2-gfc lb2-gf0" aria-hidden="true">\u00b7</span>')).join('');
+const gfHolesHTML = (gt) => `<span class="lb2-sub lb2-gfn num">${esc(t('lb_gf_of', { n: gt.holes, of: gt.courses.reduce((x, c) => x + c.of, 0) }))}</span>`;
+const gfHeadHTML = (rows) => rows.find((x) => x.golf).golf.courses.map((c) => `<span class="lb2-gfh">${GF_COURSE_NAME[c.id].split(' ').map(esc).join('<br>')}</span>`).join('');
 /** The total in Matt's sketch's form ("\u221226", "E", "+3"), not v2's "26 under". */
 const gfTotalHTML = (r) => `<span>${esc(gfPar(r.num != null ? r.num : (r.golf ? r.golf.total : 0)))}</span>`;
 /** A thin divider over each difficulty group on an All tab: the shape and its word, nothing else. */
@@ -599,10 +596,10 @@ function boardScreenHTML(top) {
     ${playable(game) && b.rows.length ? `<button type="button" class="lb2-play sm" data-act="play" data-game="${esc(game)}">${esc(t2('lb2_play'))}</button>` : ''}
     ${rulesFor(game) ? `<button type="button" class="lb2-icon lb2-info" data-act="info" aria-label="${esc(t2('lb2_info_aria'))}">${SVG.info}</button>` : ''}
     <button type="button" class="lb2-icon lb2-heart" data-act="fav" aria-pressed="${fav}" aria-label="${esc(t2(fav ? 'lb2_fav_remove' : 'lb2_fav_add'))}">${SVG.heart(24, fav)}</button></div>`;
-  const cols = COLS;
   const unit = unitLabel(game, st, b.unit || '');
   const gfTot = game === 'golf' && b.rows.some((r) => r.golf);
-  const head = `<div class="lb2-cols" style="grid-template-columns:${cols}"><span></span>${gfTot ? gfHeadHTML(b.rows) : '<span></span>'}<span class="r">${esc(gfTot ? t('lb_gf_total') : cap(unit))}</span><span></span></div>`;
+  const cols = gfTot ? GF_COLS : COLS;
+  const head = `<div class="lb2-cols${gfTot ? ' lb2-gfcols' : ''}" style="grid-template-columns:${cols}"><span></span><span></span>${gfTot ? gfHeadHTML(b.rows) : ''}<span class="r">${esc(gfTot ? t('lb_gf_total') : cap(unit))}</span><span></span></div>`;
   // Difficulty made visible (round 4): on an All tab whose rows carry a difficulty, the board is grouped by it
   // (the old order already ranks the hardest difficulty first); ranks keep running across the groups.
   const tiered = st.tier == null && b.rows.some((r) => r.tier);
@@ -628,9 +625,9 @@ function boardScreenHTML(top) {
       const val = game === 'contexto' ? ctValHTML(r.g, ctDaily) : game === 'golf' && r.golf ? gfTotalHTML(r) : dispHTML(game, r.html);
       const sub = game === 'contexto' ? `<span class="lb2-sub">${ctSlotsHTML(r.g, ctDaily)}</span>`
         : game === 'spellingbee' && r.bee ? `<span class="lb2-sub">${beeSlotsHTML(r.bee)}</span>`
-        : game === 'golf' && r.golf ? `<span class="lb2-sub">${gfSlotsHTML(r.golf)}</span>` : rowSub(r);
-      return `${div}<button type="button" class="lb2-lr${pod(r)}${r.key === _meKey ? ' me' : ''}" style="grid-template-columns:${cols}" data-act="person" data-pi="${pIdx(r.key)}" data-rank="${r.rank}" data-tie="${r.tie ? 1 : 0}">
-      ${rankCell(r)}<span class="lb2-who"><span class="lb2-nm"><span class="lb2-nmt${mineCls(r.key)}">${esc(nameOf(r.g))}</span>${mv(moveOf(b.id, r))}</span>${sub}</span><span class="r lb2-val num">${numShape(tiered, r)}${val}</span>${CHEV}</button>`;
+        : game === 'golf' && r.golf ? gfHolesHTML(r.golf) : rowSub(r);
+      return `${div}<button type="button" class="lb2-lr${gfTot ? ' lb2-gfr' : ''}${pod(r)}${r.key === _meKey ? ' me' : ''}" style="grid-template-columns:${cols}" data-act="person" data-pi="${pIdx(r.key)}" data-rank="${r.rank}" data-tie="${r.tie ? 1 : 0}">
+      ${rankCell(r)}<span class="lb2-who"><span class="lb2-nm"><span class="lb2-nmt${mineCls(r.key)}">${esc(nameOf(r.g))}</span>${mv(moveOf(b.id, r))}</span>${sub}</span>${gfTot && r.golf ? gfCellsHTML(r.golf) : ''}<span class="r lb2-val num">${numShape(tiered, r)}${val}</span>${CHEV}</button>`;
     };
     list = `<div class="lb2-card" data-role="rows">${foldTail(b.rows, rowHTML, top, cols, game)}</div>`;
   }
@@ -643,7 +640,7 @@ function boardScreenHTML(top) {
     : (rush ? `<div class="lb2-ctrl">${rush}</div>` : '');
   const me = b.rows.find((r) => r.key === _meKey) || null;
   const meName = esc(nameOf(meGroup() || { name: (loadProfile() || {}).name }));
-  const pinCols = cols;
+  const pinCols = COLS;
   let pin;
   if (me) {
     pin = `<div class="lb2-pin" style="grid-template-columns:${pinCols}"><span class="c num lb2-pinrank">${rankCell(me, 'sm')}</span>
@@ -1663,12 +1660,20 @@ ul.lb2-help{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:1
 .lb2-cts.z b{font-weight:600}
 .lb2-mesw{position:sticky;top:0;z-index:2;margin:-8px 0;padding:8px 0;background:var(--l2-bg)}
 .lb2-beeslots{display:grid;grid-template-columns:repeat(4,44px);gap:2px;align-items:center}
-.lb2-gfslots{display:grid;grid-template-columns:repeat(3,minmax(0,72px));gap:4px;align-items:start;width:100%}
-.lb2-gfs{display:flex;flex-direction:column;align-items:flex-start;min-width:0;white-space:nowrap}
-.lb2-gfs b{font-size:17px;font-weight:700;color:var(--l2-text);line-height:1.2}
-.lb2-gfn{font-size:15px;color:var(--l2-muted);line-height:1.2}
-.lb2-lr.me .lb2-gfs b,.lb2-lr.me .lb2-gfn{color:inherit}
-.lb2-gfhead span{font-size:15px;line-height:1.15;white-space:normal;width:min-content;color:var(--l2-muted)}
+.lb2{--gf-cols:40px minmax(0,1fr) 45px 40px 34px 45px}
+.lb2-gfr,.lb2-cols.lb2-gfcols{column-gap:5px}
+.lb2-gfr{min-height:62px;padding-right:12px}
+.lb2-gfr>.lb2-chev,.lb2-gfcols>:last-child{display:none}
+.lb2-gfcols{font-size:15px;line-height:1.15;align-items:end;padding:6px 25px 6px 17px}
+.lb2-gfh{text-align:center;white-space:nowrap;justify-self:center}
+.lb2-gfc{text-align:center;font-size:17px;font-weight:500;white-space:nowrap}
+.lb2-gf0{color:var(--l2-muted);opacity:.7}
+.lb2-gfn{font-size:15px}
+.lb2-gfr .lb2-nm{font-size:17px}
+.lb2-gfr .lb2-val{font-size:20px;font-weight:800;padding-right:0}
+.lb2-lr.me .lb2-gfn{color:inherit}
+@media (max-width:420px){.lb2-gfr .lb2-nm{font-size:16px}.lb2-gfr,.lb2-cols.lb2-gfcols{column-gap:4px}}
+@media (max-width:380px){.lb2{--gf-cols:34px minmax(0,1fr) 40px 36px 31px 38px}.lb2-gfr,.lb2-cols.lb2-gfcols{column-gap:4px}.lb2-gfr{padding-right:6px}.lb2-gfcols{padding-right:19px;font-size:14px}.lb2-gfr .lb2-nm{font-size:15px}.lb2-gfr .lb2-val{font-size:18px}}
 .lb2-bees{display:inline-flex;align-items:center;gap:3px;min-width:0;white-space:nowrap}
 .lb2-beei{width:18px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1}
 .lb2-beei .lb-ctm,.lb2-beei img{height:18px;width:auto}
