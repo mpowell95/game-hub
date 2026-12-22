@@ -4,8 +4,8 @@
 // build at its next visit to the launcher (never mid-game), instead of waiting for a fresh open
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
-const IMPORTANT_SINCE = 1779;
-const CACHE = 'game-hub-v1781';
+const IMPORTANT_SINCE = 1782;
+const CACHE = 'game-hub-v1782';
 
 const ASSETS = [
   './',
@@ -906,11 +906,11 @@ const REST_MANIFEST = {
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
   './js/firebase-config.js': '66cb4bbdb3',
-  './js/game-stats.js': 'd645252be8',
+  './js/game-stats.js': '056681171e',
   './js/arcade-scores.js': 'a0497ce069',
-  './js/game-stats-global.js': 'd044a4b073',
+  './js/game-stats-global.js': 'b7b6d199e9',
   './js/game-stats-ui.js': '5cb2a31901',
-  './js/stats-net.js': 'aad550277e',
+  './js/stats-net.js': 'cd8696004c',
   './js/tips-log.js': '7bc02856dd',
   './js/firebase-boot.js': '178e1a0fad',
   './js/device-report.js': '501f9753be',
@@ -932,7 +932,7 @@ const REST_MANIFEST = {
   './js/challenges-strings.js': '4fae13fbd4',
   './js/mp-records.js': '8c1ff025c7',
   './js/push.js': '3f1ced184d',
-  './js/career-store.js': 'a815a02653',
+  './js/career-store.js': '02b2b69748',
   './js/admin-config.js': '6db1c962e8',
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'a09855fed8',

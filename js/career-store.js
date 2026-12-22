@@ -149,7 +149,10 @@ export function loadLocalCareer() {
  *  is a local edit, so it must look locally-ahead until a push or pull says otherwise). */
 export function saveLocalCareer(doc) {
   const s = readLocalSettings();
-  const next = Object.assign({}, doc, { seq: (doc.seq | 0) + 1 });
+  // The game holds its own copy of the document, whose baseSeq goes stale after each push: the stored one stands.
+  const stored = validateCareer(s[CAREER_LOCAL_FIELD]);
+  const base = stored && stored.careerId === doc.careerId ? Math.max(doc.baseSeq | 0, stored.baseSeq | 0) : (doc.baseSeq | 0);
+  const next = Object.assign({}, doc, { seq: (doc.seq | 0) + 1, baseSeq: base, by: deviceId() });
   s[CAREER_LOCAL_FIELD] = next;
   writeJSON(CAREER_LOCAL_KEY, s);
   return next;
@@ -174,6 +177,27 @@ function withTimeout(promise, ms) {
   ]);
 }
 
+// WHAT THE SERVER HOLDS, OR THAT WE DO NOT KNOW (2026-12-22). A read over the 2.5 s limit used to come back as "no career
+// there", and the phone's older one was pushed over the newer. Throws when the answer never came; `unreadable` = there is
+// a document this build cannot read. Neither is ever written over.
+async function readLive(boot0, code) {
+  const snap = await withTimeout(boot0.api.get(boot0.api.ref(boot0.db, livePath(code))), CAREER_PULL_TIMEOUT_MS);
+  if (!snap) throw new Error('timeout: the server career was not read');
+  const there = typeof snap.exists === 'function' ? snap.exists() : !!snap.exists;
+  const remote = there ? validateCareer(snap.val()) : null;
+  return { remote, unreadable: there && !remote };
+}
+/** Is the server's document one THIS phone sent earlier (its answer lost, or its number not noted)? `by` = the phone that
+ *  last saved it (`device` is only the one that made the career, so it proves nothing). Then the phone's copy is newer. */
+function sentFromHere(local, remote) {
+  if (!local || !remote || local.careerId !== remote.careerId || remote.seq > local.seq) return false;
+  return remote.by === deviceId();
+}
+function decide(local, remote) {
+  const d = reconcile(local, remote);
+  return d === 'fork' && sentFromHere(local, remote) ? 'push' : d;
+}
+
 async function claimedCode(boot0) {
   const code = myCode();
   if (!code) return null;
@@ -194,14 +218,15 @@ export async function pullCareer() {
   const local = loadLocalCareer();
   let remote = null;
   try {
-    const snap = await withTimeout(boot0.api.get(boot0.api.ref(boot0.db, livePath(code))), CAREER_PULL_TIMEOUT_MS);
-    remote = snap && snap.exists ? validateCareer(snap.val()) : null;
+    const live = await readLive(boot0, code);
+    if (live.unreadable) throw new Error('the server career is one this build cannot read');
+    remote = live.remote;
   } catch (err) {
     console.error('[career-store] pull failed', err);
     writeHealth({ state: HEALTH_OFFLINE_LOCAL, code, reason: String((err && err.message) || err) });
     return local;
   }
-  const decision = reconcile(local, remote);
+  const decision = decide(local, remote);
   if (decision === 'none') { writeHealth({ state: HEALTH_OK, code, careerId: (local && local.careerId) || null, seq: local ? local.seq : 0 }); return local; }
   if (decision === 'push') { await pushCareer(); return loadLocalCareer(); }
   if (decision === 'adopt') {
@@ -211,9 +236,14 @@ export async function pullCareer() {
   }
   // fork: archive the local copy first, THEN adopt remote - nothing local is ever silently lost.
   const tag = `${deviceId()}-${Date.now()}`;
-  if (writesAllowed('career fork archive')) {
-    try { await boot0.api.set(boot0.api.ref(boot0.db, forkPath(code, tag)), local); }
-    catch (err) { console.error('[career-store] could not archive forked career', err); }
+  // No archive, no adoption (2026-12-22): the phone's career stays where it is and is tried again next time.
+  try {
+    if (!writesAllowed('career fork archive')) throw new Error('writes are not allowed here');
+    await boot0.api.set(boot0.api.ref(boot0.db, forkPath(code, tag)), local);
+  } catch (err) {
+    console.error('[career-store] could not archive the forked career; the local one is kept', err);
+    writeHealth({ state: HEALTH_FORK, code, careerId: local.careerId, seq: local.seq, reason: 'fork-not-archived' });
+    return local;
   }
   writeJSON(CAREER_LOCAL_KEY, Object.assign(readLocalSettings(), { [CAREER_LOCAL_FIELD]: Object.assign({}, remote, { baseSeq: remote.seq }) }));
   writeHealth({ state: HEALTH_FORK, code, careerId: remote.careerId, seq: remote.seq, forkPath: forkPath(code, tag) });
@@ -232,10 +262,22 @@ async function doPush() {
   if (!boot0) { writeHealth({ state: HEALTH_OFFLINE_LOCAL, code, reason: 'firebase-unavailable' }); return false; }
   await ensureAuthClaim(boot0);
   try {
+    // Look before writing (2026-12-22): a career another phone moved on is never pushed over. The next pullCareer()
+    // archives this one and adopts that one; doing it here would swap the career under a game being played.
+    const live = await readLive(boot0, code);
+    if (live.unreadable || (live.remote && !['push', 'none'].includes(decide(local, live.remote)))) {
+      console.error('[career-store] the server holds a newer career; this one was NOT pushed over it', { local: local.seq, base: local.baseSeq, server: live.remote && live.remote.seq });
+      writeHealth({ state: HEALTH_FORK, code, careerId: local.careerId, seq: local.seq, reason: 'server-newer' });
+      return false;
+    }
     await boot0.api.set(boot0.api.ref(boot0.db, livePath(code)), local);
-    const s = readLocalSettings();
-    s[CAREER_LOCAL_FIELD] = Object.assign({}, local, { baseSeq: local.seq });
-    writeJSON(CAREER_LOCAL_KEY, s);
+    // The game may have saved again while this was on its way: only note what the server now has.
+    const now = loadLocalCareer();
+    if (now && now.careerId === local.careerId) {
+      const s = readLocalSettings();
+      s[CAREER_LOCAL_FIELD] = Object.assign({}, now, { baseSeq: Math.max(now.baseSeq, local.seq) });
+      writeJSON(CAREER_LOCAL_KEY, s);
+    }
     writeHealth({ state: HEALTH_OK, code, careerId: local.careerId, seq: local.seq });
     return true;
   } catch (err) {
@@ -273,6 +315,13 @@ export async function retireCareer(row) {
   updates[historyPath(code, row.careerId)] = row;
   updates[livePath(code)] = null;
   try {
+    const live = await readLive(boot0, code);   // never clears a career another phone moved on (2026-12-22)
+    const mine = loadLocalCareer();
+    if (live.unreadable || (live.remote && mine && ['adopt', 'fork'].includes(decide(mine, live.remote)))) {
+      console.error('[career-store] the server holds a newer career; nothing was retired');
+      writeHealth({ state: HEALTH_FORK, code, reason: 'server-newer' });
+      return false;
+    }
     await boot0.api.update(boot0.api.ref(boot0.db), updates);
     const [hSnap, lSnap] = await Promise.all([
       boot0.api.get(boot0.api.ref(boot0.db, historyPath(code, row.careerId))),

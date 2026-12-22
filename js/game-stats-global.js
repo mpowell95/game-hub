@@ -326,14 +326,14 @@
   }
   function record(gameId, difficulty, won, drained, mode, detail, log) {
     try {
-      if (GAMES.indexOf(gameId) < 0) return;
+      if (GAMES.indexOf(gameId) < 0) return true;   // nothing that could ever be counted
       // ONE GAME PER PAGE (2026-11-25, the red-team review): window.__ghStats is reachable from any console on these
       // pages, and it used to record Connect Four or Chinchón wins too, with no play log behind them. Only the page's own
       // game records here now (Monopoly Deal's page: 'business'; Parchís's: 'parchis').
-      if (!pageGame(gameId)) { console.error('[game-stats-global] "' + gameId + '" is not this page\'s game; not recorded'); return; }
+      if (!pageGame(gameId)) { console.error('[game-stats-global] "' + gameId + '" is not this page\'s game; not recorded'); return false; }
       // A queued backlog (drainPending) is not a burst of play: it skips the gate, like
       // game-stats.js's drainPendingResults, and is logged as 'record(queued)'.
-      if (!drained && tooFast(gameId, Date.now())) return;
+      if (!drained && tooFast(gameId, Date.now())) return true;   // refused, and counted as refused
       var mk = '';
       try { mk = modeKey(mode); } catch (e) { mk = ''; }
       var dt = null;
@@ -345,6 +345,8 @@
       try { xLog = privateLog(log); } catch (e) { console.error('[game-stats-global] the LOG could not be read; recorded without it', e); xLog = null; }
       notePlay(gameId, drained ? 'record(queued)' : 'record', [gameId, difficulty, won], mk ? mk + '@' + String(difficulty) : '', dLog, xLog);
       var key = activeStatsKey();
+      // Stats that cannot be read are never written over (2026-12-22, game-stats.js readStore): the result waits instead.
+      if (!storeReadable(key)) return queueResult(key, gameId, difficulty, won, mk, dt);
       var st = normalize(readJSON(key));
       if (key !== STATS_KEY) latchLegacyGuards(st);
       else {
@@ -360,9 +362,37 @@
       if (mk) noteMode(g, mk, difficulty, won);
       if (dt) noteDetail(g, dt);
       st.updatedAt = new Date().toISOString();
-      localStorage.setItem(key, JSON.stringify(st));
+      try { localStorage.setItem(key, JSON.stringify(st)); }
+      catch (e) { console.error('[game-stats-global] the stats write failed; the result is queued', e); return queueResult(key, gameId, difficulty, won, mk, dt); }
       noteActivity(key, gameId, Date.now());
-    } catch (e) { /* never break the game */ }
+      return true;
+    } catch (e) { console.error('[game-stats-global] result not recorded', e); return false; }
+  }
+  // A RESULT THAT COULD NOT BE SAVED (2026-12-22) waits in game-stats.js's own queue, in the PLAIN shape its drainQueued()
+  // applies on the next hub or game load. True once it is safely queued. Keep in step with queueResult() there.
+  function queueResult(key, gameId, difficulty, won, mk, dt) {
+    try {
+      var q = readJSON('gamehub.pendingResults.v1');
+      if (!Array.isArray(q)) q = [];
+      var en = { at: Date.now(), id: Math.random().toString(36).slice(2, 10), k: key, game: gameId, diff: difficulty, won: won };
+      if (mk) en.m = { key: mk, diff: String(difficulty == null ? '' : difficulty).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || '-', dt: dt || null };
+      q.push(en);
+      localStorage.setItem('gamehub.pendingResults.v1', JSON.stringify(q));
+      return true;
+    } catch (e) { console.error('[game-stats-global] the result could not be saved OR queued; it is lost. Free some storage.', gameId, e); return false; }
+  }
+  /** False for a store game-stats.js readStore() calls 'blocked', 'damaged', or 'missing'. Keep in step. */
+  function storeReadable(key) {
+    var text;
+    try { text = localStorage.getItem(key); } catch (e) { return false; }
+    if (text != null) {
+      try { var o = JSON.parse(text); return !!o && typeof o === 'object' && !Array.isArray(o); } catch (e) { return false; }
+    }
+    var sig = readJSON('gamehub.syncSig.v1');
+    if (!sig || !((+sig.n || 0) > 0)) return true;
+    var id = null;
+    try { id = localStorage.getItem('gamehub.deviceId'); } catch (e) { return false; }
+    return sig.id !== (key === STATS_KEY ? id : id + '-' + activeCode());
   }
 
   // WHEN this game was played: the same `gamehub.activity.v1` stamp as game-stats.js's
@@ -396,12 +426,14 @@
     try {
       var q = readJSON(PENDING_STATS_KEY);
       if (!Array.isArray(q) || !q.length) return;
+      // Each leaves the queue only once it is stored or safely queued (2026-12-22; it used to go whatever happened).
+      var left = [];
       for (var i = 0; i < q.length; i++) {
         var e = q[i];
-        if (e) record(e.game, e.diff, e.won, true, e.mode, e.dt || null, e.x || null);
+        if (e && !record(e.game, e.diff, e.won, true, e.mode, e.dt || null, e.x || null)) left.push(e);
       }
-      localStorage.removeItem(PENDING_STATS_KEY);
-      console.warn('[game-stats-global] drained ' + q.length + ' pending Monopoly Deal stat(s) that were queued while __ghStats was unavailable');
+      if (left.length) localStorage.setItem(PENDING_STATS_KEY, JSON.stringify(left)); else localStorage.removeItem(PENDING_STATS_KEY);
+      console.warn('[game-stats-global] drained ' + (q.length - left.length) + ' pending Monopoly Deal stat(s) that were queued while __ghStats was unavailable');
     } catch (e) { /* never break the game */ }
   }
 
