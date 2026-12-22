@@ -545,3 +545,26 @@
   .hc-root .hc-tune-note { margin: 0 0 4px; }
   .hc-root .hc-shoph { margin: 8px 2px 4px; }
 }
+
+/* THE GARAGE, READABLE (2026-12-22, Matt): near-white words at 15px and up; a locked card keeps full strength (the
+   padlock and the price say locked), and a price you cannot afford is drawn in full, on a flat button. */
+.hc-root .hc-garage { --hc-dim: #dbe3ef; }
+.hc-root .hc-garage .hc-gtitle { font-size: 20px; }
+.hc-root .hc-garage .hc-wallet { font-size: 18px; }
+.hc-root .hc-garage .hc-panel-cap { font-size: 17px; }
+.hc-root .hc-garage .hc-panel-best { font-size: 16px; }
+.hc-root .hc-garage .hc-card.is-locked { opacity: 1; }
+.hc-root .hc-garage .hc-card-h, .hc-root .hc-garage .hc-tune-h { font-size: 18px; line-height: 1.2; }
+.hc-root .hc-garage .hc-card-sub { font-size: 16px; }
+.hc-root .hc-garage .hc-card-foot { margin-top: auto; padding-top: 6px; }
+.hc-root .hc-garage .hc-card-foot .hc-btn { width: 100%; justify-content: center; min-height: 44px; }
+.hc-root .hc-garage .hc-btn { font-size: 17px; }
+.hc-root .hc-garage .hc-btn:disabled:not(.is-on) { opacity: 1; background: transparent; border-color: #4b5a75; color: #dbe3ef; }
+.hc-root .hc-garage .hc-shoph { font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--hc-ink); }
+.hc-root .hc-garage .hc-shopgrid .hc-shopname { font-size: 16px; overflow-wrap: normal; }
+.hc-root .hc-garage .hc-intro, .hc-root .hc-garage .hc-tune-note { font-size: 15px; line-height: 1.3; }
+.hc-root .hc-garage .hc-maxed { font-size: 17px; }
+.hc-root .hc-garage .hc-tab-label { font-size: 15px; text-transform: none; letter-spacing: 0; }
+.hc-root .hc-garage .hc-tab { min-width: 0; }
+
+.hc-root .hc-garage .hc-card-note { font-size: 15px; line-height: 1.25; }

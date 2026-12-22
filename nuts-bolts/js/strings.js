@@ -11,9 +11,9 @@
 export const STRINGS = {
   en: {
     title: 'Nuts & Bolts',
-    tagline: 'Choose a difficulty',
     start: 'Start',
     level_n: 'Level {n}',
+    difficulty: 'Difficulty',
     tier_easy: 'Easy',
     tier_medium: 'Medium',
     tier_hard: 'Hard',
@@ -66,9 +66,9 @@ export const STRINGS = {
   },
   es: {
     title: 'Tuercas y Tornillos',
-    tagline: 'Elige una dificultad',
     start: 'Empezar',
     level_n: 'Nivel {n}',
+    difficulty: 'Dificultad',
     tier_easy: 'Fácil',
     tier_medium: 'Normal',
     tier_hard: 'Difícil',

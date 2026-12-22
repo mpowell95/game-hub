@@ -239,7 +239,10 @@
   background: rgba(23, 105, 212, .09);
   box-shadow: 0 2px 8px rgba(16, 30, 54, .10);
 }
-.ms-root .ms-diff .ms-dshape { width: 26px; flex: 0 0 auto; display: flex; align-items: center; }
+.ms-root .ms-diff .ms-dshape { width: 34px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
+/* An explicit size: with none, Safari drew the shape 0x0 (2026-12-22). */
+.ms-root .ms-diff .ms-dshape svg { width: 22px; height: 22px; flex: none; }
+.ms-root .ms-diff .ms-dshape svg.lb-dshape-x2 { width: 34px; height: 20px; }
 /* The name never gives way to the size beside it (2026-10-15: "Medium", "Experto" ran under "10×13"
    in the hub on a 360px phone). */
 .ms-root .ms-diff .ms-dname { font-size: 17px; font-weight: 700; flex: 1 0 auto; white-space: nowrap; }
@@ -787,3 +790,17 @@
   /* The wrong-flag glow stays, steady: it is information, not garnish. */
   .ms-root .ms-c.is-wrong::after { animation: none; opacity: .8; }
 }
+
+/* Readable words on the start screen (2026-12-22, Matt): 15px and up, the page's own font for the board sizes. */
+.ms-root .ms-setup .ms-card h3 { font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ms-ink); margin-bottom: 4px; }
+.ms-root .ms-setup .ms-diff .ms-dmeta { font-size: 15px; font-family: inherit; letter-spacing: -.01em; }
+.ms-root .ms-setup .ms-bests span { font-size: 15px; margin-top: 1px; }
+.ms-root .ms-setup .ms-bests > div { padding: 4px 1px; min-width: 0; }
+
+/* A short phone: Play and the two buttons under it were below the screen (2026-12-22). The card titles go, then (at
+   650px) the best times, which My Stats and the Leaderboard also show. */
+@media (max-height: 740px) {
+  .ms-root .ms-setup .ms-card h3 { display: none; }
+  .ms-root .ms-setup .ms-card { padding: 7px 12px; }
+}
+@media (max-height: 650px) { .ms-root .ms-setup .ms-card:has(.ms-bests) { display: none; } }

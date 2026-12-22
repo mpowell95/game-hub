@@ -6,7 +6,6 @@
 export const STRINGS = {
   en: {
     title: 'Dominoes',
-    tagline: 'All Fives, to 300. Every five on the table is points.',
     // Setup
     difficulty: 'Difficulty',
     diff_easy: 'Easy',
@@ -75,7 +74,6 @@ export const STRINGS = {
   },
   es: {
     title: 'Dominó',
-    tagline: 'Cincos, a 300. Los múltiplos de cinco en la mesa puntúan.',
     difficulty: 'Dificultad',
     diff_easy: 'Fácil',
     diff_medium: 'Medio',

@@ -317,8 +317,7 @@ class ConnectFourUI {
         <section class="cf-setup" aria-label="${t('setup_aria')}">
           <p class="cf-challenge-note" data-role="challenge-note" hidden></p>
           <div class="cf-field">
-            <span class="cf-label">${t('difficulty')}</span>
-            <div class="cf-segmented" data-role="difficulty">
+            <div class="cf-segmented" data-role="difficulty" role="group" aria-label="${t('difficulty')}">
               ${DIFFICULTY_LABELS.map(([val, labelKey]) =>
                 `<button type="button" class="cf-seg" data-value="${val}">${diffShapeSVG(tierOf(val))}<span>${t(labelKey)}</span></button>`).join('')}
             </div>
@@ -327,9 +326,9 @@ class ConnectFourUI {
           <div class="cf-field">
             <span class="cf-label">${t('who_first')}</span>
             <div class="cf-segmented" data-role="first">
-              <button type="button" class="cf-seg" data-value="you">${t('you')}</button>
-              <button type="button" class="cf-seg" data-value="ai">${this.oppLabel()}</button>
-              <button type="button" class="cf-seg" data-value="alternate">${t('alternate')}</button>
+              <button type="button" class="cf-seg" data-value="you"><span>${esc(this.humanName)}</span></button>
+              <button type="button" class="cf-seg" data-value="ai"><span>${this.oppLabel()}</span></button>
+              <button type="button" class="cf-seg" data-value="alternate"><span>${t('alternate')}</span></button>
             </div>
           </div>
 

@@ -164,12 +164,10 @@ class SudokuUI {
         <div class="sd-hero" aria-hidden="true">${this._heroSVG()}</div>
         <div class="sd-menu-header">
           <h1>${esc(t('title'))}</h1>
-          <p>${esc(t('tagline'))}</p>
         </div>
         <div class="gh-card sd-menu-card">
           <div class="gh-field">
-            <span class="gh-field__label" id="sd-difflabel">${esc(t('setup_difficulty'))}</span>
-            <div class="sd-seg-wrap" role="radiogroup" aria-labelledby="sd-difflabel">${segs}</div>
+            <div class="sd-seg-wrap" role="radiogroup" aria-label="${esc(t('setup_difficulty'))}">${segs}</div>
           </div>
           ${saved ? `<button type="button" class="gh-btn gh-btn--primary gh-btn--block" data-action="resume">${resumeLabel}</button>` : ''}
           <button type="button" class="gh-btn gh-btn--block ${saved ? 'gh-btn--ghost' : 'gh-btn--primary'}" data-action="start">${esc(t('start'))}</button>

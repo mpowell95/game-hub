@@ -171,7 +171,6 @@ class BrickBlitzUI {
         <div class="bx-ov bx-ov-setup" data-ov="setup">
           <div class="bx-setup">
             <h2 class="bx-logo" data-l="title"></h2>
-            <p class="bx-tag" data-l="tagline"></p>
             <div class="bx-field">
               <span class="bx-label" data-l="difficulty"></span>
               <div class="bx-segrow" role="group" data-role="diffs"></div>
@@ -266,8 +265,8 @@ class BrickBlitzUI {
         ${diffShapeSVG(tierOf(id))}<span>${esc(t('diff_' + id))}</span></button>`).join('');
     this.root.querySelector('[data-role="modes"]').setAttribute('aria-label', t('mode'));
     this.root.querySelector('[data-role="modes"]').innerHTML = MODES.map((id) => `
-      <button type="button" class="bx-seg bx-seg-2${m === id ? ' is-on' : ''}" data-mode="${id}" aria-pressed="${m === id}">
-        <span>${esc(t('mode_' + id))}</span><small>${esc(t('mode_' + id + '_sub'))}</small></button>`).join('');
+      <button type="button" class="bx-seg${m === id ? ' is-on' : ''}" data-mode="${id}" aria-pressed="${m === id}">
+        <span>${esc(t('mode_' + id))}</span></button>`).join('');
     this._syncSetupBest();
     if (this.game) { this._hud = {}; this._syncHud(); }
     if (this.screen === 'over' || this.screen === 'victory') this._fillOver(this._lastOver);

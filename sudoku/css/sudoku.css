@@ -365,3 +365,13 @@ html.gh-deskpg .sd-menu > [data-action="howto"] { grid-column: 2; grid-row: 3; f
    _positionRoot's). */
 html.gh-deskpg .sd-root.sd-menu { left: 0 !important; right: 0 !important; width: auto !important; }
 html.gh-deskpg .sd-menu > .sd-menu-header p { display: none; }
+
+/* Readable words on the start screen (2026-12-22, Matt). */
+html:not(.gh-deskpg) .sd-menu .sd-menu-header h1 { font-size: 30px; }
+html:not(.gh-deskpg) .sd-menu .sd-seg { font-size: 18px; min-height: 54px; }
+html:not(.gh-deskpg) .sd-menu .sd-seg svg.lb-dshape { width: 19px; height: 19px; }
+html:not(.gh-deskpg) .sd-menu .sd-seg svg.lb-dshape-x2 { width: 31px; }
+.sd-menu .gh-btn { font-size: 18px; min-height: 50px; }
+.sd-menu .gh-btn--ghost { color: var(--sd-ink); }
+
+html:not(.gh-deskpg) .hub-game .sd-root.sd-menu { background: none; }   /* no dark box behind the start screen */

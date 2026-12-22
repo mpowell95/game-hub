@@ -3,7 +3,6 @@
 export const STRINGS = {
   en: {
     title: 'Brick Breaker',
-    tagline: 'Neon breakout. Smash every brick.',
     difficulty: 'Difficulty',
     diff_easy: 'Easy',
     diff_medium: 'Medium',
@@ -67,7 +66,6 @@ export const STRINGS = {
   },
   es: {
     title: 'Brick Breaker',
-    tagline: 'Ladrillos de neón. Rómpelos todos.',
     difficulty: 'Dificultad',
     diff_easy: 'Fácil',
     diff_medium: 'Normal',

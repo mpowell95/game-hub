@@ -753,3 +753,28 @@
 /* The setup screen is CENTRED (Matt, 2026-11-08: "centered and balanced"; the 2026-11-07 tabs had pinned it to the top). */
 .yz-root .yz-tabs .yz-seg-btn{ font-size:17px; padding:12px 6px; }
 .yz-root .yz-tabs .yz-seg-btn.yz-seg-active{ font-weight:800; }
+
+/* THE START SCREEN IN THE HUB'S LOOK (2026-12-22, Matt): dark in dark mode, the same shapes, sizes and tab control as
+   the other games; the Yahtzee red stays in the title and the green on Play. The game screen is untouched. */
+.yz-root:has(.yz-setup){
+  --yz-su-bg:#F4F6FA; --yz-su-card:#FFFFFF; --yz-su-line:#D5DCE8; --yz-su-ink:#16243A; --yz-su-soft:#E6EBF3; --yz-su-title:#C5301A; --yz-su-sub:#4A5A70;
+  background:var(--yz-su-bg); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+:root.gh-dark .yz-root:has(.yz-setup){
+  --yz-su-bg:#11182A; --yz-su-card:#1B2333; --yz-su-line:#3A465C; --yz-su-ink:#EEF2F8; --yz-su-soft:#2B3547; --yz-su-title:#FF8A78; --yz-su-sub:#C6D0DF;
+}
+.yz-root .yz-setup{ width:min(420px, 100vw); padding:16px; gap:14px; }
+.yz-root .yz-setup-title{ font:900 34px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--yz-su-title); }
+.yz-root .yz-setup .yz-seg{ border:0; gap:5px; padding:4px; border-radius:12px; background:var(--yz-su-soft); }
+.yz-root .yz-setup .yz-seg-btn{ background:none; color:var(--yz-su-ink); border-radius:9px; min-height:44px; font:700 17px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.yz-root .yz-setup .yz-seg-btn.yz-seg-active{ background:var(--yz-su-card); color:var(--yz-su-ink); box-shadow:0 2px 6px rgba(0,0,0,.25), inset 0 0 0 2px #F2B705; }
+.yz-root .yz-setup .yz-setup-btn, .yz-root .yz-setup .yz-howto-btn{ min-height:54px; border-radius:12px; font:800 19px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.yz-root .yz-setup .yz-setup-btn-ghost, .yz-root .yz-setup .yz-howto-btn{ background:var(--yz-su-card); color:var(--yz-su-ink); border:2px solid var(--yz-su-line); }
+.yz-root .yz-setup .yz-howto-btn:active{ background:var(--yz-su-soft); }
+.yz-root .yz-setup .yz-mp-label, .yz-root .yz-setup .yz-mp-msg{ font:700 16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--yz-su-sub); text-transform:none; letter-spacing:0; }
+.yz-root .yz-setup .yz-mp-code, .yz-root .yz-setup .yz-mp-code-input{ background:var(--yz-su-card); color:var(--yz-su-ink); border-color:var(--yz-su-line); }
+.yz-root .yz-setup .yz-mp-oppslot{ background:var(--yz-su-card); color:var(--yz-su-ink); border:1px solid var(--yz-su-line); font-size:17px; }
+.yz-root .yz-setup .yz-mp-oppslot *{ color:inherit; }
+
+.yz-root:has(.yz-setup){ --yz-su-bg:#F4F6FB; }
+:root.gh-dark .yz-root:has(.yz-setup){ --yz-su-bg:#0E1420; }   /* the hub's own page colours */

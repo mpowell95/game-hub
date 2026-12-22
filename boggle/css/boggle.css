@@ -389,3 +389,31 @@
 .hub-main:has(> .hub-game > .bg-root > .bg-shell > .bg-tabs) { display: flex; flex-direction: column; }
 .hub-main:has(> .hub-game > .bg-root > .bg-shell > .bg-tabs) > .hub-game { flex: 1 0 auto; display: flex; flex-direction: column; }
 .hub-game > .bg-root:has(> .bg-shell > .bg-tabs) { flex: none; min-height: 0; margin-block: auto; }
+
+/* THE START SCREEN, READABLE (2026-12-22, Matt): 17px words and up, a full-width Start, and no dark box behind it
+   (this game's own page colour showed as a panel on the hub's). Only while the setup shows (the Online tabs). */
+.hub-game > .bg-root:has(> .bg-shell > .bg-tabs) { background: none; }
+.bg-root > .bg-shell:has(> .bg-tabs) { align-items: stretch; }
+.bg-root > .bg-shell:has(> .bg-tabs) > * { box-sizing: border-box; width: 100%; max-width: 420px; margin-inline: auto; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-title { font-size: 30px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-stats { font-size: 16px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-vsemoji { font-size: 30px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-vsname { font-size: 17px; max-width: 140px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-vslabel { font-size: 15px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-row-head { min-height: 54px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-row-label { font-size: 18px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-row-value { font-size: 17px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-segbtn { font-size: 17px; min-height: 44px; }
+.bg-root > .bg-shell:has(> .bg-tabs) > .bg-btn-primary { min-height: 54px; font-size: 19px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-link { font-size: 18px; min-height: 44px; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-hint { font-size: 15px; }
+
+:root.gh-dark .bg-root > .bg-shell:has(> .bg-tabs) .bg-row-value, :root.gh-dark .bg-root > .bg-shell:has(> .bg-tabs) .bg-segbtn { color: #d3dcea; }
+:root.gh-dark .bg-root > .bg-shell:has(> .bg-tabs) .bg-segbtn.is-selected { background: #121a2b; color: #fff; }
+.bg-root > .bg-shell:has(> .bg-tabs) .bg-segbtn.is-selected { box-shadow: inset 0 0 0 2px var(--bg-gold, #F2B705); }
+
+@media (max-height: 700px) {
+  .bg-root > .bg-shell:has(> .bg-tabs) { padding-block: 0 4px; gap: 9px; }
+  .bg-root > .bg-shell:has(> .bg-tabs) .bg-row-head { min-height: 48px; padding-block: 8px; }
+  .bg-root > .bg-shell:has(> .bg-tabs) > .bg-btn-primary { min-height: 50px; padding-block: 8px; }
+}

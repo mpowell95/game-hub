@@ -513,7 +513,10 @@ function ctValHTML(g, daily) {
 }
 function ctSlotsHTML(g, daily) {
   const c = lb2CtCounts(g, daily);
-  return `<span class="lb2-ctslots">${CT_ORDER.map((k) => `<span class="lb2-cts${c[k] ? '' : ' z'}">${lb2CtImg(k, 16)}<b class="num">${c[k] ? fmt(c[k]) : '·'}</b></span>`).join('')}</span>`;
+  // 2026-12-22 (Matt: too many medals a row, the empty ones looked like smudges): the row's own number already shows
+  // the best medal, so only the OTHERS stand here, side by side, and a medal with none is not drawn.
+  const best = CT_ORDER.find((x) => c[x] > 0);
+  return `<span class="lb2-ctslots">${CT_ORDER.filter((k) => c[k] && k !== best).map((k) => `<span class="lb2-cts">${lb2CtImg(k, 20)}<b class="num">${fmt(c[k])}</b></span>`).join('')}</span>`;
 }
 /** Spelling Bee (2026-11-03, Matt): under the name, FOUR fixed columns so every row lines up ("all brains aligned
  *  in a column, all bees (or lack there of) and all calendars"): the HIGHEST daily medal and how many days it was won
@@ -896,9 +899,14 @@ function personGameHTML(top) {
   const bar = personBarHTML(g, top.key, title(top.game), true);   // tap the name: their page (Matt, 2026-11-02)
   // Matt's 12 (2026-11-02): a top card that stands out: the place, the board number and the record, big; then
   // the details. Layout only: every number is the one the board and My Stats already show.
-  const place = defPlace(top.game, top.key);
-  const def = selFor(top.game, null);
-  const unit = cap(unitLabel(top.game, def, boardOf(top.game, def).unit || ''));
+  // A language-split game (Spelling Bee) reads ONE language for the place, the number and the gap: the one this person
+  // stands best in, the hub's on a tie. Each used to pick its own ("1st", yet 21,033 points short of gold; 2026-12-22).
+  const langs = lb2MedalLangs(top.game);
+  const lang = langs ? langs.map((l) => ({ l, r: (((_model.byGame[`${top.game}~${l}`] || {}).rows || []).find((x) => x.key === top.key) || {}).rank || 1e9 }))
+    .sort((a, b) => a.r - b.r || (b.l === getLang()) - (a.l === getLang()))[0].l : null;
+  const place = defPlace(lang ? `${top.game}~${lang}` : top.game, top.key);
+  const def = selFor(top.game, lang ? { lang } : null);
+  const unit = cap(unitLabel(top.game, def, boardOf(top.game, def).unit || '')) + (lang ? ` · ${t(lang === 'es' ? 'gs_ct_lang_es' : 'gs_ct_lang_en')}` : '');
   const tot = (((g.games || {})[top.game] || {}).total) || {};
   const nPlayed = Math.max(plays ? plays.plays | 0 : 0, tot.played | 0);
   const solo = SOLO.has(top.game);
@@ -907,7 +915,7 @@ function personGameHTML(top) {
   const bnum = !brow ? '' : top.game === 'contexto' ? ctValHTML(brow.g, false)
     : brow.text && brow.text !== '—' ? `${shape(brow.tier)}${dispHTML(top.game, brow.html)}` : '';
   const len = (h) => String(h).replace(/<[^>]*>/g, '').length;
-  const cell = (big, small) => `<div class="lb2-kc"><b class="num${len(big) > 6 ? ' lb2-kc-s' : ''}">${big}</b><span>${esc(small)}</span></div>`;
+  const cell = (big, small) => `<div class="lb2-kc"><b class="num${len(big) + (/lb2-shape/.test(big) ? 3 : 0) > 6 ? ' lb2-kc-s' : ''}">${big}</b><span>${esc(small)}</span></div>`;
   const cells = [
     place && place.rank ? cell(placeHTML(place), t2('lb2_place')) : cell('–', t2('lb2_place')),
     bnum ? cell(bnum, unit || t2('lb2_record')) : '',
@@ -915,7 +923,7 @@ function personGameHTML(top) {
     solo ? cell(fmt(nPlayed), t2('lb2_played_col')) : cell((tot.won | 0) + (tot.lost | 0) ? `${Math.round(((tot.won | 0) * 100) / ((tot.won | 0) + (tot.lost | 0)))}%` : '–', t('st_pct')),
   ].filter(Boolean).join('');
   const head = `<div class="lb2-card lb2-kcard"><div class="lb2-khead">${art(top.game)}<span class="lb2-grow"><span class="lb2-t1">${esc(title(top.game))}</span></span>${playable(top.game) ? `<button type="button" class="lb2-play sm" data-act="play" data-game="${esc(top.game)}">${esc(t2('lb2_play'))}</button>` : ''}</div>
-    <div class="lb2-kcells" style="grid-template-columns:repeat(${cells.split('class="lb2-kc"').length - 1},minmax(0,1fr))">${cells}</div></div>`;
+    <div class="lb2-kcells" style="grid-template-columns:${cells.split('class="lb2-kc"').length === 4 ? 'minmax(0,.8fr) minmax(0,1.5fr) minmax(0,.8fr)' : 'repeat(2,minmax(0,1fr))'}">${cells}</div></div>`;
   // The rows look (2026-11-07, Matt: "Build it. thats WAY better"; docs/mockups/lb2-player-game.html), ADMIN DEVICES
   // ONLY until Matt says "release it": Play in the top bar, one standing card (medal, "2nd", the board number),
   // the gold holder and the gap under it; the details below draw themselves as rows (game-stats-ui.js `_rows`).
@@ -925,7 +933,7 @@ function personGameHTML(top) {
     const play = playable(top.game) ? `<button type="button" class="lb2-play sm lb2-bplay" data-act="play" data-game="${esc(top.game)}">${esc(t2('lb2_play'))}</button>` : '';
     topBar = personBarHTML(g, top.key, title(top.game), true, { art: top.game, play });
     let gp = null;
-    try { gp = lb2Gap(_people, top.key, top.game); } catch (err) { console.error('[leaderboard2] gap failed', err); }
+    try { gp = lb2Gap(_people, top.key, top.game, lang ? { lang } : {}); } catch (err) { console.error('[leaderboard2] gap failed', err); }
     const rk = place && place.rank ? place.rank : 0;
     // No "of 7" under the place (2026-11-16, Matt: "it should just say '1st'").
     const left = rk ? `<div class="lb2-sl">${rk <= 3 && !place.noMedal ? medal(rk, 'big') : ''}<span><b>${esc(t2('lb2_ord', { n: rk }))}</b></span></div>` : '';
@@ -1432,7 +1440,7 @@ html.gh-compact .lb2-x{display:none}
 .lb2-sr{align-items:flex-end;text-align:right;margin-left:auto}
 .lb2-sr b{font-size:32px;font-weight:800;line-height:1.1;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .lb2-sr b .lb2-shape{width:20px;height:20px}
-.lb2-sr b .lb2-ctv img{height:34px;width:auto}
+.lb2-sr b .lb2-ctv .lb-ctm{height:34px!important;width:22px!important}
 .lb2-sl small,.lb2-sr small{font-size:16px;color:var(--l2-text);opacity:.88}
 .lb2-sgap{display:flex;align-items:center;gap:6px;margin:-2px 4px 4px;font-size:17px;line-height:1.3;color:var(--l2-text);min-width:0;flex-wrap:wrap}
 .lb2-sgap b{font-weight:800;color:var(--l2-gold)}
@@ -1653,11 +1661,9 @@ ul.lb2-help{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:1
 .lb2-why{font-size:11px;padding:0 6px;line-height:16px;font-weight:700;color:var(--l2-muted);margin-left:2px;text-transform:none;letter-spacing:0}
 .lb2-recs .lb-h3{display:flex;align-items:center;gap:8px}
 .lb2-ctv{display:inline-flex;align-items:center;gap:6px}
-.lb2-ctslots{display:grid;grid-template-columns:repeat(4,40px);gap:2px}
+.lb2-ctslots{display:flex;gap:14px;min-height:20px}
 .lb2-cts{display:inline-flex;align-items:center;gap:3px}
-.lb2-cts b{font-size:13px;font-weight:700;color:var(--l2-text)}
-.lb2-cts.z{opacity:.45}
-.lb2-cts.z b{font-weight:600}
+.lb2-cts b{font-size:16px;font-weight:700;color:var(--l2-text)}
 .lb2-mesw{position:sticky;top:0;z-index:2;margin:-8px 0;padding:8px 0;background:var(--l2-bg)}
 .lb2-beeslots{display:grid;grid-template-columns:repeat(4,44px);gap:2px;align-items:center}
 .lb2{--gf-cols:40px minmax(0,1fr) 45px 40px 34px 45px}
@@ -1713,15 +1719,17 @@ html[lang="es"] .lb2-bar h1{font-size:18px}
 .lb2-kc{min-width:0;min-height:84px;border-radius:12px;background:var(--l2-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;text-align:center}
 .lb2-kc>b{font-size:26px;font-weight:800;line-height:1.1;display:flex;align-items:center;justify-content:center;max-width:100%;white-space:nowrap;overflow:hidden}
 .lb2-kc>b.lb2-kc-s{font-size:19px}
+.lb2-kc>b.lb2-kc-s .lb2-best{font-size:18px}
+.lb2-kc>b.lb2-kc-s .lb2-shape{--sh:14px;margin-right:4px}
 /* A person's game page already shows the points in its top card: the stats screen's own "Points: N" line is hidden here
    (2026-11-03, Matt: "Sure"); My Stats, which has no top card, keeps it. */
 .lb2 .gs-ptsline{display:none}
 .lb2-kc>b>*{flex-shrink:0}
 .lb2-kc>b .lb2-shape{margin-right:6px}
-.lb2-kc>b .lb2-ctv img{height:30px;width:auto}
+.lb2-kc>b .lb2-ctv .lb-ctm{height:30px!important;width:19px!important}
 .lb2-kc>b .lb2-shape{--sh:18px}
 .lb2-kc>b .lb2-best{font-size:26px;color:var(--l2-text)}
-.lb2-kc>span{font-size:13px;color:var(--l2-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.lb2-kc>span{font-size:15px;line-height:1.2;color:var(--l2-text);max-width:100%}
 .lb2-backto{gap:8px}
 .lb2-chevl{justify-content:flex-start;opacity:1;color:var(--l2-accent)}
 .lb2-backto .lb2-t1{color:var(--l2-accent)}

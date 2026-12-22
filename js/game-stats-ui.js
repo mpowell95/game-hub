@@ -326,10 +326,10 @@ function spellingBeeScreen(rec, code) {
   const me = code || ((loadProfile() || {}).playerId) || '';
   const b = beeBoard();
   if (!_beeWatching) { _beeWatching = true; watchBeeBoard(() => { if (_game === 'spellingbee') rerender(); }); }
-  if (!b) return recordScreen('spellingbee', rec);
+  if (!b) return beeWaiting(rec);
   const of = (lang) => beeTotals(b, { lang }).find((r) => r.code === me) || null;
   const all = of('all');
-  if (!all) return emptyState(gameLabel('spellingbee'));
+  if (!all) return beeWaiting(rec);
   const tally = (n, label) => `<div class="gs-tally"><b>${n}</b><span>${esc(label)}</span></div>`;
   const line = (label, r) => r ? `<tr><th scope="row">${esc(label)}</th><td>${r.points}</td><td>${r.words}</td><td>${r.days}</td></tr>` : '';
   return `
@@ -2074,7 +2074,7 @@ function factsHTML(list, head) {
     const short = rows.filter(([, v]) => String(v).replace(/<[^>]*>/g, '').length <= 7);
     const long = rows.filter((x) => !short.includes(x));
     const cols = short.length === 1 ? 1 : short.length === 2 || short.length === 4 ? 2 : 3;
-    const tiles = short.length ? `<div class="gs-nt" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${short.map(([k, v]) => `<div><b>${v}</b><span>${lab(k)}</span></div>`).join('')}</div>` : '';
+    const tiles = short.length ? `<div class="gs-nt" style="grid-template-columns:repeat(${cols},minmax(0,1fr))${fitVar(short.map((x) => x[1]), cols === 3 ? 84 : cols === 2 ? 138 : 290, 28)}">${short.map(([k, v]) => `<div><b>${v}</b><span>${lab(k)}</span></div>`).join('')}</div>` : '';
     const list2 = long.length ? `<div class="gs-rl">${long.map(([k, v]) => `<div class="gs-rr gs-rv"><span>${lab(k)}</span><b>${v}</b></div>`).join('')}</div>` : '';
     return (head ? rh(rowTitle(head)) : '') + tiles + list2;
   }
@@ -2257,15 +2257,16 @@ const LV_CLS = { 1: 'gs-t1', 2: 'gs-t2', 3: 'gs-t3', 4: 'gs-t4', mp: 'gs-tmp' };
 /** cells: [{ tier: 1-4 | 'mp' | 0, word (HTML), big (HTML), sm: [HTML...], bar: % | null, panel: HTML | '' }] */
 function levelStripHTML(cells, opts) {
   if (!cells.length) return '';
-  const cols = cells.length === 5 ? 3 : Math.min(cells.length, 4);
-  const iconOf = (c) => (c.tier === 'mp' ? GLOBE : (c.tier >= 1 && c.tier <= 4 ? v2shape(c.tier) : ''));
+  const wide = cells.length === 4 && cells.some((c) => String(c.big).replace(/<[^>]*>/g, '').length > 6);   // "294,550" needs half a row
+  const cols = wide ? 2 : cells.length === 5 ? 3 : Math.min(cells.length, 4);
+  const iconOf = (c) => (c.icon ? c.icon : c.tier === 'mp' ? GLOBE : (c.tier >= 1 && c.tier <= 4 ? v2shape(c.tier) : ''));
   const clsOf = (c) => LV_CLS[c.tier] || 'gs-t0';
-  const body = (c) => `<span class="gs-lc-sh">${iconOf(c)}</span><span class="gs-lc-w">${c.word}</span><b>${c.big}</b>${(c.sm || []).filter(Boolean).map((x) => `<small>${x}</small>`).join('')}${c.bar != null ? `<i class="gs-lc-bar"><i style="width:${c.bar}%"></i></i>` : ''}`;
+  const body = (c) => `${c.noIcon ? '' : `<span class="gs-lc-sh">${iconOf(c)}</span>`}<span class="gs-lc-w">${c.word}</span><b>${c.big}</b>${(c.sm || []).filter(Boolean).map((x) => `<small>${x}</small>`).join('')}${c.bar != null ? `<i class="gs-lc-bar"><i style="width:${c.bar}%"></i></i>` : ''}`;
   const cellHTML = (c, i) => (c.panel
     ? `<button type="button" class="gs-lc ${clsOf(c)}" data-lv="${i}" aria-expanded="false">${body(c)}</button>`
     : `<div class="gs-lc ${clsOf(c)}">${body(c)}</div>`);
   const panels = cells.map((c, i) => (c.panel ? `<div class="gs-lp ${clsOf(c)}" data-lv="${i}" hidden><div class="gs-lp-h">${iconOf(c)}<span>${c.word}</span></div>${c.panel}</div>` : '')).join('');
-  return `<div class="gs-ls"><div class="gs-lsg${opts && opts.wrap2 ? ' gs-lsg-2n' : ''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${cells.map(cellHTML).join('')}</div>${panels}</div>`;
+  return `<div class="gs-ls"><div class="gs-lsg${opts && opts.wrap2 ? ' gs-lsg-2n' : ''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))${fitVar(cells.map((c) => c.big), cols === 4 ? 64 : cols === 3 ? 92 : cols === 2 ? 146 : 290, 26)}">${cells.map(cellHTML).join('')}</div>${panels}</div>`;
 }
 /** One tap listener for every level strip (the leaderboard's and My Stats' overlays alike), wired once. */
 let _lvWired = false;
@@ -2287,12 +2288,19 @@ function wlCell(tier, word, r, panelRows) {
   const tie = tiesOf(r);
   return { tier, word, big: p == null ? '–' : `${p}%`, sm: [`${nf(r.won)}–${nf(r.lost)}${tie ? `–${nf(tie)}` : ''}`], bar: p == null ? 0 : p, panel: panelRows && panelRows.length ? wlRowsBody(panelRows) : '' };
 }
+/** A big number never touches its box (2026-12-22, Matt): the size every value in the grid takes, set by the longest
+ *  one, as a CSS var. "102,439" at 28px filled a 116px tile edge to edge. `w` = the narrowest cell's room (360 phone). */
+function fitVar(vals, w, max) {
+  const n = Math.max(0, ...vals.map((v) => String(v).replace(/<[^>]*>/g, '').replace(/&[^;]+;/g, '-').length));
+  const px = Math.max(17, Math.floor(w / (n * 0.6)));
+  return px < max ? `;--gs-big:${px}px` : '';
+}
 /** Tiles: [[value (HTML), label (text), small (text)?], ...]; 3 across (2 for 2 or 4). */
 function tilesHTML(list) {
   const rows = list.filter((x) => x && x[0] != null && x[0] !== '');
   if (!rows.length) return '';
   const cols = rows.length === 1 ? 1 : rows.length === 2 || rows.length === 4 ? 2 : 3;
-  return `<div class="gs-nt" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${rows.map(([v, l, sm]) => `<div><b>${v}</b><span>${esc(l)}</span>${sm ? `<small>${esc(sm)}</small>` : ''}</div>`).join('')}</div>`;
+  return `<div class="gs-nt" style="grid-template-columns:repeat(${cols},minmax(0,1fr))${fitVar(rows.map((x) => x[0]), cols === 3 ? 84 : cols === 2 ? 138 : 290, 28)}">${rows.map(([v, l, sm]) => `<div><b>${v}</b><span>${esc(l)}</span>${sm ? `<small>${esc(sm)}</small>` : ''}</div>`).join('')}</div>`;
 }
 /** Label / value rows. */
 function lrowsHTML(list) {
@@ -2494,6 +2502,47 @@ function rowsTower(rec, code) {
     + (cells.length ? rh(t('st_high')) + levelStripHTML(cells, { wrap2: true }) : '');
 }
 /** The rows look's own screen for a game, or null (the game keeps its fresh screen). */
+/** Contexto in the rows look (2026-12-22, Matt): the four medals as columns, the numbers as tiles, a column per
+ *  language played. Same numbers as contextoV2. */
+function rowsContexto(rec) {
+  const ct = (rec && rec.ct) || {};
+  const played = n0(((rec && rec.total) || {}).played);
+  if (!played) return emptyState('Contexto');
+  const solved = n0(ct.solved), gold = n0(ct.noHint), silver = n0(ct.silver), bronze = n0(ct.bronze);
+  const iron = Math.max(0, solved - gold - silver - bronze);
+  const mc = (k, n, w) => ({ tier: 0, icon: ctImg(k, 28), word: esc(t(w)), big: nf(n) });
+  const bd = (rec && rec.byDiff) || {};
+  const langs = [['en', 'gs_ct_lang_en'], ['es', 'gs_ct_lang_es']].filter(([k]) => n0((bd[k] || {}).played) > 0)
+    .map(([k, w]) => ({ tier: 0, noIcon: true, word: esc(t(w)), big: nf((bd[k] || {}).won), sm: [t('lb_played_count', { n: nf((bd[k] || {}).played) })] }));
+  return levelStripHTML([mc('gold', gold, 'lb_ct_key_gold'), mc('silver', silver, 'lb_ct_key_silver'), mc('bronze', bronze, 'lb_ct_key_bronze'), mc('iron', iron, 'lb_ct_key_none')])
+    + rh(rowTitle('st_numbers')) + tilesHTML([[nf(played), t('gs_ms_played')], [nf(solved), t('gs_ct_solved')], [solved ? r1(n0(ct.guesses) / solved) : '–', t('gs_ct_avg')], [n0(ct.fewestNH) ? nf(ct.fewestNH) : '–', t('gs_ct_fewest')]])
+    + (langs.length ? rh(t('gs_ct_solved')) + levelStripHTML(langs) : '');
+}
+/** Spelling Bee before the board has loaded on this phone: its stats record counts Genius days, so it is NOT wins and
+ *  losses ("34 wins, 0 losses, 53%" was 34 Genius in 64 plays; 2026-12-22). Every look uses this. */
+function beeWaiting(rec) {
+  const tot = (rec && rec.total) || {};
+  if (!n0(tot.played)) return emptyState(gameLabel('spellingbee'));
+  const cells = [[nf(tot.won), t('gs_bee_genius')], [nf(tot.played), t('gs_plays')]];
+  return _rows ? tilesHTML(cells) : `<div class="gs-tallies">${cells.map(([v, l]) => `<div class="gs-tally"><b>${v}</b><span>${esc(l)}</span></div>`).join('')}</div>`;
+}
+/** Spelling Bee in the rows look (2026-12-22, Matt): the daily places as medal columns, the numbers as tiles, then a
+ *  column per language when both were played. Same numbers as spellingBeeV2 (the long-term board, beeTotals). */
+function rowsSpellingBee(rec, code) {
+  const b = beeBoard();
+  if (!_beeWatching) { _beeWatching = true; watchBeeBoard(() => { if (_game === 'spellingbee') rerender(); }); }
+  if (!b) return beeWaiting(rec);
+  const of = (lang) => beeTotals(b, { lang }).find((r) => r.code === (code || '')) || null;
+  const all = of('all');
+  if (!all) return beeWaiting(rec);
+  const mc = (k, n, w) => ({ tier: 0, icon: ctImg(k, 28), word: esc(t(w)), big: nf(n) });
+  const langs = [['en', 'gs_ct_lang_en'], ['es', 'gs_ct_lang_es']].map(([k, w]) => [of(k), w]).filter(([r]) => r && r.days);
+  const pts = tf('lb_bee_points', 'Points'), wds = tf('lb_bee_words', 'Words');
+  return levelStripHTML([mc('gold', all.first, 'gs_bee_1st'), mc('silver', all.second, 'gs_bee_2nd'), mc('bronze', all.third, 'gs_bee_3rd')])
+    + rh(rowTitle('st_numbers')) + tilesHTML([[nf(all.points), pts], [nf(all.words), wds], [nf(all.days), t('gs_sk_days')]])
+    + tilesHTML([[nf(all.genius), t('gs_bee_genius')], [nf(all.queen), t('gs_bee_queen')]])
+    + (langs.length > 1 ? rh(pts) + levelStripHTML(langs.map(([r, w]) => ({ tier: 0, noIcon: true, word: esc(t(w)), big: nf(r.points), sm: [`${nf(r.words)} ${esc(wds.toLowerCase())}`, `${nf(r.days)} ${esc(t('gs_sk_days').toLowerCase())}`] }))) : '');
+}
 function rowsScreenFor(id, rec, code) {
   switch (id) {
     case 'gridlock': return rowsGridlock(rec);
@@ -2509,6 +2558,8 @@ function rowsScreenFor(id, rec, code) {
     case 'brickblitz': return rowsBrickBlitz(rec);
     case 'golf': return rowsGolf(rec);
     case 'tower': return rowsTower(rec, code);
+    case 'contexto': return rowsContexto(rec);
+    case 'spellingbee': return rowsSpellingBee(rec, code);
     default: return null;
   }
 }
@@ -2663,14 +2714,14 @@ const V2_CSS = `.gs-v2{--l2-bg:#F4F5F7;--l2-surf:#FFFFFF;--l2-text:#14161A;--l2-
 .gs-v2 .gs-tallies,.gs-v2 .gs-tallies.is-4{display:block;background:var(--l2-surf);border:1px solid var(--l2-line);border-radius:14px;overflow:hidden}
 .gs-v2 .gs-tally{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 14px;text-align:left;background:none;border:0;border-radius:0;box-shadow:none;border-top:1px solid var(--l2-line)}
 .gs-v2 .gs-tally:first-child{border-top:0}
-.gs-v2 .gs-tally b{order:2;display:block;font-size:16px;font-weight:700;color:var(--l2-text);white-space:nowrap}
-.gs-v2 .gs-tally span{order:1;font-size:16px;font-weight:400;color:var(--l2-text);text-transform:none;letter-spacing:0}
-.gs-v2 .gs-tbl-h{margin:6px 4px -4px;font-size:13px;font-weight:600;color:var(--l2-muted)}
+.gs-v2 .gs-tally b{order:2;display:block;font-size:18px;font-weight:700;color:var(--l2-text);white-space:nowrap}
+.gs-v2 .gs-tally span{order:1;font-size:17px;font-weight:400;color:var(--l2-text);text-transform:none;letter-spacing:0}
+.gs-v2 .gs-tbl-h{margin:10px 4px -2px;font-size:18px;font-weight:700;color:var(--l2-text)}
 .gs-ptsbtn{width:100%;min-height:48px;margin:4px 0 0;border-radius:12px;display:flex;align-items:center;justify-content:center;font:inherit;font-size:16px;font-weight:600;background:var(--l2-surf,#fff);border:1px solid var(--l2-line,#E2E5EA);color:var(--l2-accent,#1F5FD1);touch-action:manipulation;cursor:pointer}
 .gs-ptsheet{margin-top:8px}
 .gs-v2 .gs-grid{background:var(--l2-surf);border:1px solid var(--l2-line);border-radius:14px;box-shadow:none;border-collapse:separate;border-spacing:0}
-.gs-v2 .gs-grid th,.gs-v2 .gs-grid td{padding:0 14px;height:44px;text-align:right;font-size:15px;color:var(--l2-text)}
-.gs-v2 .gs-grid thead th{height:36px;background:none;color:var(--l2-muted);font-size:13px;font-weight:600;text-transform:none;letter-spacing:0}
+.gs-v2 .gs-grid th,.gs-v2 .gs-grid td{padding:0 14px;height:46px;text-align:right;font-size:17px;color:var(--l2-text)}
+.gs-v2 .gs-grid thead th{height:36px;background:none;color:var(--l2-text);font-size:15px;font-weight:600;text-transform:none;letter-spacing:0}
 .gs-v2 .gs-grid th:first-child{text-align:left}
 .gs-v2 .gs-grid tbody th{font-weight:400}
 .gs-v2 .gs-grid tbody td{font-weight:600}
@@ -2730,8 +2781,10 @@ const V2_CSS = `.gs-v2{--l2-bg:#F4F5F7;--l2-surf:#FFFFFF;--l2-text:#14161A;--l2-
 .gs-s4 .gs-grid th,.gs-s4 .gs-grid td{padding:0 8px;overflow-wrap:anywhere}
 .gs-s4 .gs-grid thead th{white-space:normal;line-height:1.15;padding-top:4px;padding-bottom:4px;height:auto;min-height:36px}
 .gs-s4 .gs-grid th:first-child{width:36%}
-.gs-v2 .lb2-pmed small{font-size:12px;color:var(--l2-muted)}
-.gs-v2 .lb2-stat{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 14px;min-height:48px;border-top:1px solid var(--l2-line);font-size:16px}
+.gs-s4 .gs-grid thead th{overflow-wrap:normal;letter-spacing:-.01em;padding-left:0;padding-right:8px}
+.gs-s4 .gs-grid th:first-child:nth-last-child(4){width:25%}
+.gs-v2 .lb2-pmed small{font-size:15px;color:var(--l2-text)}
+.gs-v2 .lb2-stat{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 14px;min-height:48px;border-top:1px solid var(--l2-line);font-size:17px}
 .gs-v2 .lb2-stat:first-child{border-top:0}
 .gs-v2 .lb2-stat b{font-weight:700}
 .gs-v2 .gs-rec{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--l2-surf);border:1px solid var(--l2-line);border-radius:14px;padding:12px 4px}
@@ -2773,7 +2826,7 @@ const V2_CSS = `.gs-v2{--l2-bg:#F4F5F7;--l2-surf:#FFFFFF;--l2-text:#14161A;--l2-
 .gs-v2 .gs-rv b{font-size:19px;font-weight:800;text-align:right;color:var(--l2-text)}
 .gs-v2 .gs-nt{display:grid;gap:10px}
 .gs-v2 .gs-nt>div{background:var(--l2-surf);border:1px solid var(--l2-line);border-radius:16px;padding:14px 6px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}
-.gs-v2 .gs-nt b{font-size:28px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--l2-text);white-space:nowrap}
+.gs-v2 .gs-nt b{font-size:var(--gs-big,28px);font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--l2-text);white-space:nowrap}
 .gs-v2 .gs-nt span{font-size:15px;line-height:1.25;color:var(--l2-sub);overflow-wrap:normal}
 .gs-v2 .gs-rows{display:flex;flex-direction:column;gap:10px}
 .gs-v2 .gs-cl{font-style:normal;white-space:nowrap;display:inline-block}
@@ -2811,7 +2864,7 @@ const V2_CSS = `.gs-v2{--l2-bg:#F4F5F7;--l2-surf:#FFFFFF;--l2-text:#14161A;--l2-
 .gs-v2 .gs-lc-sh .lb2-shape.x2{width:32px}
 .gs-v2 .gs-lc-sh>svg{width:24px;height:24px}
 .gs-v2 .gs-lc-w{font-size:15px;color:var(--l2-sub);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.gs-v2 .gs-lc>b{font-size:26px;font-weight:800;line-height:1.15;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--l2-text)}
+.gs-v2 .gs-lc>b{font-size:var(--gs-big,26px);font-weight:800;line-height:1.15;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--l2-text)}
 .gs-v2 .gs-lc small{font-size:15px;line-height:1.25;color:var(--l2-sub);font-variant-numeric:tabular-nums;overflow-wrap:normal}
 .gs-v2 .gs-lc-bar{display:block;align-self:stretch;height:6px;margin-top:12px;background:rgba(var(--t),.16)}
 .gs-v2 .gs-lc-bar>i{display:block;height:100%;background:var(--tf)}
@@ -2884,10 +2937,10 @@ function spellingBeeV2(rec, code) {
   const me = code || ((loadProfile() || {}).playerId) || '';
   const b = beeBoard();
   if (!_beeWatching) { _beeWatching = true; watchBeeBoard(() => { if (_game === 'spellingbee') rerender(); }); }
-  if (!b) return v2Polish(recordScreen('spellingbee', rec));
+  if (!b) return v2Polish(beeWaiting(rec));
   const of = (lang) => beeTotals(b, { lang }).find((r) => r.code === me) || null;
   const all = of('all');
-  if (!all) return emptyState(gameLabel('spellingbee'));
+  if (!all) return v2Polish(beeWaiting(rec));
   const mc = (k, n, w) => `<div>${ctImg(k, 34)}<b class="num">${v2fmt(n)}</b><small>${esc(w)}</small></div>`;
   const row = (l, v) => `<div class="lb2-stat"><span>${esc(l)}</span><b class="num">${v2fmt(v)}</b></div>`;
   const en = of('en'), es = of('es');
@@ -2899,11 +2952,12 @@ function spellingBeeV2(rec, code) {
 }
 /** `opts.fresh` (admin devices only, 2026-11-02): the one-vocabulary screens (freshScreenFor). Without it, today's. */
 export function v2ScreenFor(id, st, opts) {
-  if (id === 'contexto') return contextoV2((st.games || {}).contexto || {});
-  if (id === 'spellingbee') return spellingBeeV2((st.games || {}).spellingbee || {}, st.code);
+  const rowsOn = !!(opts && opts.fresh) && (() => { try { return isAdminDevice(); } catch { return false; } })();
+  if (id === 'contexto' && !rowsOn) return contextoV2((st.games || {}).contexto || {});
+  if (id === 'spellingbee' && !rowsOn) return spellingBeeV2((st.games || {}).spellingbee || {}, st.code);
   if (opts && opts.fresh) {
     // The rows look: admin devices only until Matt says "release it" (2026-11-07).
-    _rows = (() => { try { return isAdminDevice(); } catch { return false; } })();
+    _rows = rowsOn;
     if (_rows) wireLevelTaps();
     try { const h = v2Polish(freshScreenFor(id, st)); return _rows && h ? `<div class="gs-rows">${h}</div>` : h; } finally { _rows = false; }
   }

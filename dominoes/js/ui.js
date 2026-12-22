@@ -231,7 +231,6 @@ class DominoesUI {
           <div class="dm-setup-panel">
             <div class="dm-panel-art">${PANEL_ART}</div>
             <h2 class="dm-setup-title">${esc(t('title'))}</h2>
-            <p class="dm-setup-sub">${esc(t('tagline'))}</p>
           </div>
           <div class="dm-setup-avatar">${botFaceSVG(this.difficulty)}</div>
           <p class="dm-setup-diffname">${esc(diffLabel)}</p>
