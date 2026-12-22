@@ -4,13 +4,15 @@
 //
 // isInProgress(): the LITERAL meaning (no mid-run resume, same class as Snake): true while
 // a run is live, so the hub confirms before navigating away. A run that is left with points on the
-// board is still RECORDED (destroy() finishes it), so a hub back-tap never loses a score.
+// board is still RECORDED (destroy() finishes it), so a hub back-tap never loses a score; one cut off by the app
+// closing is kept as it goes and recorded at the next start (run-save.js).
 
 import { createGame, DIFFS, POWER_COLORS } from './game.js';
 import { STRINGS } from './strings.js';
 import { makeT, onLangChange } from '../../js/i18n.js';
 import { onViewportResize } from '../../js/viewport.js';
-import { recordBrickBlitz, loadStats, withMode } from '../../js/game-stats.js';
+import { loadStats } from '../../js/game-stats.js';
+import { openRun, recordRun, recoverRuns } from './run-save.js';
 import { loadProfile } from '../../js/profile-store.js';
 import { diffShapeSVG, tierOf } from '../../js/difficulty-tiers.js';
 
@@ -110,10 +112,12 @@ class BrickBlitzUI {
 
     this._onKey = (e) => this._keyDown(e);
     this._onKeyUp = (e) => this._keyUp(e);
-    this._onVis = () => { if (document.hidden) { if (this.screen === 'game') this._pause(); this._stop(); } else this._start(); };
+    this._onVis = () => { if (document.hidden) { this._keepRun(true); if (this.screen === 'game') this._pause(); this._stop(); } else this._start(); };
     document.addEventListener('keydown', this._onKey);
     document.addEventListener('keyup', this._onKeyUp);
     document.addEventListener('visibilitychange', this._onVis);
+    this._onHide = () => this._keepRun(true);
+    window.addEventListener('pagehide', this._onHide);
     this._offResize = onViewportResize(() => this._layout());
     // The stage's size also changes with no viewport event at all: the module stylesheet landing
     // after the first paint, a flex settle, the hub chrome collapsing. A ResizeObserver catches
@@ -130,6 +134,7 @@ class BrickBlitzUI {
     this.game.attract();
     this._showSetup();
     this._start();
+    recoverRuns().then((n) => { if (n && instance === this) this._syncSetupBest(); });
   }
 
   _ensureCss() {
@@ -281,6 +286,7 @@ class BrickBlitzUI {
     const g = this.game;
     const live = !g.demo;
     this._setHud('score', fmt(live ? g.score : 0));
+    this.root.classList.toggle('is-long', Math.max(this._runBest | 0, live ? g.score : 0) >= 1e5);
     this._setHud('stageLabel', t(g.endless ? 'hud_wave' : 'hud_stage'));
     this._setHud('stage', String(g.stageNum));
     this._setHud('lives', '<i></i>'.repeat(Math.max(0, Math.min(5, live ? g.lives : 0))), true);
@@ -331,12 +337,15 @@ class BrickBlitzUI {
     this.screen = 'game';
     this._showOnly(null);
     this._hud = {};
+    this._base = null;
+    this._openRun();
     this.game.startRun(this.settings.mode, d);
     this._start();
   }
   _pause() {
     if (this.screen !== 'game') return;
     this.screen = 'paused';
+    this._askQuit(false);
     this._showOnly('pause');
     this.root.querySelector('[data-act="resume"]').focus({ preventScroll: true });
   }
@@ -347,25 +356,55 @@ class BrickBlitzUI {
     this.last = performance.now();
     this._start();
   }
+  /** Quit asks twice: the button turns into the question. */
+  _askQuit(on) {
+    this._quitAsked = on;
+    const l = this.root.querySelector('[data-act="quit"] span');
+    l.dataset.l = on ? 'quit_sure' : 'quit';
+    l.textContent = t(l.dataset.l);
+  }
+  _openRun() { this._run = openRun(); this._kept = { score: 0, at: 0 }; }
+  /** The run as it stands, in the shape run-save.js records. After "Go endless" the score carries on, so only what was
+   *  earned since the Arcade clear (`_base`, already recorded) is added to the lifetime totals. */
+  _runData(end) {
+    const s = this.game.summary, b = this._base || { score: 0, bricks: 0, stages: 0 };
+    return { at: Date.now(), mode: s.endless ? 'endless' : 'arcade', diff: this.game.difficulty, score: s.score,
+      extras: { bricks: s.bricks - b.bricks, stages: s.stages - b.stages, bestCombo: s.bestCombo, circuit: s.circuit && !this._base, endless: s.endless, ...(b.score ? { from: b.score } : {}) },
+      log: { ...this.game.privateLog, end } };
+  }
+  /** Keep the live run on the phone: about once a second while it scores, at once when `now`. */
+  _keepRun(now) {
+    if (!this.runActive) return;
+    const score = this.game.score, at = Date.now();
+    if (score === this._kept.score || score <= (this._base ? this._base.score : 0) || (!now && at - this._kept.at < 1000)) return;
+    if (this._run.keep(this._runData('live'))) this._kept = { score, at };
+  }
   /** Record the run, once. Only a run that actually scored is worth a stats row when the player
    *  walks away mid-run (quit / hub back); a run that ENDED (game over, circuit cleared) always
    *  records, zero or not. Returns true when this beat the stored best for the difficulty. */
   _finishRun(ended) {
     if (!this.runActive) return false;
+    this._keepRun(true);
     this.runActive = false;
     const s = this.game.summary;
-    if (!ended && !(s.score > 0)) return false;
-    const d = this.game.difficulty;
-    const before = bestFor(d);
-    try {
-      // WHICH game (js/game-stats.js withMode, 2026-10-30): Arcade or Endless, with the run's score
-      // kept as that mode's best (the recorder's own bests do not tell Endless apart).
-      const st = withMode(() => ({ m: s.endless ? 'endless' : 'arcade' }), d,
-        () => recordBrickBlitz(s.score, d, { bricks: s.bricks, stages: s.stages, bestCombo: s.bestCombo, circuit: s.circuit, endless: s.endless }),
-        () => ({ hi: s.score, log: () => ({ ...this.game.privateLog, end: ended ? (s.circuit ? 'cleared' : 'over') : 'left' }) }));
-      if (!st) console.warn('[brickblitz] result not recorded (rate gate or store refused it)');
-    } catch (err) { console.error('[brickblitz] recording the result failed', err); }
+    if (!ended && !(s.score > (this._base ? this._base.score : 0))) { this._run.done(); return false; }
+    const before = bestFor(this.game.difficulty);
+    // WHICH game (js/game-stats.js withMode, 2026-10-30): Arcade or Endless, with the run's score
+    // kept as that mode's best (the recorder's own bests do not tell Endless apart).
+    let st = null;
+    try { st = recordRun(this._runData(ended ? (s.circuit && !this._base ? 'cleared' : 'over') : 'left')); }
+    catch (err) { console.error('[brickblitz] recording the result failed', err); }
+    if (st) this._run.done(); else this._run.leave();
     return s.score > before;
+  }
+  /** After an Arcade clear (already recorded): Endless is its own result, carrying the score and lives. */
+  _goEndless() {
+    const s = this.game.summary;
+    this._base = { score: s.score, bricks: s.bricks, stages: s.stages };
+    this._runBest = bestFor(this.game.difficulty);
+    this.runActive = true;
+    this._openRun();
+    this.game.continueEndless();
   }
   _gameOver() {
     const rec = this._finishRun(true);
@@ -378,8 +417,11 @@ class BrickBlitzUI {
     this.root.querySelector('[data-act="again"]').focus({ preventScroll: true });
   }
   _victory() {
+    // Counted the moment the circuit is cleared (2026-12-22): it waited for this screen to close, so closing the app
+    // here lost it, and "Go endless" filed the Arcade clear under Endless only.
+    const rec = this._finishRun(true);
     const s = this.game.summary;
-    this._lastOver = { kind: 'victory', score: s.score, rec: s.score > (this._runBest | 0), bestCombo: s.bestCombo, bricks: s.bricks };
+    this._lastOver = { kind: 'victory', score: s.score, rec, bestCombo: s.bestCombo, bricks: s.bricks };
     this.screen = 'victory';
     this._fillOver(this._lastOver);
     this._showOnly('over');
@@ -398,7 +440,7 @@ class BrickBlitzUI {
     q('againLabel').textContent = t(v ? 'go_endless' : 'play_again');
   }
   _toMenu() {
-    this._finishRun(this.screen === 'victory');
+    this._finishRun(false);
     this.game.attract();
     this._comboT = 0; this.comboEl.classList.remove('is-on');
     this._showSetup();
@@ -425,10 +467,10 @@ class BrickBlitzUI {
     else if (act === 'helpClose') this._showSetup();
     else if (act === 'pause') { if (this.screen === 'game') this._pause(); else if (this.screen === 'paused') this._resume(); }
     else if (act === 'resume') this._resume();
-    else if (act === 'quit') this._toMenu();
+    else if (act === 'quit') { if (this._quitAsked) this._toMenu(); else this._askQuit(true); }
     else if (act === 'menu') this._toMenu();
     else if (act === 'again') {
-      if (this.screen === 'victory') { this.screen = 'game'; this._showOnly(null); this.game.continueEndless(); this._start(); }
+      if (this.screen === 'victory') { this.screen = 'game'; this._showOnly(null); this._goEndless(); this._start(); }
       else this._play();
     }
   }
@@ -495,6 +537,7 @@ class BrickBlitzUI {
     if (dt > 0.05) dt = 0.05;
     if (this.screen !== 'paused') this.game.update(dt);
     this.game.render(this.touch);
+    this._keepRun(false);
     if (this._comboT > 0) { this._comboT -= dt; if (this._comboT <= 0) this.comboEl.classList.remove('is-on'); }
     // A paused game draws its frame and stops: nothing moves, so there is nothing to redraw.
     if (this.screen === 'paused') return;
@@ -507,6 +550,7 @@ class BrickBlitzUI {
     document.removeEventListener('keydown', this._onKey);
     document.removeEventListener('keyup', this._onKeyUp);
     document.removeEventListener('visibilitychange', this._onVis);
+    window.removeEventListener('pagehide', this._onHide);
     if (this.reduceMQ.removeEventListener) this.reduceMQ.removeEventListener('change', this._onReduce);
     if (this._offResize) this._offResize();
     if (this._ro) this._ro.disconnect();

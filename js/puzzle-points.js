@@ -4,7 +4,8 @@
 // every use on isAdminDevice().
 //
 // Sudoku / Murdoku: a solve is worth its level's points, stepped down by the help it used, the Arrow Maze way:
-// Easy 1; Medium 2, 1; Hard 4, 3, 2, 1; Expert 8, 5, 3, 1 (0, 1, 2, 3+ hints; a Sudoku mistake counts as a hint).
+// Easy 1; Medium 2, 1, 1; Hard 4, 3, 2; Expert 8, 5, 3 (0, 1, 2 hints; a Sudoku mistake counts as a hint). 3 or more = 0
+// (Matt, 2026-12-22: "you obviously shouldn't get any points at all if you use 38 hints").
 // The help COUNT per solve is stored only from 2026-11-03 (`sd.hc` / `mu.hc`: { <level>: { h1, h2, h3 } }, h3 = 3+);
 // an older solve with help (or not proven clean) pays HALF its level, never below 1: 1, 1, 2, 4.
 // Nuts & Bolts: each level solved Easy 1, Medium 2, Hard 4, Expert 8, Easy at most 20 points in all (Matt chose "B",
@@ -17,7 +18,7 @@ import { tierOf } from './difficulty-tiers.js';
 
 export const PUZZLE_POINT_GAMES = ['sudoku', 'murdoku', 'nutsbolts', 'minesweeper'];
 /** Points for 0, 1, 2 and 3+ hints, per tier 1-4 (Sudoku, Murdoku). */
-export const HINT_STEPS = { 1: [1, 1, 1, 1], 2: [2, 1, 1, 1], 3: [4, 3, 2, 1], 4: [8, 5, 3, 1] };
+export const HINT_STEPS = { 1: [1, 1, 1, 0], 2: [2, 1, 1, 0], 3: [4, 3, 2, 0], 4: [8, 5, 3, 0] };
 /** A helped solve from before the count was stored: half its level, never below 1. */
 export const HINT_UNKNOWN = { 1: 1, 2: 1, 3: 2, 4: 4 };
 export const LEVEL_POINTS = { nutsbolts: { 1: 1, 2: 2, 3: 4, 4: 8 }, minesweeper: { 1: 1, 2: 3, 3: 8, 4: 20 } };
