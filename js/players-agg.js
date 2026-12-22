@@ -438,6 +438,7 @@ export function aggregatePlayers(all, corrections, opts) {
         for (const k of Object.keys(nh)) dst.sd.noHint[k] = (dst.sd.noHint[k] | 0) + nh[k];
         // Solves WITH help, by how much (2026-11-03, `sd.hc[tier].h1|h2|h3`): counters, so they add.
         addHelpCounts(dst.sd, src.sd.hc);
+        if (src.sd.hcHelp != null) dst.sd.hcHelp = (dst.sd.hcHelp | 0) + Math.max(0, src.sd.hcHelp | 0);
       } else if (g === 'murdoku' && src.mu) {
         // Murdoku's no-hint solves (2026-10-29, js/game-stats.js recordMurdoku): counters, so they
         // add. Solves recorded before it have no hint record and are in neither count.
