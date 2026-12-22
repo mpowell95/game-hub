@@ -46,7 +46,9 @@ const P = {
   // order doubles (Matt: 'in order is for sure more difficult so do something'); kind 'cricket-order[-np]'.
   cuppong: { lv: [1, 1, 3], cap: [1, 2], on: 3, mode: (m, t, v) => (String(m.rr) === '0' ? v * 2 : undefined) },
   darts: { lv: [1, 2, 3], on: 3, mode: (m, t, v) => (String(m.kind || '').startsWith('cricket-order') ? v * 2 : undefined) },
-  dominoes: { lv: [1, 2, 3], on: 3, mode: (m, t, v) => (+m.to >= 500 ? v * 2 : undefined) },
+  // Easy at most 20 points (Matt, 2026-12-22: "So implement a 20 point limit"): a good player wins it 95 to 99% of the time.
+  // ownCap: Medium to 150 (recorded as Easy) has its own 20, never shared with Easy's.
+  dominoes: { lv: [1, 2, 3], cap: [1], on: 3, ownCap: true, mode: (m, t, v) => (+m.to >= 500 ? v * 2 : undefined) },
   // Pool: 3 racks x2; Cutthroat (`game` 'ct', 2 opponents) x2 more, against the computer and online (2026-11-04). A
   // one-rack match is recorded one level down (eight-ball statsDiff), so its mode is read at that level.
   eightball: { lv: [1, 3, 5], on: 3, opp: (m) => (m.game === 'ct' ? 2 : 1), down: (m) => +m.racks === 1,
@@ -59,7 +61,9 @@ const P = {
   // Hoops "Until you score" (the shortened option, recorded one level down; mode one=0): Hard = 2, not Medium's 3
   // (Matt, 2026-11-04, mockup sheet-hoops4). Its Easy and Medium are unchanged (recorded Easy: 1).
   hoops4: { lv: [1, 3, 5], on: 3, down: (m) => String(m.one) === '0', mode: (m, t) => (String(m.one) === '0' && t === 2 ? 2 : undefined) },
-  parchis: { lv: [1, 2, 4], on: 2, mode: (m, t, v, lv) => (String(m.humans || '1') === '1' ? tableSum(m, lv, 0) : undefined) },
+  // A table of only Easy computers pays 1, however many (Matt, 2026-12-22: "If it's too easy to win, you shouldn't get 3
+  // points for it" + "don't award Moonis any additional points"). Any other table: added up (parchisTable).
+  parchis: { lv: [1, 2, 4], on: 2, mode: (m, t, v, lv) => (String(m.humans || '1') === '1' ? parchisTable(m, v, lv) : undefined) },
   uno: { lv: [1, 2, 3], on: 2, mode: (m, t, v) => (+m.n >= 3 ? v * (+m.n - 1) : undefined) },
   yahtzee: { lv: [1, 1, 1], on: 1 },
   airhockey: { lv: [1, 2, 5], on: 3 },
@@ -88,6 +92,18 @@ function tableSum(m, lv, drop) {
     sum += lvOf({ lv }, Math.max(1, t - drop));
   }
   return sum;
+}
+/** Parchís' table. Its level names are long and a saved mode value is cut at 24 characters (js/game-stats.js modeKey), so
+ *  'intermediate-intermediate-intermediate' is stored as 'intermediate-intermediat': a cut name is read by its start, and
+ *  a computer lost whole (`players` says how many sat down) counts at the win's recorded level, the easiest at the table. */
+function parchisTable(m, v, lv) {
+  const NAMES = ['beginner', 'intermediate', 'pro'];
+  const ts = String(m.ai || '').split('-').filter(Boolean).map((s) => tierOf(s) || NAMES.findIndex((n) => n.startsWith(s)) + 1);
+  if (!ts.length || ts.includes(0)) return undefined;
+  const pts = ts.map((x) => lv[x - 1]);
+  while (pts.length < Math.min(3, (+m.players || 0) - 1)) pts.push(v);
+  if (pts.length < 2) return undefined;
+  return pts.every((p) => p === lv[0]) ? lv[0] : pts.reduce((a, b) => a + b, 0);
 }
 const ONE = { lv: [1, 1, 1, 1], on: 1 };   // a wins game with no table yet (admin-only games): 1 a win
 /** Points-ranked board ids (every wins board; js/lb-rules.js `by: 'wins'` or 'cuppong'). */

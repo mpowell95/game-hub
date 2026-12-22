@@ -5,7 +5,7 @@
 // Reads the real generated data files from disk, so it also fails if the generator ever writes a
 // .json and .bin that disagree. Not deployed (not in sw.js ASSETS).
 import fs from 'node:fs';
-import { buildModel, puzzleNumber, hintRank, band, CLOSE, NEAR } from './engine.js';
+import { buildModel, SEALED_FROM, puzzleNumber, hintRank, band, CLOSE, NEAR } from './engine.js';
 
 let pass = 0, fail = 0;
 function ok(name, cond, detail) {
@@ -36,7 +36,7 @@ for (const lang of ['en', 'es']) {
     const r = m.rankOf(s, i); if (r < 1 || r > m.size || seen[r]) { perm = false; break; } seen[r] = 1;
   }
   ok(`${lang}: puzzle #1 ranks every ranked word exactly once`, perm && nRanked === m.size);
-  ok(`${lang}: every secret is ranked`, Array.from({ length: m.count }, (_, i) => m.secretFor(i + 1)).every((w) => m.isRanked(w)));
+  ok(`${lang}: every secret is ranked`, Array.from({ length: SEALED_FROM - 1 }, (_, i) => m.secretFor(i + 1)).every((w) => m.isRanked(w)));
 
   // A rarer word is still a guess, placed among the ranked words (never 1, never past the end).
   let unrankedOk = true, nUnranked = 0;
@@ -50,8 +50,11 @@ for (const lang of ['en', 'es']) {
   ok(`${lang}: wordAt and rankOf agree`, [2, 50, 999, 1001, 1002, 5000, m.size].every((r) => m.rankOf(s, m.lookup(m.wordAt(s, r))) === r));
 
   // Puzzle numbers cycle through the secret list.
-  ok(`${lang}: puzzle n+count is puzzle n`, m.secretFor(3) === m.secretFor(3 + m.count));
-  ok(`${lang}: every puzzle word is a secret`, Array.from({ length: m.count }, (_, i) => m.secretFor(i + 1)).every((w) => m.isSecret(w)));
+  // Sealed days (2026-12-22): no word until the server's index for that day is given.
+  ok(`${lang}: a sealed day has no word until published`, m.secretFor(SEALED_FROM) === undefined && m.secretFor(SEALED_FROM + 1) === undefined);
+  m.setDays({ [SEALED_FROM]: 200, [SEALED_FROM + 1]: 1e6, [SEALED_FROM + 2]: 'x' });
+  ok(`${lang}: a published day has its word, a bad value is ignored`, m.isSecret(m.secretFor(SEALED_FROM)) && m.secretFor(SEALED_FROM + 1) === undefined && m.secretFor(SEALED_FROM + 2) === undefined);
+  ok(`${lang}: every puzzle word is a secret`, Array.from({ length: SEALED_FROM - 1 }, (_, i) => m.secretFor(i + 1)).every((w) => m.isSecret(w)));
 
   // Lookup: case, whitespace, inflections, accents.
   const cases = lang === 'en'
