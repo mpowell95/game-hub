@@ -4347,6 +4347,19 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
       }
       ok(`Drop +1 never lands in a swamp (${wet} of ${tried} swamp spots on the real courses)`, tried >= 100 && wet === 0);
     }
+    // NO WOOD'S TREE HANGS OVER A GREEN, AND THE AIM AFTER A DROP NEVER STARTS INTO A TREE WHILE A LINE IS OPEN (2026-12-22,
+    // the Heritage test-play). Green 12 had 8 % of itself under one tree; Heritage 12 and 17 aimed into the woods beside
+    // the drop although the way back was clear (24 of 644 drops; 5 left are short chips back to the fairway).
+    {
+      const over = [];
+      for (const c of COURSES.filter((cc) => REAL_COURSES.has(cc.id))) for (const hh of c.holes) {
+        for (const t of H.treesOf(hh)) if (H.distToPolyEdge([t.x, t.y], hh.green.poly) < hh.treeTypes[t.type].canopy * (t.s || 1) - 0.01) { over.push(`${c.id} ${hh.n}`); break; }
+      }
+      ok('no tree hangs over a green on a real course', !over.length, over.join(', '));
+      const h12 = COURSES.find((c) => c.id === 'heritage').holes[11]; const club = CL.CLUBS.find((c) => c.id === '5wood');
+      const into = [[59, 242], [61, 252]].filter((q) => { const r = SH.resolveShot({ hole: h12, from: q, aimRad: SH.startAim(h12, q, club), club, power: 1, mishitDeg: 0 }); return r.blocked && H.distYd(q, r.rest) < 30; });
+      ok('Heritage 12: beside the woods, the aim starts on an open line, even one behind', !into.length, JSON.stringify(into));
+    }
     // THE BALL MARKER STAYS OFF THE CORNER BOXES (2026-12-18): each corner cluster is ONE box (the gaps between the
     // top-right box's rows let it sit over "yds"), and its circle keeps MARK_CLEAR_PX clear.
     {
