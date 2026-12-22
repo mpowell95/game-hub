@@ -71,6 +71,8 @@ const ONLINE_OPP = {
 // Dots and Boxes: Medium, Small board, the computer goes first (js/lb-points.js dbFarm, 2026-11-16).
 const EXCEPT = {
   dotsboxes: [{ k: 'lbpt_x_db_farm', tier: 2, mode: { size: 'small', went: 'them' } }],
+  // Parchís: 2 or 3 Easy computers still pay 1 (js/lb-points.js parchisTable, 2026-12-22).
+  parchis: [{ k: 'lbpt_x_pc_easy', tier: 1, mode: { ai: 'beginner-beginner-beginner', humans: 1 } }],
 };
 // Pool's Cutthroat: 2 computers, every number x2; the example is Hard at 3 racks.
 const CUTTHROAT = { id: 'eightball', tier: 3, mode: { racks: 3, game: 'ct' } };

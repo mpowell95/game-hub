@@ -22,6 +22,11 @@ export function puzzleNumber(date = new Date()) {
   return Math.max(1, Math.round((a - b) / 86400000) + 1);
 }
 
+// SEALED DAYS (2026-12-22, Matt: "Fix." - every coming answer sat in this public file, in order). From puzzle SEALED_FROM
+// the word is NOT the file's order any more: the server publishes each day's word when that day starts (contextoDays/<lang>/<n>
+// = an index into `secrets`), and `setDays` gives those to the model. Earlier puzzles keep the file's order forever.
+export const SEALED_FROM = 88;   // Dec 24, 2026
+
 // Colour bands. Also the bar's shape marker, so hue is never the only signal.
 export const CLOSE = 300;
 export const NEAR = 1000;
@@ -68,6 +73,7 @@ export function buildModel(json, buf) {
     return unit;
   }
 
+  const days = new Map();   // puzzle number -> index into `secrets`, for the sealed days
   const rankCache = new Map();
   const dot = (u, a, b) => { let d = 0; for (let j = 0; j < dim; j++) d += u[a * dim + j] * u[b * dim + j]; return d; };
 
@@ -122,8 +128,12 @@ export function buildModel(json, buf) {
       if (formFold.has(f)) return formFold.get(f);
       return -1;
     },
-    /** The secret word index for a puzzle number. */
-    secretFor(n) { return secrets[(((n - 1) % secrets.length) + secrets.length) % secrets.length]; },
+    /** The published words of sealed days: { <n>: <index into secrets> }. A value that is no secret is ignored. */
+    setDays(map) {
+      for (const [n, si] of Object.entries(map || {})) if (Number.isInteger(si) && si >= 0 && si < secrets.length) days.set(Number(n), si);
+    },
+    /** The secret word index for a puzzle number; undefined = a sealed day whose word is not published (or not read) yet. */
+    secretFor(n) { return n >= SEALED_FROM ? secrets[days.get(n)] : secrets[(((n - 1) % secrets.length) + secrets.length) % secrets.length]; },
     isSecret(i) { return secretPos.has(i); },
     rankOf(secret, i) {
       const { r, ladder } = ranks(secret);

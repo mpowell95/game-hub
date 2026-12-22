@@ -411,6 +411,9 @@ export function adjustStats(st, adjByGame) {
 // of his 4 wins saved with no level ('legacy'), "yes count them as medium".
 export const ASSUMED_MODES = {
   business: [{ code: 'QZCC4', mode: 'ai=2', legacy: 'normal' }],
+  // His 3 Hard wins of Oct 29, saved before the board size was: 12 hits and 4 ships each = the 8x8 board (10x10 takes 17
+  // and 5), which pays Medium's points. Matt, 2026-12-22: "So adjust his battleship score please."
+  battleship: [{ code: '3VN33', mode: 'size=quick', only: ['pro'] }],
 };
 /** `gm` (one person's record in game `id`) with ASSUMED_MODES applied for `code`; `gm` itself when none applies. */
 export function assumedRecord(gm, id, code) {
@@ -424,7 +427,7 @@ export function assumedRecord(gm, id, code) {
   if (a.mode) {
     const bm = out.byMode || (out.byMode = {});
     for (const [d, b] of Object.entries(bd)) {
-      if (d === 'mp' || !b) continue;
+      if (d === 'mp' || !b || (a.only && !a.only.includes(d))) continue;
       let saved = 0;
       for (const ds of Object.values(bm)) saved += ((ds && ds[d] && ds[d].won) | 0);
       const n = Math.max(0, (b.won | 0) - saved);

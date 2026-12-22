@@ -11,7 +11,7 @@ import { makeT, onLangChange, getLang } from '../../js/i18n.js';
 import { recordContexto, withMode, contextoMedal, backfillContextoMedals, activeCode } from '../../js/game-stats.js';
 import { appendPlayLog } from '../../js/play-log-queue.js';
 import { liveNow, startServerTime } from '../../js/server-time.js';
-import { loadModel, puzzleNumber, hintRank, band, logSummary } from './engine.js';
+import { loadModel, SEALED_FROM, puzzleNumber, hintRank, band, logSummary } from './engine.js';
 import STRINGS from './strings.js';
 
 const t = makeT(STRINGS);
@@ -62,11 +62,38 @@ function loadModelCached(lang) {
   return MODEL_CACHE.get(lang);
 }
 
+// --- sealed days (2026-12-22): each day's word comes from the server that day, then stays on the phone ------------
+
+const DAYS_KEY = 'gamehub.contexto.days.v1';   // { <lang>: { <n>: <index> } }
+/** Give `model` the word of every sealed puzzle up to `n`. Reads the server only when this phone lacks one (once a
+ *  day). Throws when puzzle `n` itself cannot be had (offline, or its day has not started). */
+async function ensureDays(model, lang, n) {
+  if (n < SEALED_FROM || model.secretFor(n) !== undefined) return;
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(DAYS_KEY) || '{}') || {}; } catch { all = {}; }
+  model.setDays(all[lang]);
+  if (model.secretFor(n) !== undefined) return;
+  const read = (async () => {
+    const { getStatsApp } = await import('../../js/firebase-boot.js');
+    const boot = await getStatsApp();
+    if (!boot) throw new Error('no connection');
+    const snap = await boot.api.get(boot.api.ref(boot.db, `contextoDays/${lang}`));
+    return snap && snap.exists() ? snap.val() : {};
+  })();
+  const got = await Promise.race([read, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 10000))]);
+  const mine = { ...(all[lang] || {}) };
+  for (const [k, v] of Object.entries(got || {})) if (Number.isInteger(v)) mine[k] = v;
+  model.setDays(mine);
+  try { localStorage.setItem(DAYS_KEY, JSON.stringify({ ...all, [lang]: mine })); } catch (err) { console.error('[contexto] days', err); }
+  if (model.secretFor(n) === undefined) throw new Error('puzzle ' + n + ' is not published yet');
+}
+
 // --- pure-ish helpers over a loaded model + save -----------------------------------------------
 
 /** { status: 'new'|'progress'|'solved'|'gave', guesses } for puzzle n under this word-lang. */
 function puzzleStatus(model, lang, save, n) {
   const secret = model.secretFor(n);
+  if (secret === undefined) return { status: 'new' };   // a sealed day not read yet
   const word = model.words[secret];
   const rec = save.games[gameKey(lang, word)];
   if (!rec || !rec.guesses || !rec.guesses.length) return { status: 'new' };
@@ -169,6 +196,7 @@ class ContextoUI {
     this.renderShell();
     try {
       this.model = await loadModelCached(this.lang);
+      await ensureDays(this.model, this.lang, puzzleNumber(new Date()));
     } catch (err) {
       if (this._dead) return;
       console.error('[contexto] model load failed', err);
@@ -238,7 +266,7 @@ class ContextoUI {
     const n = this.n || puzzleNumber(new Date());
     this.screen = 'loading';
     this.renderShell();
-    loadModelCached(next).then((model) => {
+    loadModelCached(next).then(async (model) => { await ensureDays(model, next, n); return model; }).then((model) => {
       if (this._dead) return;
       this.model = model;
       this._enterPuzzle(n);
@@ -253,6 +281,18 @@ class ContextoUI {
   // --- entering a puzzle -------------------------------------------------------------------------
 
   _enterPuzzle(n) {
+    if (this.model.secretFor(n) === undefined) {   // a new day began while the game was open
+      const lang = this.lang;
+      this.screen = 'loading';
+      this.renderShell();
+      ensureDays(this.model, lang, n).then(() => { if (!this._dead && this.lang === lang) this._enterPuzzle(n); }).catch((err) => {
+        if (this._dead || this.lang !== lang) return;
+        console.error('[contexto] day load failed', err);
+        this.screen = 'error';
+        this.renderShell();
+      });
+      return;
+    }
     try { startServerTime(); } catch { /* the Daily board needs the server's clock by the finish */ }
     this.n = n;
     this.secret = this.model.secretFor(n);
