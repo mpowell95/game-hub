@@ -99,6 +99,14 @@ export function createGame(hooks = {}) {
   const say = hooks.onDmd || (() => {});
   const onEnd = hooks.onGameOver || (() => {});
   const onFx = hooks.onFx || (() => {});
+  // Coaching lines (2026-12-21, Matt: "The objectives aren't clear ... Idk what's going on, I was just hitting it"):
+  // at each moment that matters the game names it (`id`, plus numbers for the mission goals); the UI shows it in a
+  // player's first games and answers true when it did, and the timeline logs that as "c:<id>" (who saw what).
+  const onCoach = hooks.onCoach || (() => false);
+  function coach(id, v) {
+    if (G.demo) return;
+    try { if (onCoach(id, v || {})) tl('e', `${cs()}c:${id}`); } catch (err) { console.error('[pinball] coach line failed', err); }
+  }
 
   const T = TABLE;
   const PL = T.plunger;
@@ -179,6 +187,7 @@ export function createGame(hooks = {}) {
     G.phase = 'play';
     G.skillOn = !auto && !G.multiball;
     G.skillT = 0;
+    if (G.skillOn) coach('skill');
     if (auto) G.pendingLaunch.push({ ball: b, t: 0.6, p: 0.84 + rand() * 0.12 });
     return b;
   }
@@ -230,6 +239,7 @@ export function createGame(hooks = {}) {
         G.skillOn = false;
         add('lane', 500); G.bonusB.lanes++; nova();
         G.lanes[i] = true; flash('topL' + i, 0.3);
+        if (!G.lanes.every(Boolean)) coach('lanes');
         if (G.lanes.every(Boolean)) {
           G.lanes = [false, false, false];
           if (G.mult < 6) { G.mult++; msg('BONUS', G.mult + 'X'); } else { add('lane', 5000); msg('LANES', '5,000'); }
@@ -250,7 +260,7 @@ export function createGame(hooks = {}) {
         if (!G.standups[i]) { G.standups[i] = true; }
         if (G.standups.every(Boolean)) {
           G.standups = [false, false, false];
-          if (G.kickLit) { add('standup', 10000); msg('TARGETS', '10,000'); } else { G.kickLit = true; msg('KICKBACK', 'LIT'); }
+          if (G.kickLit) { add('standup', 10000); msg('TARGETS', '10,000'); } else { G.kickLit = true; msg('KICKBACK', 'LIT'); coach('kick'); }
           lightMission();
         }
         break;
@@ -260,9 +270,9 @@ export function createGame(hooks = {}) {
         if (Object.values(world.dropState).every((u) => !u)) {
           add('drop', 5000);
           G.dropDownT = 1.4;
-          if (G.multiball && G.mbJackpots > 0 && !G.superLit) { G.superLit = true; msg('SUPER JACKPOT', 'IS LIT', { flash: true }); }
+          if (G.multiball && G.mbJackpots > 0 && !G.superLit) { G.superLit = true; msg('SUPER JACKPOT', 'IS LIT', { flash: true }); coach('super'); }
           else if (G.multiball) msg('TARGETS', '5,000');
-          else if (!G.lockLit && G.locks < 2) { G.lockLit = true; msg('LOCK', 'IS LIT'); }
+          else if (!G.lockLit && G.locks < 2) { G.lockLit = true; msg('LOCK', 'IS LIT'); coach('lockLit'); }
           else msg('TARGETS', '5,000');
         }
         break;
@@ -299,7 +309,7 @@ export function createGame(hooks = {}) {
           G.jackpot += JACKPOT_STEP; G.mbJackpots++;
           onFx('jackpot', d);
         } else if (!G.missions.cur) msg(G.combo >= 2 ? 'COMBO' : 'ORBIT', (G.combo >= 2 ? G.combo + 'X  ' : '') + fmt(ov));
-        if (G.loops >= 8 && !G.extraGiven && !G.extraLit) { G.extraLit = true; msg('EXTRA BALL', 'IS LIT'); }
+        if (G.loops >= 8 && !G.extraGiven && !G.extraLit) { G.extraLit = true; msg('EXTRA BALL', 'IS LIT'); coach('extra'); }
       }
       return;
     }
@@ -346,10 +356,10 @@ export function createGame(hooks = {}) {
       G.lockLit = false; G.locks++; G.log.locks++;
       G.dropDownT = Math.max(G.dropDownT, 0.01);
       if (G.locks >= 2) { startMultiball(); why = 'mb'; hold = 2.2; }
-      else msg('BALL LOCKED', 'LOCK ' + G.locks, {});
+      else { msg('BALL LOCKED', 'LOCK ' + G.locks, {}); coach('lock1'); }
     } else if (G.missions.lit && !G.missions.cur && !G.multiball) {
       startMission(); hold = 1.8;
-    }
+    } else if (!G.multiball && !G.missions.cur) coach('scoopNone');
     G.held.push({ ball: b, t: hold, why });
   }
   /** What the scoop gives next (render.js colours its arrow by it; goals() names it). */
@@ -381,6 +391,7 @@ export function createGame(hooks = {}) {
     if (M.lit || M.cur || G.novaLit || G.nova) return;
     M.lit = true; M.rampsSince = 0;
     msg('MISSION', 'IS LIT');
+    coach('missionLit');
   }
 
   function startMultiball(supernova) {
@@ -391,6 +402,7 @@ export function createGame(hooks = {}) {
     G.saveT = supernova ? 15 : 10; G.saveArmed = true;
     msg(supernova ? 'SUPERNOVA' : 'MULTIBALL', '', { big: true, flash: true, long: true });
     onFx(supernova ? 'supernova' : 'multiball', {});
+    coach(supernova ? 'nova' : 'mb');
     serve(true); serve(true);
   }
   function endMultiball() {
@@ -432,7 +444,7 @@ export function createGame(hooks = {}) {
     onFx('ramp', { ball: b, v: rv + (G.multiball ? PTS.rampMb : 0) });
     if (!G.missions.cur) {
       if (G.rampCombo >= 2) msg('RAMP COMBO', G.rampCombo + 'X  ' + fmt(rv));
-      else msg('RAMP', fmt(rv));
+      else { msg('RAMP', fmt(rv)); coach('ramp'); }
       if (!G.missions.lit && !G.novaLit && !G.nova) {
         G.missions.rampsSince++;
         if (G.missions.rampsSince >= G.missions.need) lightMission();
@@ -452,6 +464,7 @@ export function createGame(hooks = {}) {
     M.next = (k + 1) % 5;
     G.log.missions = G.log.missions || [];
     msg('MISSION ' + (k + 1), MISSIONS[i].name, { big: true, long: true });   // its place in the order
+    coach('m_' + MISSIONS[i].id, { n: MISSIONS[i].goal, s: Math.round(M.cur.t) });
     onFx('mission', {});
   }
   /** A switch counted toward the running mission. */
@@ -476,7 +489,7 @@ export function createGame(hooks = {}) {
       add('mission', def.award);
       msg(def.name, fmt(def.award), { big: true, flash: true });
       onFx('missionDone', {});
-      if (M.made >= NOVA_NEED) { G.novaLit = true; M.lit = false; msg('SUPERNOVA', 'IS LIT', { flash: true }); }
+      if (M.made >= NOVA_NEED) { G.novaLit = true; M.lit = false; msg('SUPERNOVA', 'IS LIT', { flash: true }); coach('novaLit'); }
     } else {
       // a missed mission is relit by a ramp or the standups, never at once (2026-12-21: it hid a lit lock)
       msg(def.name, 'OVER');
