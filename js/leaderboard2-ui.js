@@ -33,6 +33,7 @@ import { pointsSheetHTML } from './lb-points-sheet.js';
 import { rankSheetHTML } from './lb-rank-sheet.js';
 import { GAME_META, lb2MedalLangs, lb2CtImg, lb2CtCounts, lb2Rush, lb2Standing, lb2Tabs, lb2Board, lb2Records, lb2Gap, lb2PlayerGames, lb2Players, lb2PlayedOf, lb2WinPct, lb2TierWord, lb2Medal, ensureLeaderboardCss, openLeaderboard } from './leaderboard-ui.js';
 import { noteHeld } from './lb2-lost.js';
+import { golfAces } from './golf-aces.js';
 import { trueBottom } from './tabbar-fix.js';
 import { onViewportResize } from './viewport.js';
 
@@ -824,7 +825,7 @@ function meHTML() {
   const which = loadMeList() || L.find((k) => lists[k]) || 'gold';
   const sw = `<div class="lb2-mesw">${seg(L.map((v) => ({ v, label: t2('lb2_me_' + v) })), which, 'melist')}</div>`;
   const list = lists[which] || `<div class="lb2-card"><p class="lb2-empty-t">${esc(t2('lb2_nothing'))}</p></div>`;
-  const body = R.me ? tiles + sw + list : `<div class="lb2-card"><p class="lb2-empty-t">${esc(t2('lb2_nothing'))}</p></div>`;
+  const body = R.me ? tiles + aceHTML(R.me) + sw + list : `<div class="lb2-card"><p class="lb2-empty-t">${esc(t2('lb2_nothing'))}</p></div>`;
   return `${headHTML()}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body lb2-pad">${body}</div></div>`;
 }
 
@@ -843,6 +844,17 @@ function personBarHTML(g, key, sub, link = false, o = {}) {
   }
   return `<div class="lb2-bar${o.art ? ' lb2-bar-big' : ''}"><button type="button" class="lb2-icon" data-act="back" aria-label="${esc(t2('lb2_back'))}">${SVG.back}</button>
     ${link ? '<button type="button" class="lb2-plink" data-act="pall">' : ''}<span class="lb2-face">${esc(face)}</span><span class="lb2-grow lb2-pl"><h1 class="${mineCls(key).trim()}">${esc(nameOf(g))}</h1><span class="lb2-t2 num">${o.art ? `<span class="lb2-bart">${art(o.art)}</span><span class="lb2-bsub">${sub ? esc(sub) : ''}</span>` : (sub ? esc(sub) : '')}</span></span>${link ? '</button>' : ''}${msg}${o.play || ''}</div>`;
+}
+/** The Hole in One badge under the medal tiles (js/golf-aces.js), '' without one. */
+const ACE_SVG = '<svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#1d5b3a" stroke="#FFCE3A" stroke-width="3"/><ellipse cx="34" cy="48" rx="16" ry="4.5" fill="#0b1f14"/><path d="M34 48V13" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M34 13l17 6.5-17 6.5z" fill="#FFCE3A"/><circle cx="24" cy="42" r="6" fill="#fff"/></svg>';
+function aceHTML(g) {
+  // Heritage CC is still admin only: its name reaches no other phone.
+  const a = golfAces(((g && g.games) || {}).golf, g && g.playerId, isAdminDevice() ? [] : ['heritage']);
+  if (!a) return '';
+  let day = '';
+  try { if (a.at) day = ' · ' + new Date(a.at).toLocaleDateString(LOC(), { month: 'short', day: 'numeric' }); } catch { /* no date */ }
+  return `<div class="lb2-ace">${ACE_SVG}<div class="lb2-grow"><b>${esc(t2('lb2_ace'))}${a.n > 1 ? ` <span class="num">×${fmt(a.n)}</span>` : ''}</b>${
+    a.courses.map((c) => `<span>${esc(t2('lb2_ace_at', { c: c.name, h: c.holes }) + day)}</span>`).join('')}</div></div>`;
 }
 function playerHTML(top) {
   const pg = lb2PlayerGames(_people, top.key);
@@ -872,7 +884,7 @@ function playerHTML(top) {
       ${art(x.id)}<span class="lb2-grow"><span class="lb2-t1">${esc(mkTitle(x.mk))}</span>${v ? `<span class="lb2-t2 lb2-vline num">${valHTML(x.id, v)}</span>` : ''}</span>
       <span class="lb2-right">${med(fm, x.tie, 'sm')}</span>${CHEV}</button>`; }).join('')}</div>`
       : `<div class="lb2-card"><p class="lb2-empty-t">${esc(t2('lb2_nothing'))}</p></div>`;
-    return `${bar}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body lb2-pad">${tag ? `<p class="lb2-tag">${esc(tag)}</p>` : ''}${tiles}<div><h2 class="lb2-h2 lb2-h2m">${esc(t2('lb2_games_h'))}</h2>${mlist}</div></div></div>`;
+    return `${bar}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body lb2-pad">${tag ? `<p class="lb2-tag">${esc(tag)}</p>` : ''}${tiles}${aceHTML(g)}<div><h2 class="lb2-h2 lb2-h2m">${esc(t2('lb2_games_h'))}</h2>${mlist}</div></div></div>`;
   }
   const rankOf = (id) => { const p = defPlace(id, top.key); return p && p.rank ? p.rank : Infinity; };
   const list = pg ? pg.games.slice() : [];
@@ -887,7 +899,7 @@ function playerHTML(top) {
   const games = list.length ? `<div><div class="lb2-h2row"><h2 class="lb2-h2">${esc(t2('lb2_games_h'))}</h2>${psortBtn}</div><div class="lb2-card">${list.map((x) => `<button type="button" class="lb2-row sm" data-act="pgame" data-game="${esc(x.id)}">
       ${art(x.id)}<span class="lb2-grow"><span class="lb2-t1">${esc(title(x.id))}</span><span class="lb2-t2 lb2-vline num">${valHTML(x.id, x)}</span></span>
       <span class="lb2-right">${placeHTML(defPlace(x.id, top.key))}</span>${CHEV}</button>`).join('')}</div></div>` : '';
-  return `${bar}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body lb2-pad">${tag ? `<p class="lb2-tag">${esc(tag)}</p>` : ''}${tiles}${games}</div></div>`;
+  return `${bar}<div class="lb2-scroll" data-role="scroll"><div class="lb2-body lb2-pad">${tag ? `<p class="lb2-tag">${esc(tag)}</p>` : ''}${tiles}${aceHTML(g)}${games}</div></div>`;
 }
 
 // --- One person, one game (Matt, 2026-11-01): a name tapped on a game's board opens THAT person's stats for
@@ -1514,6 +1526,10 @@ html[lang="es"] .lb2-bar.lb2-bar-big h1{font-size:24px}
 .lb2-tile b{font-size:26px}
 .lb2-mtile{flex-direction:row;gap:10px;font:inherit;color:inherit;cursor:pointer}
 .lb2-mtile.on{border:3px solid var(--l2-accent);background:var(--l2-chip)}
+.lb2-ace{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:var(--l2-surf);border:2px solid #FFCE3A}
+.lb2-ace svg{flex:none}
+.lb2-ace b{display:block;font-size:20px;line-height:1.25}
+.lb2-ace div>span{display:block;font-size:16px;line-height:1.35;white-space:nowrap}
 .lb2-h2m{min-height:44px;display:flex;align-items:center;margin-bottom:8px}
 .lb2-recq{color:var(--l2-muted)}
 .lb2-h2row{display:flex;align-items:center;justify-content:space-between;gap:8px}

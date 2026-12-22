@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1791';
+const CACHE = 'game-hub-v1792';
 
 const ASSETS = [
   './',
@@ -119,6 +119,7 @@ const ASSETS = [
   // nothing. The files stay on the site (a phone with a wrong clock fetches one from the network). [docs/SW-NOTES.md #3]
   './js/players-agg.js',
   './js/game-art.js',
+  './js/golf-aces.js',
   './js/hidden-players.js',
   './js/automation.js',
   './js/leaderboard-ui.js',
@@ -899,19 +900,19 @@ const REST_MANIFEST = {
   './js/lb-rules.js': '03aac399aa',
   './js/lb-points.js': '8873cc4c76',
   './js/lb-points-sheet.js': '5a850d3cd8',
-  './js/lb-rank-sheet.js': '7a558d1b1f',
+  './js/lb-rank-sheet.js': 'df97c273ba',
   './js/puzzle-points.js': 'e955bbdaa4',
   './js/points-toast.js': '36d5459a36',
   './js/lb2-lost.js': '1c5e1679ff',
   './js/tabbar-fix.js': 'ee9e1bf920',
   './js/desk-preview.js': 'f5ca99f1f5',
   './js/viewport.js': '756ba19ed9',
-  './js/strings.js': '1bb28ccf08',
+  './js/strings.js': 'f63ddc805e',
   './js/profile-store.js': '33523b1fdd',
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
   './js/firebase-config.js': '66cb4bbdb3',
-  './js/game-stats.js': 'ae74979816',
+  './js/game-stats.js': '9e88ccb2d2',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'b7b6d199e9',
   './js/game-stats-ui.js': 'cfb3c27c90',
@@ -958,14 +959,15 @@ const REST_MANIFEST = {
   './js/bee-fairplay.js': 'ceeb60c335',
   './js/bee-board.js': '4f8c4124f7',
   './js/install-state.js': '697e4dc90b',
-  './js/players-agg.js': '5c6143d8a8',
+  './js/players-agg.js': '6efcb2ddd8',
   './js/game-art.js': '19e3106fd4',
+  './js/golf-aces.js': '9c23176a1e',
   './js/hidden-players.js': '45e670d2b5',
   './js/automation.js': '788dc38547',
-  './js/leaderboard-ui.js': 'fe04971be6',
-  './js/leaderboard2-ui.js': '1037e42b14',
+  './js/leaderboard-ui.js': 'c15c913e45',
+  './js/leaderboard2-ui.js': '4964928a15',
   './js/leaderboard2-boards.js': 'e7f2bd4d7f',
-  './js/leaderboard2-strings.js': 'd840d644ba',
+  './js/leaderboard2-strings.js': '793e51c456',
   './js/leaderboard-rank.js': 'd08a2164f5',
   './js/arrow-maze-time.js': 'c9504dc236',
   './js/gridlock-points.js': '8a4fcce246',
