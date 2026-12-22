@@ -37,7 +37,7 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
   const grass = M.grass || null;
   const grassAt = grassReader(grass);
   const map = {
-    n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces,
+    n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces, greens: M.greens,
     treeTypes, trees: M.trees || [], treeBelts: belts, decor: M.decor, terrain, deepAt, grass, grassAt,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
   };
   let mapTrees = null;

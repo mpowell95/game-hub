@@ -3250,7 +3250,9 @@ class GolfGame {
     const terrain = !!this.hole.terrain && !this.holed;
     if (this.el.elevrow.hidden === terrain) { this.el.elevrow.hidden = !terrain; this._tcRect = null; }
     // While the ball is moving the rows keep describing the shot just struck; they change with the next.
-    if (this.anim || this.waterBeat) return;
+    // Once a water drop is chosen the ball IS at its new spot, so the rows are the next shot's from then on (2026-12-22,
+    // the Heritage test-play: "Before the water" kept the last shot's feet and arrows, 24 ft down for a shot 35 ft up).
+    if (this.anim || (this.waterBeat && this.waterBeat.phase !== 'move' && this.waterBeat.phase !== 'reveal')) return;
     const r = !terrain ? null
       : putting ? slopeRead(this.hole, this.ball, this._bearingToPin(), club, d)
         : slopeRead(this.hole, this.ball, this.aimRad, club, Math.min(d, club.carry * L.power));
@@ -3332,13 +3334,14 @@ class GolfGame {
         let x = Math.min(W - M, Math.max(M, bx)); let y = Math.min(B, Math.max(T, by));
         // Out of every box: to the nearest edge of the box it falls in that stays on screen.
         // The marker (its 10 px circle) stays clear of every box, not just its centre.
-        for (let k = 0; k < 4; k++) {
-          const q = inBox(x, y, MARK_CLEAR_PX); if (!q) break;
-          const c = [[q.l - M, y], [q.r + M, y], [x, q.t - M], [x, q.b + M]]
-            .filter(([cx, cy]) => cx >= M && cx <= W - M && cy >= T && cy <= B)
+        // Every box's edges are tried, and only a spot clear of ALL the boxes counts (2026-12-22, the Heritage test-play):
+        // on a 375 px phone the gap between the two bottom clusters is narrower than the marker, and stepping out of one
+        // into the other and back left it on the Swing button.
+        if (inBox(x, y, MARK_CLEAR_PX)) {
+          const c = rects.flatMap((q) => [[q.l - M, y], [q.r + M, y], [x, q.t - M], [x, q.b + M]])
+            .filter(([cx, cy]) => cx >= M && cx <= W - M && cy >= T && cy <= B && !inBox(cx, cy, MARK_CLEAR_PX))
             .sort((a1, b1) => Math.hypot(a1[0] - bx, a1[1] - by) - Math.hypot(b1[0] - bx, b1[1] - by));
-          if (!c.length) break;
-          [x, y] = c[0];
+          if (c.length) [x, y] = c[0];
         }
         at = [x, y]; ang = Math.atan2(by - y, bx - x) * 180 / Math.PI;
       }

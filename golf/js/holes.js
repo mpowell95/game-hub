@@ -459,6 +459,11 @@ export function treesOf(hole) {
       // The MAPPED ground decides (surfaceAt0, before the grass field): the grass types change what
       // a ball lies on, never where the woods stand (2026-12-03).
       if (NO_BELT_TREE.has(surfaceAt0(hole, t.x, t.y))) continue;
+      // NEVER OVER A GREEN (2026-12-22, the Heritage test-play: one big tree at the edge of a wood hid the front 8 % of
+      // green 12, and would hide a ball there). Real courses (`greens`, the map's): a wood's tree whose branches would
+      // reach a green is left out.
+      if (hole.greens && hole.greens.some((g) => Math.abs(g.poly[0][0] - t.x) < 90 && Math.abs(g.poly[0][1] - t.y) < 90
+        && distToPolyEdge([t.x, t.y], g.poly) < hole.treeTypes[t.type].canopy * (t.s || 1))) continue;
       all.push(t);
     }
   }

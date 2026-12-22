@@ -764,7 +764,21 @@ export function startAim(hole, from, club) {
         if (!best || left < best.left - 0.5) best = { a, left };
       }
     }
-    return best ? best.a : (backToFairway(hole, from, club) ?? pinA);
+    if (best) return best.a;
+    const back = backToFairway(hole, from, club);
+    if (back != null) return back;
+    // ...and with no fairway to go back to, the open line further round (75 to 180 deg) that finishes nearest the pin
+    // (2026-12-22, the Heritage test-play: after a Drop +1 beside the woods on 12 and 17 it gave up and aimed into them
+    // with an open line behind).
+    for (let k = 15; k <= 36; k++) {
+      for (const sgn of [1, -1]) {
+        const r = shotAt(pinA + sgn * k * 5 * DEG);
+        if (treeShort(r) || r.water || r.oob) continue;
+        const left = distYd(r.rest, hole.pin);
+        if (!best || left < best.left - 0.5) best = { a: pinA + sgn * k * 5 * DEG, left };
+      }
+    }
+    return best ? best.a : pinA;
   }
   if (!hole.terrain || !Array.isArray(hole.route)) return pinA;
   const lands = (a, len) => {
