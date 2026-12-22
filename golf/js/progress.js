@@ -73,7 +73,8 @@ export function courseOpenByDefault(courseId) { return COURSE_OPEN_BY_DEFAULT[co
 // Bay Club: admin only 2026-12-02 to 2026-12-08, then released (above).
 // Fresh Pond: admin only 2026-12-04 to 2026-12-05, then released (above).
 // Worcester CC: admin only 2026-12-09 to 2026-12-10, then released (above).
-export const COURSE_ADMIN_ONLY_BY_DEFAULT = {};   // Coral Keys released 2026-11-15 with the rest
+// Heritage CC: admin only since 2026-12-22, until Matt says "release it".
+export const COURSE_ADMIN_ONLY_BY_DEFAULT = { heritage: true };   // Coral Keys released 2026-11-15 with the rest
 
 export function courseAdminOnlyByDefault(courseId) { return COURSE_ADMIN_ONLY_BY_DEFAULT[courseId] === true; }
 
