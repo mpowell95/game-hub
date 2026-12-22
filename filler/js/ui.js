@@ -98,6 +98,13 @@ function ensureStylesheet() {
   document.head.appendChild(link);
 }
 
+/** Who opens a solo game, chosen on admin devices only (stored in `adminFirst`). */
+const FIRST_CHOICES = ['me', 'opp', 'alt'];
+
+function onAdminDevice() {
+  try { return isAdminDevice(); } catch { return false; }
+}
+
 function loadSettings() {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
@@ -109,14 +116,16 @@ function loadSettings() {
       // silently alternated each game. Absent on a fresh install/pre-existing
       // store, which defaults to P1 (the human), matching prior behavior.
       if (raw.nextStarter === P2 || raw.nextStarter === P1) out.nextStarter = raw.nextStarter;
+      // adminFirst: additive (2026-12-22), admin devices only - see startGame().
+      if (FIRST_CHOICES.includes(raw.adminFirst)) out.adminFirst = raw.adminFirst;
       return Object.keys(out).length ? out : null;
     }
   } catch { /* treat as no settings */ }
   return null;
 }
 
-function saveSettings(level, nextStarter) {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level, nextStarter })); } catch { /* ignore */ }
+function saveSettings(level, nextStarter, adminFirst) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level, nextStarter, adminFirst })); } catch { /* ignore */ }
 }
 
 /** Persist the in-progress SOLO game so leaving (hub back, a reload, or closing the
@@ -252,10 +261,11 @@ class FillerUI {
     const opp = profile && profile.opponents && profile.opponents[0];
     const saved = loadSettings();
     this.level = (saved && saved.level) || (opp && opp.skill) || 2;
-    // Silently alternate who opens each SOLO game (no setup UI for this - see
+    // Silently alternate who opens each SOLO game (setup UI on admin devices only - see
     // filler/CLAUDE.md). Defaults to P1 (the human) when absent, matching
     // pre-existing behavior for anyone with a pre-alternation settings store.
     this.nextStarter = (saved && saved.nextStarter) || P1;
+    this.adminFirst = (saved && saved.adminFirst) || 'me';
     this.humanName = (profile && profile.name) || t('you');
     this.humanEmoji = (profile && profile.emoji) || '🙂';
     this.oppName = (opp && opp.name) || t('computer');
@@ -461,6 +471,16 @@ class FillerUI {
             </div>
           </div>`}
 
+          ${hosting || !onAdminDevice() ? '' : `<div class="fl-field">
+            <span class="fl-fieldlabel" id="fl-firstlabel">${t('goes_first')}</span>
+            <div class="fl-seg" role="radiogroup" aria-labelledby="fl-firstlabel">
+              ${[['me', this.humanName], ['opp', this.oppName], ['alt', t('first_alternate')]].map(([v, label]) => `
+                <button type="button" class="fl-segbtn fl-firstbtn${v === this.adminFirst ? ' is-active' : ''}"
+                  data-action="first" data-first="${v}" role="radio"
+                  aria-checked="${v === this.adminFirst}">${esc(label)}</button>`).join('')}
+            </div>
+          </div>`}
+
           ${hosting
             ? `<p class="fl-mp-msg">${esc(this._mpError || (this._mpBusy ? t('mp_creating_room') : ''))}</p>
                <button type="button" class="fl-primary" data-action="mp-host" ${this._mpBusy ? 'disabled' : ''}>${t('mp_host_btn')}</button>`
@@ -554,14 +574,14 @@ class FillerUI {
     // mancala/js/ui.js's startGame()). The engine itself always constructs
     // state with P1 to move; when the AI is due to open, we hand it the
     // turn right after construction and kick off its move automatically.
-    // Admin devices always open vs the computer (Matt, 2026-11-06: "Let me start every game");
-    // everyone else keeps the alternation. The saved alternation is left untouched on admin.
-    let admin = false;
-    try { admin = isAdminDevice(); } catch { admin = false; }
-    const starter = admin ? P1 : (this.nextStarter === P2 ? P2 : P1);
-    if (!admin) {
+    // An admin device picks who opens on the setup screen (Matt, 2026-12-22), defaulting to the
+    // human (2026-11-06: "Let me start every game"); everyone else always alternates. A fixed
+    // opener leaves the saved alternation untouched.
+    const first = onAdminDevice() ? this.adminFirst : 'alt';
+    const starter = first === 'me' ? P1 : first === 'opp' ? P2 : (this.nextStarter === P2 ? P2 : P1);
+    if (first === 'alt') {
       this.nextStarter = starter === P1 ? P2 : P1;
-      saveSettings(this.level, this.nextStarter);
+      saveSettings(this.level, this.nextStarter, this.adminFirst);
     }
     clearGame();                 // a new game replaces any saved one
     this.state = newGame();
@@ -1698,7 +1718,15 @@ class FillerUI {
         el.classList.toggle('is-active', on);
         el.setAttribute('aria-checked', String(on));
       });
-      saveSettings(this.level, this.nextStarter);
+      saveSettings(this.level, this.nextStarter, this.adminFirst);
+    } else if (action === 'first') {
+      if (FIRST_CHOICES.includes(btn.dataset.first)) this.adminFirst = btn.dataset.first;
+      this.container.querySelectorAll('[data-action="first"]').forEach((el) => {
+        const on = el.dataset.first === this.adminFirst;
+        el.classList.toggle('is-active', on);
+        el.setAttribute('aria-checked', String(on));
+      });
+      saveSettings(this.level, this.nextStarter, this.adminFirst);
     } else if (action === 'start' || action === 'rematch') {
       this.startGame();
     } else if (action === 'restart') {

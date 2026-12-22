@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1792';
+const CACHE = 'game-hub-v1793';
 
 const ASSETS = [
   './',
@@ -1027,12 +1027,12 @@ const REST_MANIFEST = {
   './parchis/index.html': 'e3a56db2cf',
   './filler/': '170e5c34a3',
   './filler/index.html': '170e5c34a3',
-  './filler/css/filler.css': '134923956d',
-  './filler/js/ui.js': '24619437dd',
+  './filler/css/filler.css': 'c5a0d231ca',
+  './filler/js/ui.js': 'a631dc2db4',
   './filler/js/game.js': 'ff39960ecc',
   './filler/js/ai.js': '7696a3c895',
   './filler/js/hash.js': '3491931082',
-  './filler/js/strings.js': 'de1fd71d52',
+  './filler/js/strings.js': '8b0bddbf6d',
   './escoba/index.html': 'ddb5846a66',
   './escoba/css/escoba.css': 'd036253333',
   './escoba/js/deck.js': '82f42af6d3',
