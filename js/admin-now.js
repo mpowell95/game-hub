@@ -4,20 +4,21 @@
 // the server counts it every few minutes and on every admin write, and publishes ONE small number at
 // adminNow/v1 (admins + reader only), so the launcher never downloads players/ to know. The same gates as
 // js/admin-ui.js nowRows, item for item: waiting sign-ins, Spelling Bee flags that stand, integrity flags with
-// a rule (not a hand void), every online alert (cleared pairs aside), each not yet Dismissed, and every code seen
-// that Matt has neither allowed nor refused online play.
-import { resolveReviewed, resolveOnlineAllowed, onlineOverride } from './admin-config.js';
+// a rule (not a hand void), every online alert (cleared pairs aside), each not yet Dismissed. A new
+// account linked to another one is an online alert too (acct~<CODE>, functions/new-accounts.js in the private repository).
+import { resolveReviewed } from './admin-config.js';
 import { flagStands } from './bee-fairplay.js';
 import { isClearedPair, HAND_VOIDS } from './integrity-view.js';
 import { waitingList } from './signin-rules.js';
 
 const obj = (v) => (v && typeof v === 'object' ? v : {});
 
-/** { signin, bee, iv, ma, online, n } for one look at the nodes. `players` = players/ (records), `signIns`,
+/** { signin, bee, iv, ma, online, n } for one look at the nodes. `signIns`,
  *  `beeFlags`, `integrityFlags`, `integrityAlerts` = those nodes, `cfg` = adminConfig/v1, `now` = server ms. */
-export function adminNowCount({ cfg, players, signIns, beeFlags, integrityFlags, integrityAlerts, now }) {
+export function adminNowCount({ cfg, signIns, beeFlags, integrityFlags, integrityAlerts, now }) {
   const c = obj(cfg);
-  let signin = 0, bee = 0, iv = 0, ma = 0, online = 0;
+  let signin = 0, bee = 0, iv = 0, ma = 0;
+  const online = 0;   // 2026-12-22: no account waits for approval any more (the field stays for the server's record)
   for (const code of Object.keys(obj(signIns))) signin += waitingList(obj(signIns)[code], now).length;
   for (const [bk, byCode] of Object.entries(obj(beeFlags))) {
     for (const [code, f] of Object.entries(obj(byCode))) if (flagStands(f) && !resolveReviewed(c, 'bee', bk, code)) bee++;
@@ -33,12 +34,6 @@ export function adminNowCount({ cfg, players, signIns, beeFlags, integrityFlags,
     // `ok` = the server found the alert explained (functions/evidence.js COUNT_FROM, 2026-11-26): kept, not shown in Now.
     for (const [rk, a] of Object.entries(obj(byRule))) if (!obj(a).ok && !resolveReviewed(c, 'ma', key, rk)) ma++;
   }
-  const codes = new Set();
-  for (const rec of Object.values(obj(players))) {
-    const code = String(obj(obj(rec).profile).playerId || '').trim().toUpperCase();
-    if (code) codes.add(code);
-  }
-  for (const code of codes) if (!resolveOnlineAllowed(c, code) && onlineOverride(c, code) === null) online++;
   return { signin, bee, iv, ma, online, n: signin + bee + iv + ma + online };
 }
 
