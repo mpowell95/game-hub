@@ -26,7 +26,9 @@ const SUM = PR + MR;
 export const LEVELS = {
   easy:   { speed: 430, react: 0.38, aimErr: 0.8,  strike: 0.7, bank: 0,    misread: 0.55, guard: 200, shade: 0.95, home: 170 },
   medium: { speed: 650, react: 0.28, aimErr: 0.45, strike: 0.85, bank: 0.1, misread: 0.42, guard: 280, shade: 0.8,  home: 145 },
-  hard:   { speed: 840, react: 0.21, aimErr: 0.3,  strike: 1.0, bank: 0.2,  misread: 0.3,  guard: 450, shade: 0.55, home: 125 },
+  // Hard eased 2026-12-22 (Matt: "Don't make medium more difficult. Make hard easier"): good players won every finished
+  // Medium match and 4 of 10 on Hard. Was 840, 0.21, 0.3, 1.0, 0.2, 0.3, 450, 0.55, 125.
+  hard:   { speed: 780, react: 0.23, aimErr: 0.35, strike: 0.95, bank: 0.15, misread: 0.34, guard: 400, shade: 0.63, home: 130 },
   // Expert (2026-09-28, Matt: "an Expert level above Hard"): roughly the stage 2 Hard, which no
   // scripted beginner could score on - for once Hard is beaten.
   expert: { speed: 950, react: 0.16, aimErr: 0.27, strike: 1.05, bank: 0.25, misread: 0.25, guard: 800, shade: 0.35, home: 110 },
