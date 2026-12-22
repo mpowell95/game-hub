@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1788';
+const CACHE = 'game-hub-v1789';
 
 const ASSETS = [
   './',
@@ -467,6 +467,7 @@ const ASSETS = [
   './brick-blitz/index.html',
   './brick-blitz/css/brick-blitz.css',
   './brick-blitz/js/ui.js',
+  './brick-blitz/js/run-save.js',
   './brick-blitz/js/game.js',
   './brick-blitz/js/strings.js',
   './air-hockey/',
@@ -878,7 +879,7 @@ const REST_MANIFEST = {
   './css/hub.css': '32f3ae02df',
   './css/name-gate.css': 'a642aae5ae',
   './css/ui.css': '967c4f25e3',
-  './js/hub.js': '4594689588',
+  './js/hub.js': 'ba46644a1a',
   './js/new-dock-log.js': '4d32e770a7',
   './js/name-gate.js': '4874f23df9',
   './js/signin-ask.js': '85f21e8a5d',
@@ -899,7 +900,7 @@ const REST_MANIFEST = {
   './js/lb-points.js': '8873cc4c76',
   './js/lb-points-sheet.js': '5a850d3cd8',
   './js/lb-rank-sheet.js': '1b96ea409f',
-  './js/puzzle-points.js': 'b474d8114f',
+  './js/puzzle-points.js': 'c2a34857c5',
   './js/points-toast.js': '36d5459a36',
   './js/lb2-lost.js': '1c5e1679ff',
   './js/tabbar-fix.js': 'ee9e1bf920',
@@ -910,7 +911,7 @@ const REST_MANIFEST = {
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
   './js/firebase-config.js': '66cb4bbdb3',
-  './js/game-stats.js': '056681171e',
+  './js/game-stats.js': '5ae32f511b',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'b7b6d199e9',
   './js/game-stats-ui.js': '73aef3379f',
@@ -1046,9 +1047,9 @@ const REST_MANIFEST = {
   './mancala/index.html': '899927826f',
   './mancala/css/mancala.css': '8faacb907b',
   './mancala/js/game.js': 'd9dca9c8af',
-  './mancala/js/ai.js': 'dddb9d59df',
+  './mancala/js/ai.js': '46348c3eb6',
   './mancala/js/howto.js': '8dba5624b3',
-  './mancala/js/ui.js': 'fc2438c080',
+  './mancala/js/ui.js': '6c1a7338da',
   './mancala/js/hash.js': 'b4463cdbea',
   './mancala/js/strings.js': '14d282bb0c',
   './nuts-bolts/': 'dce1845995',
@@ -1275,10 +1276,11 @@ const REST_MANIFEST = {
   './snake/js/strings.js': '7d8a6ccce9',
   './brick-blitz/': 'e317493d38',
   './brick-blitz/index.html': 'e317493d38',
-  './brick-blitz/css/brick-blitz.css': 'bcc9a3d27b',
-  './brick-blitz/js/ui.js': 'c347debfbe',
+  './brick-blitz/css/brick-blitz.css': 'fb08789759',
+  './brick-blitz/js/ui.js': 'cbd1883da7',
+  './brick-blitz/js/run-save.js': '77ec4ec60f',
   './brick-blitz/js/game.js': '3a1a3bfadf',
-  './brick-blitz/js/strings.js': '00a75d8c6d',
+  './brick-blitz/js/strings.js': 'ddd846a8ed',
   './air-hockey/': 'c56da75c19',
   './air-hockey/index.html': 'c56da75c19',
   './air-hockey/css/air-hockey.css': '799f36931b',

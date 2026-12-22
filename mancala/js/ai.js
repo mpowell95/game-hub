@@ -80,27 +80,52 @@ function search(state, depth, alpha, beta, me, ctx) {
   return best === -Infinity || best === Infinity ? evaluate(state, me) : best;
 }
 
-/** Root search at one depth. Returns { move, value } or null when aborted. */
+/** Root search at one depth. Returns { move, value, all: [[move, value]] } or null when aborted. */
 function bestAtDepth(state, depth, ctx) {
   const me = state.turn;
   let best = null;
   let bestV = -Infinity;
+  const all = [];
   for (const m of orderMoves(state)) {
     const r = applyMove(state, m);
     if (!r) continue;
     const d = r.state.turn === me ? depth : depth - 1;
     const v = search(r.state, d, -Infinity, Infinity, me, ctx);
     if (v === ABORT) return null;
+    all.push([m, v]);
     if (best === null || v > bestV) { bestV = v; best = m; }
   }
-  return best === null ? null : { move: best, value: bestV };
+  return best === null ? null : { move: best, value: bestV, all };
+}
+
+// VARIED PLAY (Matt, 2026-12-22): Intermediate and Pro always answered the same way, so one memorised 11-tap game beat
+// Pro every time. Two changes, both only in the opening (fewer than OPENING stones in the two stores):
+// 1. They pick among the moves about as good as the best (every root move is searched with a full window, so its value is
+//    exact). `rand` is seeded by the game's own seed and the position: a resume gets the same move, a new game may not.
+// 2. `avoid` ({ positionKey: [pits] }, kept by ui.js from the games this level LOST on this phone): a move that led to a
+//    loss is not played again from that position while another one no worse than AVOID_COST is there.
+// After the opening, and with neither argument, it is the single best move, as before.
+export const OPENING = 16;
+const NEAR_BEST = 4;     // evaluate() units: 4 = one stone in the store
+const AVOID_COST = 16;
+export const positionKey = (state, level) => `${level}|${state.turn}|${state.pits.join(',')}`;
+export const inOpening = (state) => state.pits[6] + state.pits[13] < OPENING;
+function varied(r, state, level, rand, avoid) {
+  if (!inOpening(state)) return r.move;
+  const lost = (avoid && avoid[positionKey(state, level)]) || [];
+  let all = r.all.filter(([m, v]) => !lost.includes(m) && v >= r.value - AVOID_COST);
+  if (!all.length) all = r.all;
+  const top = Math.max(...all.map(([, v]) => v));
+  const near = all.filter(([, v]) => v >= top - (rand ? NEAR_BEST : 0));
+  return near[rand ? Math.floor(rand() * near.length) : 0][0];
 }
 
 /**
  * Pick a pit for the current player. `level` is 1..3.
- * Deterministic apart from Beginner's deliberate wobble.
+ * `rand` (seeded, see seededRand) drives Beginner's wobble and the choice among near-equal moves above it;
+ * `avoid` = opening moves this level already lost with.
  */
-export function chooseMove(state, level, rand = Math.random) {
+export function chooseMove(state, level, rand = null, avoid = null) {
   const moves = legalMoves(state);
   if (moves.length === 0) return null;
   if (moves.length === 1) return moves[0];
@@ -109,6 +134,7 @@ export function chooseMove(state, level, rand = Math.random) {
   // `rand` is seeded by the UI (see `seededRand`), so a quit and resume on the same position
   // makes the SAME choice instead of re-rolling it (2026-10-29).
   if (level <= 1) {
+    if (!rand) rand = Math.random;
     if (rand() < 0.4) return moves[Math.floor(rand() * moves.length)];
     const r = bestAtDepth(state, 2, {});
     return r ? r.move : moves[0];
@@ -116,7 +142,7 @@ export function chooseMove(state, level, rand = Math.random) {
 
   if (level === 2) {
     const r = bestAtDepth(state, INTERMEDIATE_DEPTH, { budget: INTERMEDIATE_NODES, nodes: 0 });
-    if (r) return r.move;
+    if (r) return varied(r, state, level, rand, avoid);
     const g = bestAtDepth(state, 2, {});
     return g ? g.move : moves[0];
   }
@@ -127,9 +153,9 @@ export function chooseMove(state, level, rand = Math.random) {
   for (let depth = 3; depth <= 13; depth++) {
     const r = bestAtDepth(state, depth, ctx);
     if (!r) break;                 // budget spent mid-depth: discard partial result
-    pick = r.move;
+    pick = r;
   }
-  if (pick != null) return pick;
+  if (pick != null) return varied(pick, state, level, rand, avoid);
   const fallback = bestAtDepth(state, 3, {});
   return fallback ? fallback.move : moves[0];
 }
@@ -150,4 +176,4 @@ export function seededRand(seed, state) {
   };
 }
 
-export default { chooseMove, seededRand };
+export default { chooseMove, seededRand, positionKey, inOpening };

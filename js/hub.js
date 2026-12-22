@@ -1000,6 +1000,13 @@ class Hub {
     // PUSH NOTIFICATIONS (2026-09-23, js/push.js): keep this device's stored address current, and
     // take a tapped notification to its game. Both lazy; neither can break the launcher.
     this._afterPaint(() => { import('./push.js').then((m) => m.refreshPush()).catch(() => {}); });
+    // A Brick Breaker run cut off by the app closing (2026-12-22, brick-blitz/js/run-save.js): recorded now. Every other
+    // phone loads nothing.
+    this._afterPaint(() => {
+      let left = false;
+      try { left = Object.keys(localStorage).some((k) => k.startsWith('gamehub.brickblitz.run.v1.')); } catch { /* no storage */ }
+      if (left) import('../brick-blitz/js/run-save.js').then((m) => m.recoverRuns()).catch((err) => console.error('[hub] an unfinished Brick Breaker run was not recorded yet', err));
+    });
     // ALLOW / DENY SIGN IN (2026-11-15, js/signin-ask.js; NOT cleared for players): a phone whose code is in the
     // sign-in ask set watches that code's waiting requests and shows "New sign in" (Deny / Allow), over a game too
     // (which is told it is covered). Every other phone loads nothing past the check.

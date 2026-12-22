@@ -68,6 +68,18 @@
   font-size: 19px; letter-spacing: 0.03em; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap;
   text-shadow: 0 0 6px var(--bx-pink), 0 0 14px var(--bx-pink);
 }
+/* A six-figure score or best (2026-12-22): smaller, so it never runs into the stage number. */
+.bx-root.is-long .bx-hud { padding-left: 84px; }
+.bx-root.is-long .bx-h strong { font-size: 15px; letter-spacing: 0; line-height: 19px; }
+.bx-root.is-long .bx-h small { letter-spacing: 0.06em; }
+.bx-root.is-long .bx-lives { gap: 3px; }
+.bx-root.is-long .bx-lives i { width: 9px; }
+@media (max-width: 350px) {
+  .bx-root.is-long .bx-hud { padding: 0 8px 0 82px; }
+  .bx-root.is-long .bx-h strong { font-size: 13px; }
+  .bx-root.is-long .bx-h small { font-size: 11px; letter-spacing: 0; }
+  .bx-root.is-long .bx-lives i { width: 6px; }
+}
 .bx-root .bx-h-c strong { text-shadow: 0 0 6px var(--bx-cyan), 0 0 14px var(--bx-cyan); }
 .bx-root .bx-h-v strong { text-shadow: 0 0 6px var(--bx-violet), 0 0 14px var(--bx-violet); }
 .bx-root .bx-lives { display: flex; gap: 4px; height: 19px; align-items: center; }
