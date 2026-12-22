@@ -9,8 +9,8 @@
 // hidden games, and closed headings that said nothing. Now: a full-screen page with four tabs and
 // one row style everywhere (name left, value right, a tap goes deeper, like iPhone Settings).
 //
-//   Now      - only what needs Matt: Spelling Bee and integrity flags (Dismiss / Void / Undo) and new
-//              accounts that cannot play online yet (No / Allow). Dismiss marks a flag checked
+//   Now      - only what needs Matt: Spelling Bee and integrity flags (Dismiss / Void / Undo) and the
+//              new accounts of the last 30 days and who each is linked to (nothing to approve). Dismiss marks a flag checked
 //              (adminConfig/v1/reviewed, read by nothing but this page), so the list empties.
 //   Games    - every game in one grid, admin-only first. A game's page: who sees it, its testers,
 //              its machines (Skeeball), what is flagged or voided in it, its players. A player's
@@ -48,7 +48,7 @@ import {
   readCachedConfig, refreshAdminConfig, resolveGameLive, resolveBoardMode, setGameLive,
   resolveGameAllowed, gameAllowList, setGameAllowed, setBoardMode, resolveBoardCorrections,
   setSkeeballCorrection, corrections, resolveHoldemCorrection, setHoldemCorrection,
-  resolveOnlineAllowed, onlineOverride, setOnlineAllowed, resolveBeeUndone, setBeeUndone,
+  resolveOnlineAllowed, setOnlineAllowed, resolveBeeUndone, setBeeUndone,
   setIntegrityVoided, resolveReviewed, setReviewed, resolveAdjust, setAdjust, setAdjustMode,
   resolveSigninAsk, setSigninAsk, setPlayVoided, resolvePlayDecision, resolveWatch, setWatch,
   courseTestingOverride, resolveCourseAllowed, courseAllowList, setCourseAllowed } from './admin-config.js';
@@ -211,6 +211,7 @@ let _offline = false;
 let _bee = {};
 let _integ = {};
 let _pairTilt = 0;   // games under which a pair's margin counts for less (the server's published number; 0 = not scaled)
+let _newAcc = {};           // newAccounts/ (2026-12-22): { <CODE>: { at, name, ref, links } }, written by the server
 let _signins = [];          // Allow / Deny sign in (2026-11-15, js/signin-ask.js): every waiting request, any code
 const _signinSeen = new Set(); // requests this page has stamped as seen on this open
 let _agg = null;            // per render: aggregatePlayers with every display correction applied
@@ -511,9 +512,38 @@ function signinSeenText(r) {
   return [n ? tx('adm_signin_seen', 'Seen {n}x', { n }) : '', r.pushedAt ? tx('adm_signin_pushed', 'Notified') : ''].filter(Boolean).join(' · ');
 }
 
+/** Who a new account is linked to, in words (newAccounts/<CODE>/links, written by the server). */
+function linkText(code) {
+  const links = obj(obj(_newAcc[code]).links), seenC = codesSeen();
+  const W = { browser: tx('adm_ln_browser', 'Same browser as {n}'), device: tx('adm_ln_device', 'Same internet and device type as {n}'), net: tx('adm_ln_net', 'Same internet as {n}') };
+  return Object.keys(W).map((w) => {
+    const names = Object.keys(links).filter((c) => obj(links[c]).w === w).map((c) => (seenC.get(c) || {}).name || obj(_newAcc[c]).name || c);
+    return names.length ? W[w].replace('{n}', names.join(', ')) : '';
+  }).filter(Boolean).join(' · ');
+}
+/** Where it was opened from, short. No source reported = a link that was sent, typed, or saved. */
+function refText(ref) {
+  const s = String(ref || '');
+  if (!s || /mpowell95\.github\.io/.test(s)) return tx('adm_ref_direct', 'Direct link');
+  if (/github\.com/.test(s)) return tx('adm_ref_from', 'From {s}').replace('{s}', 'GitHub');
+  return tx('adm_ref_from', 'From {s}').replace('{s}', s.replace(/^https?:\/\/(www\.)?/, '').split('/')[0].slice(0, 30));
+}
+/** New accounts of the last 30 days (2026-12-22, Matt: "Show me new accounts. But don't require me to approve"). */
+function newAccountRows(cfg) {
+  const seenC = codesSeen(), since = Date.now() - ACTIVE_MS;
+  // One place at a time: a linked account stands under Flags until it is dismissed, then here.
+  const flagged = new Set(matchAlerts().filter((m) => m.gid === 'acct' && !m.a.ok && !resolveReviewed(cfg, 'ma', m.key, m.rk)).map((m) => m.key.slice(5)));
+  return Object.entries(obj(_newAcc)).filter(([c, a]) => (+obj(a).at || 0) > since && !flagged.has(c)).sort((a, b) => b[1].at - a[1].at).map(([c, a]) => {
+    const p = seenC.get(c) || {}, g = personOfCode(c);
+    return row({ cls: 'wrap', icon: whoHTML(p.emoji), title: p.name || a.name || c,
+      sub: [shortDate(a.at), p.plays === 1 ? tx('adm_1_play', '1 play') : tx('adm_n_plays', '{n} plays', { n: fmt(p.plays || 0) }), refText(a.ref)].join(' · '), sub2: linkText(c),
+      ...(g ? { go: () => push({ k: 'person', key: g.key }) } : {}) });
+  });
+}
+
 /** Everything on the Now tab: [{group, rowHTML}] built from the flags Matt has not checked yet. */
 function nowRows(cfg) {
-  const rows = { flags: [], online: [], signin: [] };
+  const rows = { flags: [], signin: [] };
   for (const r of _signins) {
     rows.signin.push(row({
       title: r.name || '', sub: [r.device || '', when(+r.at || 0)].filter(Boolean).join(' · '), sub2: signinSeenText(r),
@@ -551,6 +581,16 @@ function nowRows(cfg) {
   }
   for (const m of matchAlerts()) {
     if (m.a.ok || resolveReviewed(cfg, 'ma', m.key, m.rk)) continue;   // ok: the server found it explained (2026-11-26); kept on the game's page
+    if (m.gid === 'acct') {   // a new account linked to another (2026-12-22, newAccounts/)
+      const c = m.key.slice(5), p = codes.get(c) || {};
+      rows.flags.push(row({ cls: 'wrap', icon: whoHTML(p.emoji), title: p.name || m.a.name || c, sub: `${tx('adm_new_account', 'New account')} · ${shortDate(+obj(_newAcc[c]).at || m.at)}`, sub2: linkText(c),
+        acts: [
+          ...(personOfCode(c) ? [`<button type="button" class="adm-a" ${act(() => push({ k: 'person', key: personOfCode(c).key }))}>${esc(tx('adm_see', 'See'))}</button>`] : []),
+          btn(tx('adm_keep', 'Dismiss'), () => setReviewed('ma', m.key, m.rk, true)),
+        ],
+      }));
+      continue;
+    }
     rows.flags.push(row({ cls: 'wrap',
       icon: whoHTML(''), title: m.a.name || '',
       sub: `${titleOfStats(m.gid)}${m.at ? ` · ${shortDate(m.at)}` : ''}`,
@@ -564,21 +604,9 @@ function nowRows(cfg) {
       ],
     }));
   }
-  const newest = [...codes.values()].sort((a, b) => b.at - a.at);
-  for (const p of newest) {
-    if (resolveOnlineAllowed(cfg, p.code) || onlineOverride(cfg, p.code) !== null) continue;
-    rows.online.push(row({
-      icon: whoHTML(p.emoji), title: p.name,
-      sub: [tx('adm_n_plays', '{n} plays', { n: fmt(p.plays) }), p.games.size === 1 ? tx('adm_1_game', '1 game') : p.games.size ? tx('adm_n_games', '{n} games', { n: p.games.size }) : '', seen(p.at)].filter(Boolean).join(' · '),
-      acts: [
-        btn(tx('adm_no', 'No'), () => setOnlineAllowed(p.code, false), 'x'),
-        btn(tx('adm_allow', 'Allow'), () => setOnlineAllowed(p.code, true)),
-      ],
-    }));
-  }
   return rows;
 }
-const nowCount = (cfg) => { if (loading()) return 0; const r = nowRows(cfg); return r.flags.length + r.online.length + r.signin.length; };
+const nowCount = (cfg) => { if (loading()) return 0; const r = nowRows(cfg); return r.flags.length + r.signin.length; };
 
 // --- row builders -----------------------------------------------------------------------------------
 
@@ -665,8 +693,9 @@ export async function openAdmin(opts = {}) {
   // Paint at once from the cached config; the people-shaped parts fill in when the reads land.
   _players = null; _offline = false;
   render();
-  const [fresh, players, bee, integ, signins] = await Promise.all([refreshAdminConfig(), readPlayers(), readBee(), readIntegrity(),
-    import('./signin-ask.js').then((m) => m.readAllWaiting()).catch(() => [])]);
+  const [fresh, players, bee, integ, signins, newAcc] = await Promise.all([refreshAdminConfig(), readPlayers(), readBee(), readIntegrity(),
+    import('./signin-ask.js').then((m) => m.readAllWaiting()).catch(() => []), readNodes(['newAccounts'])]);
+  _newAcc = obj(newAcc.newAccounts);
   _signins = Array.isArray(signins) ? signins : [];
   _players = players || {};
   _bee = bee || {};
@@ -798,7 +827,8 @@ function nowTab(cfg) {
   const title = tx('adm_tab_now', 'Now');
   if (loading()) return { title, body: waitBody() };
   const r = nowRows(cfg);
-  if (!r.flags.length && !r.online.length && !r.signin.length) return { title, body: `<p class="adm-empty">${esc(tx('adm_now_empty', 'Nothing needs you.'))}</p>` };
+  const fresh = newAccountRows(cfg);
+  if (!r.flags.length && !fresh.length && !r.signin.length) return { title, body: `<p class="adm-empty">${esc(tx('adm_now_empty', 'Nothing needs you.'))}</p>` };
   // Who saw it: each waiting row shown here is stamped once per open of this page.
   for (const s0 of _signins) {
     const k = `${s0.code}/${s0.id}`;
@@ -808,7 +838,7 @@ function nowTab(cfg) {
   }
   return { title, body: (r.signin.length ? gh(tx('adm_signin_wait', 'Waiting to sign in'), r.signin.length) + grp(r.signin) : '')
     + (r.flags.length ? gh(tx('adm_flags', 'Flags'), r.flags.length) + grp(r.flags) : '')
-    + (r.online.length ? gh(tx('adm_play_online_q', 'Play online?'), r.online.length) + grp(r.online) : '') };
+    + (fresh.length ? gh(tx('adm_new_accounts', 'New accounts'), fresh.length) + grp(fresh) : '') };
 }
 
 // --- Games --------------------------------------------------------------------------------------------

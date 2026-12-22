@@ -2,9 +2,9 @@
 //
 // Matt: "Get rid of the play yourself cheat." Every online game here took any two devices as two
 // players, so a second phone or a private browser window with a made-up name was a free opponent
-// to beat. A made-up player is always a NEW player code, so online play is now gated on the code:
-// js/admin-config.js's ONLINE_BEFORE (everyone who already had a code) plus whatever Matt turns on
-// from the admin page. See the block above ONLINE_BEFORE for the full reasoning.
+// to beat. From 2026-10-08 each new code waited for Matt's approval; since 2026-12-22 (Matt: "Show me new
+// accounts. But don't require me to approve") every code may play online unless Matt shut it out
+// (js/admin-config.js resolveOnlineAllowed). The same code on two devices is still refused.
 //
 // Checked in three places, so no game has to remember it:
 //   - js/net.js createRoom / joinRoom / joinSeat (every live room: Chinchon, Escoba, Tic Tac Toe,

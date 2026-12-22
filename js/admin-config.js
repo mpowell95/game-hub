@@ -157,12 +157,14 @@ export function onlineOverride(cfg, code) {
   return typeof v === 'boolean' ? v : null;
 }
 
-/** May this player code play online? An explicit choice wins; otherwise the default list. */
+// 2026-12-22, Matt: "Show me new accounts. But don't require me to approve": a new code may play online at once. Only
+// `online/<CODE>: false` (the Plays online switch on a person's page) shuts one out. ONLINE_BEFORE no longer lets
+// anyone in; the server uses it to tell a new account from an old one.
+/** May this player code play online? Yes, unless Matt shut it out. */
 export function resolveOnlineAllowed(cfg, code) {
   const c = codeOf(code);
   if (!c) return false;
-  const o = onlineOverride(cfg, c);
-  return o === null ? ONLINE_BEFORE.has(c) : o;
+  return onlineOverride(cfg, c) !== false;
 }
 
 // --- ALLOW / DENY SIGN IN: who is asked (2026-11-15, js/signin-rules.js) -------------------------------
