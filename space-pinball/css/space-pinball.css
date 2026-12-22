@@ -108,6 +108,16 @@
   white-space: nowrap;
   animation: sp-hint 1.6s ease-in-out infinite;
 }
+/* coaching lines in a player's first games (2026-12-21): mid-table, above the slings, never taking a touch */
+.sp-root .sp-coach {
+  position: absolute; left: 6%; right: 6%; top: 57%;
+  margin: 0 auto; width: fit-content; max-width: 88%;
+  padding: 10px 16px; border-radius: 14px;
+  background: rgba(6, 8, 24, 0.86); border: 2px solid rgba(255, 206, 58, 0.85);
+  color: #fff; font-size: 18px; font-weight: 800; line-height: 1.3; text-align: center;
+  pointer-events: none; text-wrap: balance;
+}
+.sp-root .sp-coach[hidden] { display: none; }
 .sp-root .sp-hint-l { left: 12%; }
 .sp-root .sp-hint-r { right: 18%; display: none; }
 .sp-root .sp-hint-p {

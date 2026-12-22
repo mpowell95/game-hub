@@ -30,8 +30,11 @@ const MODE = () => ({ t: 'nebula' });
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }
 function loadSettings() {
   const s = readJSON(SETTINGS_KEY) || {};
-  return { difficulty: DIFFS.includes(s.difficulty) ? s.difficulty : 'medium', helped: !!s.helped };
+  return { difficulty: DIFFS.includes(s.difficulty) ? s.difficulty : 'medium', helped: !!s.helped, coached: Math.max(0, s.coached | 0) };
 }
+/** Coaching lines show in a device's first COACH_GAMES games (2026-12-21, Matt: "#3 probably makes sense"). */
+const COACH_GAMES = 5;
+const COACH_MS = 3200;
 function saveSettings(s) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (err) { console.error('[pinball] settings save failed', err); }
 }
@@ -122,6 +125,7 @@ class PinballUI {
       onDmd: (m) => this.dmd.show(m),
       onGameOver: (s) => this._gameOver(s),
       onFx: (type, d) => this._fx(type, d),
+      onCoach: (id, v) => this._coach(id, v),
     });
     this.renderer = createRenderer(this.canvas);
     this.dmd = createDmd(this.dmdCanvas);
@@ -174,6 +178,7 @@ class PinballUI {
               <span class="sp-hint sp-hint-r" data-l="hint_flip"></span>
               <span class="sp-hint sp-hint-p" data-l="hint_launch"></span>
             </div>
+            <div class="sp-coach" data-role="coach" aria-live="polite" hidden></div>
           </div>
         </div>
 
@@ -233,6 +238,7 @@ class PinballUI {
     this.dmdCanvas = q('.sp-dmd-cv');
     this.hints = q('[data-role="hints"]');
     this.liveEl = q('[data-role="live"]');
+    this.coachEl = q('[data-role="coach"]');
     this.ov = {};
     this.root.querySelectorAll('[data-ov]').forEach((el) => { this.ov[el.dataset.ov] = el; });
 
@@ -326,6 +332,9 @@ class PinballUI {
     this.screen = 'game';
     this._showOnly(null);
     this.dmd.reset();
+    this._coachReset();
+    this._coachOn = this.settings.coached < COACH_GAMES;
+    if (this._coachOn) { this.settings.coached++; saveSettings(this.settings); }
     this.game.start(this.settings.difficulty);
     this._runBest = bestFor(this.settings.difficulty);
     this.hints.hidden = !!this.settings.helped;
@@ -335,6 +344,7 @@ class PinballUI {
   _pause() {
     if (this.screen !== 'game') return;
     this._releaseAll();
+    this._coachReset();
     this.screen = 'paused';
     this._showOnly('pause');
   }
@@ -369,8 +379,31 @@ class PinballUI {
     } catch (err) { console.error('[pinball] recording the result failed', err); }
     return s.score > before;
   }
+  /** A coaching line: once per game for each moment, one at a time (later ones wait their turn). True = shown. */
+  _coach(id, v) {
+    if (!this._coachOn || !this.live || this._coachSeen.has(id)) return false;
+    const text = t('co_' + id, v);
+    if (text === 'co_' + id) return false;
+    this._coachSeen.add(id);
+    this._coachQ.push(text);
+    if (!this._coachT) this._coachNext();
+    return true;
+  }
+  _coachNext() {
+    const text = this._coachQ.shift();
+    if (!text) { this._coachT = 0; this.coachEl.hidden = true; return; }
+    this.coachEl.textContent = text;
+    this.coachEl.hidden = false;
+    this._coachT = setTimeout(() => this._coachNext(), COACH_MS);
+  }
+  _coachReset() {
+    clearTimeout(this._coachT); this._coachT = 0;
+    this._coachQ = []; this._coachSeen = new Set();
+    if (this.coachEl) this.coachEl.hidden = true;
+  }
   _gameOver(s) {
     this._releaseAll();
+    this._coachReset();
     const rec = this._finish(true);
     this._lastOver = { ...s, rec, best: bestFor(s.diff) };
     this.screen = 'over';
@@ -546,6 +579,7 @@ class PinballUI {
 
   destroy() {
     clearTimeout(this._hintT);
+    clearTimeout(this._coachT);
     this._finish(false);
     this._stop();
     document.removeEventListener('keydown', this._onKey);
