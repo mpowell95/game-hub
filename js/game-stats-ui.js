@@ -996,6 +996,15 @@ const GOLF_COURSES = {
   worcester3f: 'Worcester CC (holes 16-18)',
   worcester9b: 'Worcester CC (back 9)',
   worcester18: 'Worcester CC (18 holes)',
+  heritage3: 'Heritage CC (holes 1-3)',
+  heritage3b: 'Heritage CC (holes 4-6)',
+  heritage3c: 'Heritage CC (holes 7-9)',
+  heritage9: 'Heritage CC (front 9)',
+  heritage3d: 'Heritage CC (holes 10-12)',
+  heritage3e: 'Heritage CC (holes 13-15)',
+  heritage3f: 'Heritage CC (holes 16-18)',
+  heritage9b: 'Heritage CC (back 9)',
+  heritage18: 'Heritage CC (18 holes)',
   pinevalley: 'Pine Valley',
   redmesa: 'Red Mesa',
   oasissands: 'Oasis Sands',
@@ -1004,6 +1013,7 @@ const GOLF_COURSES = {
   bayclub: 'Bay Club',
   freshpond: 'Fresh Pond',
   worcester: 'Worcester CC',
+  heritage: 'Heritage CC',
 };
 function golfCourseName(id) { return GOLF_COURSES[id] || String(id).toUpperCase(); }
 
@@ -1038,7 +1048,7 @@ function compareGolfRounds(a, b) {
 // 1-3 are open - so the record is real, earned and load-bearing, and a record no screen shows
 // reads as deleted (THE LAW rule 1). It gets a name here and a length of one, which is what stops
 // the row printing "TUTORIAL" with seventeen dashes after it.
-const GOLF_COURSE_HOLES = { pinevalley: 18, redmesa: 18, oasissands: 9, coralcove: 9, coralkeys: 9, bayclub: 18, freshpond: 9, worcester: 18, tutorial: 1 };
+const GOLF_COURSE_HOLES = { pinevalley: 18, redmesa: 18, oasissands: 9, coralcove: 9, coralkeys: 9, bayclub: 18, freshpond: 9, worcester: 18, heritage: 18, tutorial: 1 };
 function golfCourseHoles(id) { return GOLF_COURSE_HOLES[id] || 18; }
 
 /** Rounds played on a course the admin page has set to TESTING (Part 8, §14) - stored in

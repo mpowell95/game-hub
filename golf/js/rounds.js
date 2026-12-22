@@ -14,6 +14,7 @@ import PINE_VALLEY from '../courses/pinevalley.js';
 import { BAY_CLUB_CARD } from '../courses/bayclub-card.js';
 import { FRESH_POND_CARD } from '../courses/freshpond-card.js';
 import { WORCESTER_CARD } from '../courses/worcester-card.js';
+import { HERITAGE_CARD } from '../courses/heritage-card.js';
 
 /** A COURSE LOADED ONLY WHEN PICKED (2026-12-03, Matt: "yes make it load only when picked"). Bay Club
  *  is a real course on one big map (about 630 KB in three files), admin only, and every golf player's phone downloaded
@@ -57,7 +58,12 @@ const FRESH_POND = lazyCourse(FRESH_POND_CARD, () => import('../courses/freshpon
 // (progress.js COURSE_ADMIN_ONLY_BY_DEFAULT) until Matt says "release it".
 const WORCESTER = lazyCourse(WORCESTER_CARD, () => import('../courses/worcester.js'));
 
-export const COURSES = [PINE_VALLEY, BAY_CLUB, FRESH_POND, WORCESTER];
+// Heritage CC, Charlton MA (2026-12-22, Matt: "Make another golf course. Heritage cc in Charlton MA"): the fourth
+// real course, 18 holes, loaded only when picked. ADMIN ONLY (progress.js COURSE_ADMIN_ONLY_BY_DEFAULT) until
+// Matt says "release it".
+const HERITAGE = lazyCourse(HERITAGE_CARD, () => import('../courses/heritage.js'));
+
+export const COURSES = [PINE_VALLEY, BAY_CLUB, FRESH_POND, WORCESTER, HERITAGE];
 // A Course Creator preview (golf/index.html, `?editor=custom`) is a course that exists nowhere
 // else: index.html pushes its override onto this list for that page load only, AFTER the static
 // import graph (this file included) has evaluated - so nothing here can see it at module time.

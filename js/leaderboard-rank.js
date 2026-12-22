@@ -327,6 +327,9 @@ export const GOLF_COURSE_PAR = {
   // Worcester CC (par 70, 2026-12-09, the real course in Worcester MA): 4 5 4 | 3 5 3 | 4 3 4 || 3 4 4 | 3 4 5 | 4 4 4
   worcester3: 13, worcester3b: 11, worcester3c: 11, worcester9: 35,
   worcester3d: 11, worcester3e: 12, worcester3f: 12, worcester9b: 35, worcester18: 70,
+  // Heritage CC (par 71, 2026-12-22, the real course in Charlton MA): 4 4 3 | 4 4 5 | 3 4 4 || 4 4 5 | 3 4 4 | 3 5 4
+  heritage3: 11, heritage3b: 13, heritage3c: 11, heritage9: 35,
+  heritage3d: 13, heritage3e: 11, heritage3f: 12, heritage9b: 36, heritage18: 71,
 };
 
 /** Golf's board number: the player's best round on the named course, as a score to par.

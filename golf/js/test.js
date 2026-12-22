@@ -28,8 +28,8 @@ const BAY_CARD = COURSES.find((c) => c.id === 'bayclub');
 const BAY_CARD_HOLES = BAY_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
 const BAY_WAS_READY = courseReady(BAY_CARD);
 // The REAL courses (from OpenStreetMap + lidar): Bay Club, and Fresh Pond (2026-12-03, Cambridge, 9 holes).
-// Worcester CC (2026-12-09, Worcester MA, 18 holes, admin only).
-const REAL_COURSES = new Set(['bayclub', 'freshpond', 'worcester']);
+// Worcester CC (2026-12-09, Worcester MA, 18 holes). Heritage CC (2026-12-22, Charlton MA, 18 holes, admin only).
+const REAL_COURSES = new Set(['bayclub', 'freshpond', 'worcester', 'heritage']);
 const FP_CARD = COURSES.find((c) => c.id === 'freshpond');
 const FP_CARD_HOLES = FP_CARD.holes.map((h) => ({ n: h.n, par: h.par, cardYards: h.cardYards }));
 const FP_WAS_READY = courseReady(FP_CARD);
@@ -3365,7 +3365,9 @@ console.log('\n-- 20. THE UNLOCK LADDER, and the tutorial hole (2026-09-08) --')
   // Bay Club: admin only 2026-12-02, released 2026-12-08 (Matt: "Make bay club live for everyone").
   // Fresh Pond: open 2026-12-03, admin only 2026-12-04, released 2026-12-05 (Matt: "Release fresh pond to everyone").
   // Worcester CC: admin only 2026-12-09, released 2026-12-10 (Matt: "Make WCC live for everyone. No announcements").
-  const RELEASED = COURSES;
+  // Heritage CC: admin only 2026-12-22 (Matt: "Make another golf course. Heritage cc in Charlton MA").
+  const RELEASED = COURSES.filter((c) => c.id !== 'heritage');
+  ok('Heritage CC is admin only and not open by default', P.courseAdminOnlyByDefault('heritage') && !P.courseOpenByDefault('heritage'));
   ok('every released course is open by default', RELEASED.every((c) => P.courseOpenByDefault(c.id)) && RELEASED.length === 7);
   ok('Worcester CC is released to everyone', !P.courseAdminOnlyByDefault('worcester') && P.courseOpenByDefault('worcester'));
   ok('...and none is admin only', RELEASED.every((c) => !P.courseAdminOnlyByDefault(c.id)));
@@ -4353,7 +4355,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   const roundsSrc = fs.readFileSync(new URL('./rounds.js', import.meta.url), 'utf8');
   const swSrc = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('rounds.js never imports the course up front', !/^import .*courses\/bayclub\.js/m.test(roundsSrc) && /import\('\.\.\/courses\/bayclub\.js'\)/.test(roundsSrc));
-  ok('...the service worker never warms it (LAZY), nor its map or ground (Fresh Pond too)', swSrc.match(/const LAZY_REST = .*/)[0].includes('golf\\/courses\\/(bayclub|freshpond|worcester)(-map|-ground)?\\.js'));
+  ok('...the service worker never warms it (LAZY), nor its map or ground (Fresh Pond too)', swSrc.match(/const LAZY_REST = .*/)[0].includes('golf\\/courses\\/(bayclub|freshpond|worcester|heritage)(-map|-ground)?\\.js'));
   // ONLY WHAT CHANGED IS DOWNLOADED AGAIN (2026-12-03, Matt: "only changes are downloaded, not the full
   // course ... over and over"): three files, each re-fetched only when its own bytes change, and a
   // phone never plays one part against another's older copy.
@@ -4374,7 +4376,7 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
 }
 
 console.log('\n-- 28. ONLY THE COURSES WE PLAY SHIP (2026-12-03) --');
-ok(`the game ships Pine Valley, Bay Club, Fresh Pond, and Worcester CC only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub,freshpond,worcester');
+ok(`the game ships Pine Valley, Bay Club, Fresh Pond, Worcester CC, and Heritage CC only (${SHIPPED_COURSE_IDS.join(', ')})`, SHIPPED_COURSE_IDS.join(',') === 'pinevalley,bayclub,freshpond,worcester,heritage');
 {
   const sw = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   ok('...no archived course is in the service worker\'s list', !/'\.\/golf\/courses\/(redmesa|oasissands|coralkeys)\.js',/.test(sw));
@@ -4617,6 +4619,9 @@ console.log('\n-- a cart path bounces like pavement --');
     ok(`${c.id}: no tee box is painted over${covered.length ? ` (${covered.length})` : ''}`, !covered.length);
   }
   const W4 = COURSES.find((c) => c.id === 'worcester');
+  // Heritage CC (2026-12-22): its long runway tees put the ball on a spot IN a box, never a neighbour's fringe.
+  const HE = COURSES.find((c) => c.id === 'heritage');
+  if (HE) ok('every Heritage CC hole tees off a tee box', HE.holes.every((h) => surfaceAt(h, h.tee[0], h.tee[1]) === 'tee'));
   if (W4) ok('Worcester 4 tees off the tee box (it played from fringe)', surfaceAt(W4.holes[3], 0, 5) === 'tee');
 }
 
