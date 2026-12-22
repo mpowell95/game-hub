@@ -885,12 +885,20 @@ function snBestAtWalls(g, tier, walls) {
 }
 /** Brick Breaker's board: best single run, per difficulty tier (the same shape as Snake's). */
 const BZ_TIER_KEYS = ['easy', 'medium', 'hard'];
-function bzBestAt(g, tier) {
+function bzRawAt(g, tier) {
   const bz = (g.games.brickblitz || {}).bz;
   if (!bz) return 0;
   if (tier == null) return bz.bestScore | 0;
   const key = BZ_TIER_KEYS[tier - 1];
   return key ? (bz.bestScoreByDiff || {})[key] | 0 : 0;
+}
+/** On the board with no difficulty picked, a Hard best under BZ_HARD_MIN ranks with the Medium scores (Matt, 2026-12-22,
+ *  "sure i guess" to 25,000: 300 on Hard used to beat 602,530 on Medium). A picked difficulty shows its own scores. */
+export const BZ_HARD_MIN = 25000;
+function bzBestAt(g, tier) {
+  if (_tier != null || (tier !== 2 && tier !== 3)) return bzRawAt(g, tier);
+  const hard = bzRawAt(g, 3), counts = hard >= BZ_HARD_MIN;
+  return tier === 3 ? (counts ? hard : 0) : Math.max(bzRawAt(g, 2), counts ? 0 : hard);
 }
 /** Tower's board: tallest tower (blocks stacked), per difficulty tier (the same shape as Brick Breaker's). */
 const TW_TIER_KEYS = ['easy', 'medium', 'hard', 'expert'];
@@ -1241,7 +1249,8 @@ function boardTierOf(g, id) {
   // BOTH accessors, always: plays prove this game HAS a difficulty axis (Skeeball's bucket is keyed
   // by machine, golf's by course, Hill Climb's by stage - none of them map to a tier), and the
   // metric proves the player actually SCORED at it. See boardRankTier's own header.
-  return boardRankTier((tier) => gameMetricAt(g, id, tier), id, (tier) => playsAtTier(g, [id], tier));
+  return boardRankTier((tier) => gameMetricAt(g, id, tier), id, (tier) => playsAtTier(g, [id], tier)
+    + (id === 'brickblitz' && tier === 2 ? playsAtTier(g, [id], 3) : 0));   // a low Hard score ranks at Medium (bzBestAt)
 }
 
 /** The number this board ranks and PRINTS for a row: the game's own metric AT that row's tier.
@@ -2755,7 +2764,7 @@ function gameDetail(list, id) {
           // Printed through formatBoardMetric like the headline, or a time board's tiles show raw
           // milliseconds (Minesweeper read "248338" beside a headline of "4:08", 2026-10-11).
           : miniTilesHTML(fieldTiers, (tier) => (playsAtTier(g, [id], tier) > 0
-            ? formatBoardMetric(gameMetricAt(g, id, tier), id, t('lb_golf_even')) : null), rowTier))
+            ? formatBoardMetric(id === 'brickblitz' ? bzRawAt(g, tier) : gameMetricAt(g, id, tier), id, t('lb_golf_even')) : null), rowTier))
           + (showMp ? mpTileHTML(g, id) : '');
         const metricUnit = unitTextOf(id, metric);
         // A Hold'em ledger no real play could produce says so instead of printing a number.
@@ -3710,6 +3719,11 @@ function lb2BzModeRow(g, m, tier) {
     }
   }
   if (tier != null) { const c = per[tier]; return c && c.hi > 0 ? { tier, hi: c.hi, played: c.played } : null; }
+  if (per[3] && per[3].hi < BZ_HARD_MIN) {   // the same rule as bzBestAt
+    const md = per[2] || { hi: 0, played: 0 };
+    per[2] = { hi: Math.max(md.hi, per[3].hi), played: md.played + per[3].played };
+    delete per[3];
+  }
   for (const tr of [4, 3, 2, 1, 0]) { const c = per[tr]; if (c && c.hi > 0) return { tier: tr || null, hi: c.hi, played: c.played }; }
   return null;
 }

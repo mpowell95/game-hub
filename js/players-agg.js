@@ -951,6 +951,12 @@ export function aggregatePlayers(all, corrections, opts) {
           const cur = dst.gf.bestHole[k];
           dst.gf.bestHole[k] = Number.isFinite(cur) ? Math.min(cur, v) : v;
         }
+        // The day each hole in one was first made (2026-12-22): the earliest of the phones'.
+        for (const [k, v] of Object.entries(src.gf.aceAt || {})) {
+          if (!(v > 0)) continue;
+          if (!dst.gf.aceAt) dst.gf.aceAt = {};
+          dst.gf.aceAt[k] = dst.gf.aceAt[k] ? Math.min(dst.gf.aceAt[k], v) : v;
+        }
         // practice (Part 8): kept and carried, same as Skeeball's sk.practice.boards - reachable
         // by nothing above (rule 1: never dropped; rule 2: never counted).
         if (src.gf.practice) {

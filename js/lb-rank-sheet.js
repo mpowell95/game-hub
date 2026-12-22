@@ -53,7 +53,7 @@ function gridlockGroups() {
 
 const SHEETS = {
   ballrun: () => [hardest('lbrs_br_by')],
-  brickblitz: () => [hardest('lbrs_bz_by')],
+  brickblitz: () => [ranked('lbrs_by_hardest', 'lbrs_bz_by', 'lbrs_bz_min')],
   snake: () => [hardest('lbrs_sn_by')],
   tower: () => [hardest('lbrs_tw_by')],
   hillclimb: () => [

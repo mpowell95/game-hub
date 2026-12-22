@@ -1024,6 +1024,11 @@ function bumpHoleBests(g, map) {
     if (!Number.isFinite(v) || v <= 0) continue;
     const prev = g.gf.bestHole[k];
     g.gf.bestHole[k] = Number.isFinite(prev) ? Math.min(prev, v) : v;
+    // When a hole in one was FIRST made, for its badge (2026-12-22, js/golf-aces.js). Written once per hole, never moved.
+    if (v === 1 && prev !== 1) {
+      if (!g.gf.aceAt || typeof g.gf.aceAt !== 'object') g.gf.aceAt = {};
+      if (!g.gf.aceAt[k]) g.gf.aceAt[k] = playNow();
+    }
   }
 }
 
