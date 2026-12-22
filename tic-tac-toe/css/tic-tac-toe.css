@@ -604,3 +604,31 @@
 .hub-main:has(> .hub-game > .ttt-root > .ttt-shell > .ttt-tabs) { display: flex; flex-direction: column; }
 .hub-main:has(> .hub-game > .ttt-root > .ttt-shell > .ttt-tabs) > .hub-game { flex: 1 0 auto; display: flex; flex-direction: column; }
 .hub-game > .ttt-root:has(> .ttt-shell > .ttt-tabs) { flex: none; min-height: 0; margin-block: auto; }
+
+/* THE START SCREEN, READABLE (2026-12-22, Matt): 17px words and up, a full-width Start, and no dark box behind it
+   (this game's own page colour showed as a panel on the hub's). Only while the setup shows (the Online tabs). */
+.hub-game > .ttt-root:has(> .ttt-shell > .ttt-tabs) { background: none; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) { align-items: stretch; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) > * { box-sizing: border-box; width: 100%; max-width: 420px; margin-inline: auto; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-title { font-size: 30px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-stats { font-size: 16px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-vsemoji { font-size: 30px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-vsname { font-size: 17px; max-width: 140px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-vslabel { font-size: 15px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-row-head { min-height: 54px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-row-label { font-size: 18px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-row-value { font-size: 17px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-segbtn { font-size: 17px; min-height: 44px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) > .ttt-btn-primary { min-height: 54px; font-size: 19px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-link { font-size: 18px; min-height: 44px; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-hint { font-size: 15px; }
+
+:root.gh-dark .ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-row-value, :root.gh-dark .ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-segbtn { color: #d3dcea; }
+:root.gh-dark .ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-segbtn.is-selected { background: #121a2b; color: #fff; }
+.ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-segbtn.is-selected { box-shadow: inset 0 0 0 2px var(--ttt-gold, #F2B705); }
+
+@media (max-height: 700px) {
+  .ttt-root > .ttt-shell:has(> .ttt-tabs) { padding-block: 0 4px; gap: 9px; }
+  .ttt-root > .ttt-shell:has(> .ttt-tabs) .ttt-row-head { min-height: 48px; padding-block: 8px; }
+  .ttt-root > .ttt-shell:has(> .ttt-tabs) > .ttt-btn-primary { min-height: 50px; padding-block: 8px; }
+}

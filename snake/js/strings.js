@@ -9,7 +9,6 @@
 export const STRINGS = {
   en: {
     title: 'Snake',
-    tagline: 'The old phone classic.',
     difficulty: 'Difficulty',
     diff_easy: 'Easy',
     diff_medium: 'Medium',
@@ -61,7 +60,6 @@ export const STRINGS = {
   },
   es: {
     title: 'Serpiente',
-    tagline: 'El clásico del teléfono de antes.',
     difficulty: 'Dificultad',
     diff_easy: 'Fácil',
     diff_medium: 'Normal',

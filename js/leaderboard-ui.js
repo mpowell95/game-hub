@@ -1098,8 +1098,8 @@ function isPointsBoard(id) { const r = LB_RULES[id]; return !!r && (r.by === 'wi
 function isPuzzlePts(id) { return PUZZLE_POINT_GAMES.includes(id) && (id !== 'nutsbolts' || isAdminDevice()); }
 /** Golf's TOTAL board (2026-12-09, Matt: "build it" on his sketch): every hole of Pine Valley, Fresh Pond and Bay
  *  Club as one course, each hole's best added up to par (js/leaderboard-rank.js golfCourseTotals), lowest wins, a tie
- *  to the better average per hole. ADMIN DEVICES ONLY until Matt says "release it"; players keep Pine Valley 1-3. */
-export function golfTotalsOn() { return isAdminDevice(); }
+ *  to the better average per hole. RELEASED to everyone 2026-12-22 (Matt: "Ok, make golf live"). */
+export function golfTotalsOn() { return true; }
 function gfTotalAt(g) { const r = golfCourseTotals(g); return r ? r.total : null; }
 /** Lower wins (golf; Minesweeper's best time, but not while it is on points). */
 function lowerIsBetter(id) { return LOWER_IS_BETTER.has(id) && !isPuzzlePts(id); }
@@ -3527,7 +3527,7 @@ function ensureCss() {
     '.lb-ctm-n{position:absolute;transform:translate(-50%,-50%);font-weight:900;line-height:1;font-family:system-ui,-apple-system,sans-serif;letter-spacing:0}',
     '.lb-ctsub{display:flex;gap:6px;margin-top:4px}',
     '.lb-ctkey{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:14px 0 0;padding:8px 10px;border:1px solid var(--lb-line);border-radius:10px}',
-    '.lb-ctkey-i{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:700;color:var(--lb-muted)}',
+    '.lb-ctkey-i{display:flex;flex-direction:column;flex:1;align-items:center;gap:3px;white-space:nowrap;font-size:15px;font-weight:700;color:var(--lb-ink,inherit)}',
     '.lb-rec{background:var(--lb-surface);padding:12px 13px 13px;min-width:0}',
     '.lb-rec.is-wide{grid-column:span 2}',
     '.lb-rec b{display:block;font-size:20px;font-weight:800;color:var(--lb-ink);font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.05;overflow-wrap:anywhere}',
@@ -3922,11 +3922,11 @@ export function lb2Board(list, id, st = {}) {
  *  breaking (closeness order, gap to the record at the record's tier), not played yet (the record + holder). */
 /** One person in one game (2026-11-07, the rows look's top card): their place and how far from gold, the SAME
  *  maths as lb2Records' Closest list (needOf on the game's own standing). `null` when the game has no board. */
-export function lb2Gap(list, key, id) {
+export function lb2Gap(list, key, id, sel = {}) {
   const me = list.find((g) => g.key === key);
   if (!me) return null;
   let out = null;
-  lb2With(id, {}, () => {
+  lb2With(id, sel, () => {
     const st = gameStanding(list, id);
     const rec = st.rows[0] || null;
     const rank = st.rankOf[key];

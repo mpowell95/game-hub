@@ -507,3 +507,37 @@
 :root.gh-dark .cf-root .cf-result-x:hover { background: #2f3a50; }
 :root.gh-dark .cf-root .lb-dshape-t3,
 :root.gh-dark .cf-root .lb-dshape-t4 { fill: #e6e9f0; }
+
+/* THE START SCREEN, READABLE (2026-12-22, Matt): 17px words, levels in a 2x2 grid, the three "who first" names one
+   under the other (a long profile name never clips), a card the width of the screen. */
+.cf-root .cf-setup { gap: 20px; padding: 18px 16px; }
+.cf-root .cf-title { font-size: 30px; }
+.cf-root .cf-setup .cf-label { font-size: 17px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--cf-ink); }
+.cf-root .cf-setup .cf-segmented { grid-auto-flow: row; gap: 8px; padding: 0; background: none; }
+.cf-root .cf-setup .cf-segmented[data-role="difficulty"] { grid-template-columns: 1fr 1fr; }
+.cf-root .cf-setup .cf-seg { flex-direction: row; gap: 8px; min-height: 50px; padding: 8px 12px; font-size: 18px; letter-spacing: 0; font-weight: 700; white-space: nowrap; color: var(--cf-ink); background: var(--cf-surface-2); border: 2px solid transparent; }
+.cf-root .cf-setup .cf-seg > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cf-root .cf-setup .cf-seg .lb-dshape { margin: 0; width: 20px; height: 20px; flex: none; }
+.cf-root .cf-setup .cf-seg .lb-dshape-x2 { width: 32px; }
+.cf-root .cf-setup .cf-seg.is-selected { border-color: var(--cf-accent); background: var(--cf-surface); color: var(--cf-ink); box-shadow: inset 0 0 0 1px var(--cf-accent); }
+.cf-root .cf-setup .cf-btn { min-height: 54px; font-size: 19px; }
+.cf-root .cf-setup .cf-btn-ghost { margin-top: -8px; border: 2px solid var(--cf-surface-2); }
+.cf-root .cf-setup .cf-segmented[data-role="difficulty"] .cf-seg { padding-inline: 6px; }
+@media (max-width: 380px) {
+  .cf-root .cf-setup .cf-seg { font-size: 17px; }
+  .cf-root .cf-setup .cf-seg .lb-dshape-x2 { width: 28px; }
+}
+@media (max-height: 760px) {
+  .cf-root .cf-setup { gap: 12px; padding: 12px; }
+  .cf-root .cf-setup .cf-seg { min-height: 44px; padding: 5px 10px; }
+  .cf-root .cf-setup .cf-btn { min-height: 48px; padding: 8px 14px; }
+  .cf-root .cf-setup .cf-btn-ghost { margin-top: -4px; }
+}
+
+@media (max-height: 700px) {
+  .cf-root:has(> .cf-setup:not([hidden])) { padding-block: 0; }
+  .cf-root:has(> .cf-setup:not([hidden])) .cf-header { margin-bottom: 6px; }
+  .cf-root .cf-setup { gap: 9px; padding: 10px; }
+  .cf-root .cf-setup .cf-field, .cf-root .cf-setup .cf-segmented { gap: 6px; }
+}
+.cf-root .cf-setup .cf-seg, .cf-root .cf-setup .cf-btn { transition: none; }   /* no grey flash while the stylesheet arrives */

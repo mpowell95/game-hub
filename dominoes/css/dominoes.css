@@ -652,3 +652,7 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* Readable words on the start screen (2026-12-22, Matt). */
+.dm-root .dm-setup .dm-field > span { font-size: 16px; letter-spacing: 0; text-transform: none; color: #F1ECE0; }
+.dm-root .dm-setup .dm-segbtn { font-size: 17px; }

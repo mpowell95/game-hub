@@ -160,7 +160,6 @@ class SnakeUI {
       <div class="sn-root">
         <div class="sn-setup">
           <h2 class="sn-title">${t('title')}</h2>
-          <p class="sn-tag">${t('tagline')}</p>
           <div class="sn-field">
             <span class="sn-label">${t('difficulty')}</span>
             <div class="sn-segrow" role="group" aria-label="${t('difficulty')}">
@@ -175,7 +174,6 @@ class SnakeUI {
           </div>
           <div class="sn-field">
             <span class="sn-label">${t('dpad_style')}</span>
-            <p class="sn-dpad-hint">${t('dpad_style_hint')}</p>
             <div class="sn-dpad-options" role="group" aria-label="${t('aria_dpad_style_group')}">
               ${DPAD_STYLES.map(dpadOption).join('')}
             </div>

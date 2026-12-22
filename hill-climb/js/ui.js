@@ -251,8 +251,7 @@ class HillClimb {
     const s = this.save;
     const veh = vehicleById(s.vehicle);
     const ups = s.upgrades[veh.id] || {};
-    return `<p class="hc-intro">${esc(t('tune_intro', { vehicle: t(veh.nameKey) }))}</p>
-      <div class="hc-tunes">${PARTS.map((p) => {
+    return `<div class="hc-tunes">${PARTS.map((p) => {
         const lvl = ups[p] | 0;
         const cost = upgradeCost(p, lvl);
         const afford = cost != null && (s.coins | 0) >= cost;
@@ -276,8 +275,7 @@ class HillClimb {
     const vehRows = VEHICLES.filter((v) => !s.owned[v.id]);
     const stRows = STAGES.filter((st) => !s.stages[st.id]);
     if (!vehRows.length && !stRows.length) {
-      return `<p class="hc-intro">${esc(t('shop_intro'))}</p>
-        <p class="hc-intro"><b>${esc(t('maxed'))}</b></p>`;
+      return `<p class="hc-intro"><b>${esc(t('maxed'))}</b></p>`;
     }
     const row = (label, price, attr) => {
       const afford = (s.coins | 0) >= price;
@@ -286,8 +284,7 @@ class HillClimb {
         <button type="button" class="hc-btn hc-buy" ${attr}${afford ? '' : ' disabled'}>${ICON_COIN}<b>${fmt(price)}</b></button>
       </div>`;
     };
-    return `<p class="hc-intro">${esc(t('shop_intro'))}</p>
-      ${vehRows.length ? `<h4 class="hc-shoph">${esc(t('shop_vehicles'))}</h4>
+    return `${vehRows.length ? `<h4 class="hc-shoph">${esc(t('shop_vehicles'))}</h4>
         <div class="hc-shopgrid">${vehRows.map((v) => row(esc(t(v.nameKey)), v.price, `data-buy-veh="${v.id}"`)).join('')}</div>` : ''}
       ${stRows.length ? `<h4 class="hc-shoph">${esc(t('shop_stages'))}</h4>
         <div class="hc-shopgrid">${stRows.map((st) => row(esc(t(st.nameKey)), st.price, `data-buy-stage="${st.id}"`)).join('')}</div>` : ''}`;

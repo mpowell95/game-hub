@@ -367,3 +367,16 @@
 /* solidArrows' glyph is `color: var(--sn-card)` (white-on-dark-cross in light mode); --sn-card
    is now dark too, so pin it to the light LCD tone instead of letting it follow --sn-card. */
 :root.gh-dark .sn-root .sn-pad--solidArrows .sn-padbtn { color: var(--sn-lcd); }
+
+/* Readable words (2026-12-22, Matt): nothing on the start screen is under 15px. */
+.sn-root .sn-label, .hub-main .sn-root .sn-label { font-size: 17px; }
+.sn-root .sn-seg, .hub-main .sn-root .sn-seg { font-size: 16px; padding-inline: 4px; white-space: nowrap; }
+.sn-root .sn-dpad-option, .hub-main .sn-root .sn-dpad-option { font-size: 15px; gap: 2px; }
+.sn-root .sn-title, .hub-main .sn-root .sn-title { font-size: 28px; line-height: 1.1; font-weight: 800; }
+
+@media (max-height: 700px) {
+  .hub-main .sn-root .sn-setup { padding: 0 18px 0; gap: 5px; }
+  .hub-main .sn-root .sn-field { gap: 4px; }
+  .hub-main .sn-root .sn-seg { padding-block: 9px; min-height: 44px; }
+  .hub-main .sn-root .sn-dpad-option { padding-block: 3px; }
+}

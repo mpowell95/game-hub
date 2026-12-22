@@ -323,11 +323,9 @@ class NutsBoltsUI {
     root.innerHTML = `
       <div class="nb-menu-header">
         <h1>${t('title')}</h1>
-        <p>${t('tagline')}</p>
       </div>
       <div class="nb-field">
-        <span class="nb-fieldlabel" id="nb-difflabel">${t('tagline')}</span>
-        <div class="nb-seg" role="radiogroup" aria-labelledby="nb-difflabel">${segs}</div>
+        <div class="nb-seg" role="radiogroup" aria-label="${t('difficulty')}">${segs}</div>
       </div>
       <button type="button" class="nb-btn nb-btn-primary nb-start-btn" data-action="start">${t('start')}</button>
       <button type="button" class="nb-btn nb-btn-ghost nb-howto-btn" data-action="menu-help">${t('howto')}</button>

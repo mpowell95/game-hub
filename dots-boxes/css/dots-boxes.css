@@ -711,3 +711,31 @@
 .hub-main:has(> .hub-game > .db-root > .db-shell > .db-tabs) { display: flex; flex-direction: column; }
 .hub-main:has(> .hub-game > .db-root > .db-shell > .db-tabs) > .hub-game { flex: 1 0 auto; display: flex; flex-direction: column; }
 .hub-game > .db-root:has(> .db-shell > .db-tabs) { flex: none; min-height: 0; margin-block: auto; }
+
+/* THE START SCREEN, READABLE (2026-12-22, Matt): 17px words and up, a full-width Start, and no dark box behind it
+   (this game's own page colour showed as a panel on the hub's). Only while the setup shows (the Online tabs). */
+.hub-game > .db-root:has(> .db-shell > .db-tabs) { background: none; }
+.db-root > .db-shell:has(> .db-tabs) { align-items: stretch; }
+.db-root > .db-shell:has(> .db-tabs) > * { box-sizing: border-box; width: 100%; max-width: 420px; margin-inline: auto; }
+.db-root > .db-shell:has(> .db-tabs) .db-title { font-size: 30px; }
+.db-root > .db-shell:has(> .db-tabs) .db-stats { font-size: 16px; }
+.db-root > .db-shell:has(> .db-tabs) .db-vsemoji { font-size: 30px; }
+.db-root > .db-shell:has(> .db-tabs) .db-vsname { font-size: 17px; max-width: 140px; }
+.db-root > .db-shell:has(> .db-tabs) .db-vslabel { font-size: 15px; }
+.db-root > .db-shell:has(> .db-tabs) .db-row-head { min-height: 54px; }
+.db-root > .db-shell:has(> .db-tabs) .db-row-label { font-size: 18px; }
+.db-root > .db-shell:has(> .db-tabs) .db-row-value { font-size: 17px; }
+.db-root > .db-shell:has(> .db-tabs) .db-segbtn { font-size: 17px; min-height: 44px; }
+.db-root > .db-shell:has(> .db-tabs) > .db-btn-primary { min-height: 54px; font-size: 19px; }
+.db-root > .db-shell:has(> .db-tabs) .db-link { font-size: 18px; min-height: 44px; }
+.db-root > .db-shell:has(> .db-tabs) .db-hint { font-size: 15px; }
+
+:root.gh-dark .db-root > .db-shell:has(> .db-tabs) .db-row-value, :root.gh-dark .db-root > .db-shell:has(> .db-tabs) .db-segbtn { color: #d3dcea; }
+:root.gh-dark .db-root > .db-shell:has(> .db-tabs) .db-segbtn.is-selected { background: #121a2b; color: #fff; }
+.db-root > .db-shell:has(> .db-tabs) .db-segbtn.is-selected { box-shadow: inset 0 0 0 2px var(--db-gold, #F2B705); }
+
+@media (max-height: 700px) {
+  .db-root > .db-shell:has(> .db-tabs) { padding-block: 0 4px; gap: 9px; }
+  .db-root > .db-shell:has(> .db-tabs) .db-row-head { min-height: 48px; padding-block: 8px; }
+  .db-root > .db-shell:has(> .db-tabs) > .db-btn-primary { min-height: 50px; padding-block: 8px; }
+}

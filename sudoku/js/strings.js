@@ -4,7 +4,6 @@
 const STRINGS = {
   en: {
     title: 'Sudoku',
-    tagline: 'Classic 9x9. Fill every row, column and box with 1 to 9.',
     setup_difficulty: 'Difficulty',
     tier_easy: 'Easy',
     tier_medium: 'Medium',
@@ -47,7 +46,6 @@ const STRINGS = {
   },
   es: {
     title: 'Sudoku',
-    tagline: 'El clásico 9x9. Rellena cada fila, columna y caja del 1 al 9.',
     setup_difficulty: 'Dificultad',
     tier_easy: 'Fácil',
     tier_medium: 'Normal',
