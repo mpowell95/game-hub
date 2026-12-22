@@ -16,7 +16,7 @@ import {
   pitsOf, storeOf, ownerOf, isStore,
   newGame, legalMoves, applyMove,
 } from './game.js';
-import { chooseMove, seededRand } from './ai.js';
+import { chooseMove, seededRand, positionKey, inOpening } from './ai.js';
 import { stateHash } from './hash.js';
 import { loadProfile } from '../../js/profile-store.js';
 import { onViewportResize } from '../../js/viewport.js';
@@ -154,6 +154,7 @@ function saveGame(ui) {
       movesMade: ui.movesMade,
       aiSeed: ui.aiSeed,   // the computer's random choices come from this + the position (2026-10-29)
       hm: !!ui._humanMoved,   // 2026-10-29: the human has sown this game (quitting now is a loss)
+      cpu: ui._cpuOpen || [],   // 2026-12-22: the computer's opening moves this game [[position, pit]]
       op: ui._opener === P2 ? P2 : ui._opener === P1 ? P1 : null,   // 2026-11-02: who opened (stats mode)
     }));
   } catch { /* a full quota must never break the game */ }
@@ -180,9 +181,29 @@ function loadGame() {
       // A save from before `hm`: two moves in means the human has almost surely sown once.
       // Since the second pass (2026-10-29) any sowing counts, the computer's included.
       hm: raw.hm === true || (Math.round(Number(raw.movesMade)) || 0) >= 1,
+      cpu: Array.isArray(raw.cpu) ? raw.cpu.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && Number.isInteger(q[1])).slice(0, 40) : [],
       op: raw.op === P1 || raw.op === P2 ? raw.op : null,
     };
   } catch { return null; }
+}
+
+// THE COMPUTER LEARNS FROM A LOSS (Matt, 2026-12-22): the opening moves it lost with, per level and position, so the same
+// memorised game does not beat it twice on this phone (ai.js `avoid`). The newest 300 positions.
+const BEATEN_KEY = 'gamehub.mancala.beaten.v1';
+function loadBeaten() {
+  try { const o = JSON.parse(localStorage.getItem(BEATEN_KEY) || 'null'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
+  catch { return {}; }
+}
+function noteBeaten(moves) {
+  try {
+    const o = loadBeaten();
+    for (const [key, pit] of moves || []) {
+      const l = Array.isArray(o[key]) ? o[key].filter((m) => m !== pit) : [];
+      delete o[key];
+      o[key] = [...l, pit];
+    }
+    localStorage.setItem(BEATEN_KEY, JSON.stringify(Object.fromEntries(Object.entries(o).slice(-300))));
+  } catch (err) { console.warn('[mancala] the lost opening was not kept', err); }
 }
 
 /** A fresh random 32-bit seed for one game's computer choices. */
@@ -689,6 +710,7 @@ class MancalaUI {
     clearGame();                 // a new game replaces any saved one
     this.state = newGame(starter);
     this._opener = starter;
+    this._cpuOpen = [];
     this.aiSeed = newAiSeed();   // each game's computer choices differ; a resume of THIS game replays them
     // Reset the per-game idempotence guard so THIS game's own result gets recorded when it ends
     // (finish()'s `if (!this._statsCommitted)` would otherwise silently skip every game after the
@@ -727,6 +749,7 @@ class MancalaUI {
     this.busy = false;
     this.movesMade = saved.movesMade;
     this.aiSeed = saved.aiSeed;
+    this._cpuOpen = saved.cpu;
     this._humanMoved = saved.hm;
     // who opened: saved since 2026-11-02; before that, the alternation already flipped past it
     this._opener = saved.op != null ? saved.op : (this.nextStarter === P2 ? P1 : P2);
@@ -1172,7 +1195,8 @@ class MancalaUI {
     this.later(() => { if (gen === this.gen && this.busy) this.showThinking(true); }, 220);
     this.later(() => {
       if (gen !== this.gen) return;
-      const pit = chooseMove(this.state, this.level, seededRand(this.aiSeed, this.state));
+      const pit = chooseMove(this.state, this.level, seededRand(this.aiSeed, this.state), loadBeaten());
+      if (pit != null && this.level >= 2 && inOpening(this.state)) (this._cpuOpen = this._cpuOpen || []).push([positionKey(this.state, this.level), pit]);
       this.showThinking(false);
       if (pit == null) { this.busy = false; this.refresh(); return; }
       this.playMove(pit);
@@ -1235,6 +1259,7 @@ class MancalaUI {
         const opp = this.mp.opp;
         if (opp) { try { recordHeadToHead('mancala', opp, won); } catch { /* never block the result */ } }
       } else if (this.mode === 'bot') {
+        if (won === true) noteBeaten(this._cpuOpen);
         try { withMode(() => (mancalaMode(this._opener, P1)), LEVEL_KEY[this.level], () => recordResult('mancala', LEVEL_KEY[this.level], won), () => ({ detail: () => ({ ...mancalaDetail(s, P1), ...speedDetail(this) }), log: () => this._playLog('over') })); } catch { /* never block the result */ }
       } else if (this.mode === 'friend') {
         this._recordPassPlay(s, this._opener, won === true ? 'p1' : won === false ? 'p2' : 'draw');

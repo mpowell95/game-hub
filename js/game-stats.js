@@ -3847,7 +3847,7 @@ function ensureBz(g) {
 }
 
 /** Brick Breaker: record one finished run. `score` is the final score, `difficulty` one of
- *  easy|medium|hard, `extras` = { bricks, stages, bestCombo, circuit } from the run. Counts as
+ *  easy|medium|hard, `extras` = { bricks, stages, bestCombo, circuit, from } from the run. Counts as
  *  played+won (no loss state), like Snake / Hill Climb. Additive: bests only go up, counters only add. */
 export function recordBrickBlitz(score, difficulty, extras) {
   if (tooFast('brickblitz')) return null;
@@ -3861,7 +3861,7 @@ export function recordBrickBlitz(score, difficulty, extras) {
   const x = extras || {};
   if (d) bumpTotals(g, d, true); else { g.total.played += 1; g.total.won += 1; }
   g.bz.games += 1;
-  g.bz.points += pts;
+  g.bz.points += Math.max(0, pts - n(x.from));   // `from` = points already counted with an Arcade clear ("Go endless", 2026-12-22)
   g.bz.bestScore = Math.max(g.bz.bestScore | 0, pts);
   if (d) g.bz.bestScoreByDiff[d] = Math.max(g.bz.bestScoreByDiff[d] | 0, pts);
   g.bz.bricks += n(x.bricks);
