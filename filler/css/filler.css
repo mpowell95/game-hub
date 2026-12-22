@@ -509,3 +509,6 @@
 .hub-main:has(> .hub-game > .filler > .fl-setup) { display: flex; flex-direction: column; }
 .hub-main:has(> .hub-game > .filler > .fl-setup) > .hub-game { flex: 1 0 auto; display: flex; flex-direction: column; }
 .hub-game > .filler:has(> .fl-setup) { flex: none; min-height: 0; margin-block: auto; }
+
+/* Admin-only "Goes first" row: a long profile name shortens instead of wrapping. */
+.fl-firstbtn { min-width: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
