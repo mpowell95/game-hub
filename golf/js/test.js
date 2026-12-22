@@ -4506,7 +4506,10 @@ console.log('\n-- the screen test-play agents, 2026-12-04 --');
       && /\(this\._mustPutt\(\) \|\| nearPin\) \? VIEW_W_GREEN_YDS/.test(uiT) && !/< 12\s*&& mustPutt\(surfaceAt/.test(uiT));
     // 2. The ladder dots are white, not the flag's red, and are painted over the cup.
     ok('the ladder dots are white with a dark edge, painted after the cup', RN.PALETTE.aim === '#ffffff' && RN.PALETTE.aim !== RN.PALETTE.pin
-      && rnS.indexOf('if (ladderDots) ladderDots();') > rnS.indexOf('ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.stroke();'));
+      && rnS.indexOf('if (ladderDots) ladderDots(px, py, st.holed ? 0 : cupR);') > rnS.indexOf('ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.stroke();'));
+    // 2b. The hole is never covered (Matt: "I need the hole to never be covered by the on screen controls or anything"): a
+    // dot that would touch the cup is drawn as an open frame just outside its rim, never a solid square on it.
+    ok('a ladder dot on the hole is an open frame round the cup, not a solid square', /if \(cr && Math\.max\(Math\.abs\(dx - cx\), Math\.abs\(dy - cy\)\) < cr \+ sz \/ 2 \+ 1\) \{[\s\S]{0,200}const half = Math\.ceil\(cr\) \+ 2\.5;[\s\S]{0,400}strokeRect[\s\S]{0,200}continue;/.test(rnS));
     ok('the tutorial says white dots (EN, ES)', /white dots/.test(STRINGS.en.tut_dots_h) && /blancos/.test(STRINGS.es.tut_dots_h));
     // 3. A lip-out is named.
     const pin = [0, 0];
