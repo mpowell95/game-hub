@@ -261,8 +261,8 @@ function buildModel() {
     byGame[id] = st;
     standings.push(st);
   }
-  // Everyone who has played, medal or not (2026-12-22): ADMIN DEVICES ONLY until Matt says "release it".
-  const hof = B.hallOfFame(standings, lb2PlayedOf, isAdminDevice() ? _people : null);
+  // Everyone who has played, medal or not (2026-12-22, released the same day).
+  const hof = B.hallOfFame(standings, lb2PlayedOf, _people);
   _boardMemo = new Map();
   _model = { games, byGame, standings, hof, me: B.personPlaces(standings, _meKey) };
   // Lost records: note the golds held now (rank 1, ties hold) against the last set this device saw. Names only.
