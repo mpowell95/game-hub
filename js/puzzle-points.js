@@ -7,7 +7,8 @@
 // Easy 1; Medium 2, 1, 1; Hard 4, 3, 2; Expert 8, 5, 3 (0, 1, 2 hints; a Sudoku mistake counts as a hint). 3 or more = 0
 // (Matt, 2026-12-22: "you obviously shouldn't get any points at all if you use 38 hints").
 // The help COUNT per solve is stored only from 2026-11-03 (`sd.hc` / `mu.hc`: { <level>: { h1, h2, h3 } }, h3 = 3+);
-// an older solve with help (or not proven clean) pays HALF its level, never below 1: 1, 1, 2, 4.
+// an older solve with help (or not proven clean) pays HALF its level, never below 1: 1, 1, 2, 4; but 0 for Sudoku when
+// that person's old solves used 3 or more hints and mistakes each on average (oldHelpHeavy).
 // Nuts & Bolts: each level solved Easy 1, Medium 2, Hard 4, Expert 8, Easy at most 20 points in all (Matt chose "B",
 // 2026-11-03: Easy levels never run out, so Easy is capped like the wins games' near-certain levels); levels are
 // counted once per person by players-agg's dedupeNutsBolts; a win saved before levels existed is 1. No hints exist.
@@ -44,12 +45,28 @@ function solvesByTier(game) {
   return { per, keys, noLevel };
 }
 
+/** Sudoku solves from before the help count was stored: did they use 3 or more hints and mistakes EACH, on average? Read
+ *  from the lifetime hints and mistakes, less those of the counted solves (`sd.hcHelp`). Then they pay 0 like any other
+ *  3+ solve (Matt, 2026-12-22, on 2 solves with 26 hints and 9 mistakes), not half. Unsure = half, as before. */
+function oldHelpHeavy(sd, per, keys) {
+  const hc = obj(sd.hc), clean = obj(sd.noHint);
+  let old = 0, counted = 0;
+  for (const t of [1, 2, 3, 4]) {
+    let c = 0;
+    for (const k of keys[t]) { c += n0(clean[k]); for (const h of HELP_KEYS) { const n = n0(obj(hc[k])[h]); c += n; counted += n; } }
+    old += Math.max(0, per[t] - c);
+  }
+  if (!old || (counted && sd.hcHelp == null)) return false;
+  return (n0(sd.hints) + n0(sd.mistakes) - n0(sd.hcHelp)) / old >= 3;
+}
+
 /** Sudoku / Murdoku: { pts, wins } at `tier` (null = every tier). */
 function hintPoints(game, id, tier) {
   const { per, keys } = solvesByTier(game);
   const sub = id === 'sudoku' ? obj(game.sd) : obj(game.mu);
   const clean = id === 'sudoku' ? obj(sub.noHint) : obj(sub.clean);
   const hc = obj(sub.hc);
+  const heavy = id === 'sudoku' && oldHelpHeavy(sub, per, keys);
   let pts = 0, wins = 0;
   for (const t of [1, 2, 3, 4]) {
     if (tier != null && t !== tier) continue;
@@ -60,7 +77,7 @@ function hintPoints(game, id, tier) {
     const c = take(keys[t].reduce((s, k) => s + n0(clean[k]), 0));
     pts += c * HINT_STEPS[t][0];
     HELP_KEYS.forEach((h, i) => { pts += take(keys[t].reduce((s, k) => s + n0(obj(hc[k])[h]), 0)) * HINT_STEPS[t][i + 1]; });
-    pts += left * HINT_UNKNOWN[t];
+    if (!heavy) pts += left * HINT_UNKNOWN[t];
     wins += won;
   }
   return { pts, wins };

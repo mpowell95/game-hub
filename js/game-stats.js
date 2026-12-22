@@ -2587,6 +2587,7 @@ export function recordSudoku(tier, extras = {}) {
     const b = g.sd.hc[t] && typeof g.sd.hc[t] === 'object' ? g.sd.hc[t] : (g.sd.hc[t] = {});
     const k = hints + mistakes === 1 ? 'h1' : hints + mistakes === 2 ? 'h2' : 'h3';
     b[k] = (b[k] | 0) + 1;
+    g.sd.hcHelp = (g.sd.hcHelp | 0) + hints + mistakes;   // the help these counted solves used (js/puzzle-points.js oldHelpHeavy)
   }
   g.total.played += 1;
   g.total.won += 1;

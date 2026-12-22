@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1790';
+const CACHE = 'game-hub-v1791';
 
 const ASSETS = [
   './',
@@ -900,7 +900,7 @@ const REST_MANIFEST = {
   './js/lb-points.js': '8873cc4c76',
   './js/lb-points-sheet.js': '5a850d3cd8',
   './js/lb-rank-sheet.js': '7a558d1b1f',
-  './js/puzzle-points.js': 'c2a34857c5',
+  './js/puzzle-points.js': 'e955bbdaa4',
   './js/points-toast.js': '36d5459a36',
   './js/lb2-lost.js': '1c5e1679ff',
   './js/tabbar-fix.js': 'ee9e1bf920',
@@ -911,7 +911,7 @@ const REST_MANIFEST = {
   './js/emoji.js': 'a60ec09c12',
   './js/emoji-data.js': '7506ef6d21',
   './js/firebase-config.js': '66cb4bbdb3',
-  './js/game-stats.js': '5ae32f511b',
+  './js/game-stats.js': 'ae74979816',
   './js/arcade-scores.js': 'a0497ce069',
   './js/game-stats-global.js': 'b7b6d199e9',
   './js/game-stats-ui.js': 'cfb3c27c90',
@@ -958,7 +958,7 @@ const REST_MANIFEST = {
   './js/bee-fairplay.js': 'ceeb60c335',
   './js/bee-board.js': '4f8c4124f7',
   './js/install-state.js': '697e4dc90b',
-  './js/players-agg.js': 'ea4dae4dda',
+  './js/players-agg.js': '5c6143d8a8',
   './js/game-art.js': '19e3106fd4',
   './js/hidden-players.js': '45e670d2b5',
   './js/automation.js': '788dc38547',
@@ -1385,7 +1385,7 @@ const REST_MANIFEST = {
   './golf/js/clubs.js': 'c6c3327784',
   './golf/js/swing.js': 'a0f5f8d7e1',
   './golf/js/shot.js': '273e6d8868',
-  './golf/js/render.js': '51c77989c1',
+  './golf/js/render.js': 'e142aaa1fe',
   './golf/js/holegen.js': 'f5ad10ce1d',
   './golf/js/rounds.js': '6361b88ae5',
   './golf/js/board.js': 'b9cfc555ac',
