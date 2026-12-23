@@ -4398,7 +4398,7 @@ class GolfGame {
         if (cache.has(key)) show(); else build();
       }, build);
     } else build();
-    // Drag to move; two fingers to zoom; the wheel to zoom; a TAP on a hole's number or flag frames it.
+    // Drag to move; two fingers to zoom; the wheel to zoom; a TAP on a hole's number (at its tee) or its flag frames it.
     const pts = new Map();
     let pinch = null; let downAt = null; let movedPx = 0;
     const EDGE_PX = 30;
@@ -4431,9 +4431,9 @@ class GolfGame {
       pts.delete(ev.pointerId); if (pts.size < 2) pinch = null;
       if (was === 1 && movedPx <= 6 && V.spots) {
         const r = cv.getBoundingClientRect(); const x = ev.clientX - r.left; const y = ev.clientY - r.top;
-        // A tap ON a flag's cloth is that hole, the one drawn last (on top) first (2026-12-03, Bay Club's
-        // playtest: the flags of 6 and 7 framed hole 5, whose tee or flag sat nearer the tap's centre);
-        // anywhere else, the nearest tee or flag within 30 px.
+        // A tap ON a number badge or a flag is that hole, the one drawn last (on top) first (2026-12-03, Bay
+        // Club's playtest: the flags of 6 and 7 framed hole 5, whose tee or flag sat nearer the tap's centre);
+        // anywhere else, the nearest badge or flag within 30 px.
         let best = null; let bd = 30;
         for (let k = V.spots.length - 1; k >= 0 && !best; k--) {
           const b = V.spots[k].box;

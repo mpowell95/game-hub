@@ -493,10 +493,21 @@ export function treeHit(hole, from, dirRad, distanceYd, sideYd, apex) {
       const d = Math.hypot(x - t.x, y - t.y);
       if (d > type.canopy) continue;
       if (d <= type.trunk) return { tree: t, type, at: [x, y], p };
-      if (!st.canopyOff && f.height < type.height) return { tree: t, type, at: [x, y], p };
+      if (!st.canopyOff && f.height < type.height && (!type.crown || d <= type.canopy * crownAt(type, f.height))) return { tree: t, type, at: [x, y], p };
     }
   }
   return null;
+}
+
+/** HOW WIDE A REAL TREE IS AT A HEIGHT, 0..1 of its crown (2026-12-23, Heritage CC, whose trees have their real heights,
+ *  27 yd in the middle: a solid cylinder that tall stopped balls that pass over a real tree's shoulder). Only a type
+ *  that states a `crown`: 'dome' (a leaf tree) is full width to half its height and rounds off to its top; 'cone'
+ *  (an evergreen) is full width to a fifth of it and narrows evenly. Every other tree stays a cylinder. */
+export function crownAt(type, h) {
+  const k = h / type.height;
+  if (k >= 1) return 0;
+  if (type.crown === 'cone') return k <= 0.2 ? 1 : (1 - k) / 0.8;
+  return k <= 0.5 ? 1 : Math.sqrt(1 - ((k - 0.5) / 0.5) ** 2);
 }
 
 /** DOES A POWER LINE STOP THIS SHOT (2026-09-22, docs/HANDOFF-GOLF-POWER-LINES.md)? Returns

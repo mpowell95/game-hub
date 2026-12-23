@@ -117,7 +117,7 @@ export function pathAt(hole, x, y) {
   let ps = PATHS.get(hole);
   if (!ps) {
     ps = [];
-    for (const d of hole.decor) if (d && d.kind === 'path' && Array.isArray(d.poly) && d.poly.length >= 3) ps.push({ poly: d.poly, box: bboxOf(d.poly) });
+    for (const d of hole.decor) if (d && (d.kind === 'path' || d.kind === 'road') && Array.isArray(d.poly) && d.poly.length >= 3) ps.push({ poly: d.poly, box: bboxOf(d.poly) });
     PATHS.set(hole, ps);
   }
   for (const p of ps) {
@@ -148,7 +148,8 @@ function surfaceAt0(hole, x, y) {
       for (const i of cell) {
         const s = hole.surfaces[i]; const bb = G.boxes[i];
         if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) continue;
-        if (pointInPoly([x, y], polyOf(s, hole))) return s.kind;
+        // A `trees` shape = the real edge of the woods (Heritage CC, 2026-12-23): the deep woods inside it are out.
+        if (pointInPoly([x, y], polyOf(s, hole))) { if (s.kind === 'trees') break; return s.kind; }
       }
     }
     if (hole.deepAt && hole.deepAt(x, y)) return 'oob';
