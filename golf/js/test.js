@@ -1984,7 +1984,7 @@ console.log('\n-- 12e. THE COURSE ART PASS --');
   // ONE pass - stacking them per tree would blotch a wood with its own darker seams.
   ok('trees cast a shadow, offset by their own height',
     // `th` is the tree's own height when it has one (`t.h`, 2026-09-16), else the type's.
-    /SHADOW_LEN/.test(rn) && /let th = t\.h != null \? t\.h : type\.height/.test(rn)
+    /SHADOW_LEN/.test(rn) && /const th = t\.h != null \? t\.h : type\.height/.test(rn)
       && /th \* SHADOW_LEN/.test(rn) && /th \* SHADOW_DROP/.test(rn));
   ok('...composited once at SHADOW_ALPHA, not drawn per tree',
     /ctx\.globalAlpha = SHADOW_ALPHA;\s*\n\s*ctx\.drawImage\(sh, 0, 0(, w, h)?\)/.test(rn));
