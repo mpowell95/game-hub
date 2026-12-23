@@ -1338,18 +1338,33 @@ export const TERRAIN_SHADE_ALPHA = 0.26;
 
 /** Light minus flat for one terrain node: > 0 faces the light (top left of the screen), < 0 away. */
 export function terrainShadeAt(t, c, r) {
+  const f = t.f ? t.f.phi : 0;                      // a turned map's grid is still north up: turn the light to it
   const z = t.z; const at = (cc, rr) => z[Math.max(0, Math.min(t.rows - 1, rr)) * t.cols + Math.max(0, Math.min(t.cols - 1, cc))];
   const gx = (at(c + 1, r) - at(c - 1, r)) / (2 * t.step) * TERRAIN_SHADE_EXAG;   // uphill grade, +x
   const gy = (at(c, r + 1) - at(c, r - 1)) / (2 * t.step) * TERRAIN_SHADE_EXAG;   // uphill grade, +y
   const n = Math.hypot(gx, gy, 1);
-  const L = [-0.5, 0.5, 0.707];                     // from up-left (screen), 45 deg high
+  const cf = Math.cos(f); const sf = Math.sin(f);
+  const L = [-0.5 * cf + 0.5 * sf, 0.5 * sf + 0.5 * cf, 0.707];   // from up-left (screen), 45 deg high
   return (-gx * L[0] - gy * L[1] + L[2]) / n - L[2];
 }
 
 function paintTerrainShade(ctx, hole, toPx) {
   const t = hole.terrain;
-  if (t.f) return;   // a hole on a course map: the MAP carries the shading (world.js)
+  if (t.f && !hole.dataBounds) return;   // a hole on a course map: the MAP carries the shading (world.js)
   const cv = shadeOf(t);
+  if (t.f) {
+    // A map shown turned (world.js `turnedMap`): the same shade picture, laid down turned.
+    const s = Math.sin(t.f.phi); const c = Math.cos(t.f.phi);
+    const at = (e, n) => toPx(e * c - n * s, e * s + n * c);
+    const e0 = t.x0 - t.step / 2; const n1 = t.y0 + (t.rows - 0.5) * t.step;
+    const o = at(e0, n1); const u = at(e0 + t.step, n1); const v = at(e0, n1 - t.step);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.transform(u[0] - o[0], u[1] - o[1], v[0] - o[0], v[1] - o[1], o[0], o[1]);
+    ctx.drawImage(cv, 0, 0);
+    ctx.restore();
+    return;
+  }
   const [x0, y0] = toPx(t.x0 - t.step / 2, t.y0 + (t.rows - 0.5) * t.step);
   const [x1, y1] = toPx(t.x0 + (t.cols - 0.5) * t.step, t.y0 - t.step / 2);
   ctx.save();
@@ -2164,7 +2179,7 @@ function maskDisc(mask, cx, cy, d) {
  *  arithmetic or re-measure the canvas. */
 export function makeCamera(hole, viewW, viewH, widthYds = VIEW_W_YDS) {
   const b = hole.bounds;
-  // A HOLE ON A COURSE MAP (world.js, 2026-12-03) is shown NORTH UP: the screen is the map, turned
+  // A HOLE ON A COURSE MAP (world.js, 2026-12-03) is shown WITH HOLE 1 UP: the screen is the map, turned
   // from the hole's own frame by its bearing `phi`, and the camera keeps to the MAP's edges. Every
   // other hole has phi 0 and its own bounds, exactly as before.
   const phi = hole.frame ? hole.frame.phi : 0;
@@ -2212,7 +2227,7 @@ export function makeCamera(hole, viewW, viewH, widthYds = VIEW_W_YDS) {
 }
 
 /** Keep a view centred at hole point (x, y), `halfW` x `halfH` yards on screen, inside the course
- *  map's box (the screen's axes ARE the map's: north up). Returns the clamped hole point. */
+ *  map's box (the screen's axes ARE the map's). Returns the clamped hole point. */
 export function clampOnMap(f, mb, x, y, halfW, halfH) {
   let [e, n] = holeToWorld(f, x, y);
   e = mb.maxX - mb.minX <= halfW * 2 ? (mb.minX + mb.maxX) / 2 : Math.min(mb.maxX - halfW, Math.max(mb.minX + halfW, e));
@@ -2233,7 +2248,7 @@ export function drawFrame(ctx, map, hole, cam, st) {
   ctx.imageSmoothingEnabled = false;
 
   // World -> screen. One place, used by everything below. On a course map (world.js) the screen
-  // is the map north up, so a hole point turns by the hole's bearing `phi` (0 everywhere else).
+  // is the map, so a hole point turns by the hole's bearing `phi` (0 everywhere else).
   const phi = cam.phi || 0;
   const cs = Math.cos(phi); const sn = Math.sin(phi);
   const P = (x, y) => {
@@ -2923,7 +2938,21 @@ export function placeBadges(tees, obstacles, viewW, viewH) {
         inView(a);
       }
     }
-    if (!moved) break;
+    if (!moved) return out;
+  }
+  // STUCK (2026-12-23, Worcester's tees 10, 11, and 16 among three flags): the pushes can go round for ever. Each badge
+  // still on another badge goes to the free spot nearest its own tee.
+  const on = (q, r, x = q.x, y = q.y) => Math.abs(x - r.x) < (q.w + r.w) / 2 + 1 && Math.abs(y - r.y) < (q.h + r.h) / 2 + 1;
+  const flags = obstacles.map(([x, y, w, h]) => ({ x: x + w / 2, y: y + h / 2, w, h }));
+  for (const q of out) {
+    if (!out.some((r) => r !== q && on(q, r))) continue;
+    let best = null;
+    for (let d = 0; d <= 60 && !best; d += 3) for (let k = 0; k < 24 && !best; k++) {
+      const x = q.tx + Math.cos(k * Math.PI / 12) * d; const y = q.ty + Math.sin(k * Math.PI / 12) * d;
+      if (x < q.w / 2 + 2 || x > viewW - q.w / 2 - 2 || y < q.h / 2 + 2 || y > viewH - q.h / 2 - 2) continue;
+      if (!out.some((r) => r !== q && on(q, r, x, y)) && !flags.some((r) => on(q, r, x, y))) best = [x, y];
+    }
+    if (best) [q.x, q.y] = best;
   }
   return out;
 }

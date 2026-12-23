@@ -50,7 +50,7 @@ const collar = (g) => {
 if (MAP_HASH !== "d1d51ed15b3c" || GROUND_HASH !== "0018595eeffe") throw new Error('[golf] Worcester CC: a part of the course is out of date');
 
 const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, trees: TREES, deep: DEEP, grass: GRASS },
-  { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 7400), collar, slopeFrom });
+  { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 7400), collar, slopeFrom, turn: {"phi":-2.661202,"bounds":{"minX":-470,"maxX":880,"minY":-570,"maxY":700},"water":[]} });   // hole 1 up the screen
 
 // -------------------------------------------------------------------- hole 1 ----
 // Par 4, 360.1 yd from the Blue tee (scorecard 360). Plays at 208 deg (0 = north).
@@ -300,4 +300,4 @@ export const WORCESTER = {
 export default WORCESTER;
 
 /** This file's own content hash (before this line); worcester-card.js names the one it expects. */
-export const V = '90fd03630fb8';
+export const V = '7a29e11bb1c5';
