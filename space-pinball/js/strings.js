@@ -28,6 +28,7 @@ export const STRINGS = {
     hint_launch: 'Hold to launch',
     help_flip: 'Tap left or right to flip',
     help_launch: 'Hold right, let go to launch',
+    help_nudge: 'Swipe up to nudge',
     help_lanes: 'Bonus x',
     help_drops: 'Light lock',
     help_scoop: 'Lock, Mission',
@@ -104,6 +105,7 @@ export const STRINGS = {
     hint_launch: 'Mantén para lanzar',
     help_flip: 'Toca un lado para golpear',
     help_launch: 'Mantén la derecha y lanza',
+    help_nudge: 'Desliza arriba para empujar',
     help_lanes: 'Bono x',
     help_drops: 'Activa bloqueo',
     help_scoop: 'Bloqueo, Misión',
@@ -192,5 +194,9 @@ export const STRINGS = {
     'dmd:SUPER JACKPOT': 'SUPER JACKPOT',
     'dmd:TARGETS = SUPER': 'DIANAS = SUPER',
     'dmd:JACKPOT': 'JACKPOT',
+    // the feel pass (2026-12-23): the nudge, the tilt bob, the last chance
+    'dmd:WARNING': 'AVISO',
+    'dmd:TILT': 'TILT',
+    'dmd:NUDGE': 'EMPUJA',
   },
 };

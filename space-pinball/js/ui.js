@@ -94,6 +94,7 @@ function helpSVG() {
     ${lab(52, 240, 'help_orbit')}
     <g fill="#ff8a1f"><rect x="52" y="150" width="5" height="14"/><rect x="52" y="170" width="5" height="14"/><rect x="52" y="190" width="5" height="14"/></g>
     ${lab(64, 186, 'help_stand')}
+    <path d="M138 346 L150 336 L162 346 M138 338 L150 328 L162 338" stroke="#28e6ff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M98 318 L140 334" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
     <path d="M202 318 L160 334" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
     <rect x="262" y="226" width="12" height="118" fill="#1a1d29" stroke="#8d97ad"/>
@@ -115,9 +116,10 @@ class PinballUI {
     this.last = 0;
     this.reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
     this.reduce = this.reduceMQ.matches;
-    this._onReduce = (e) => { this.reduce = e.matches; };
+    this._onReduce = (e) => { this.reduce = e.matches; if (this.renderer) this.renderer.reduce = e.matches; };
     if (this.reduceMQ.addEventListener) this.reduceMQ.addEventListener('change', this._onReduce);
     this.pointers = new Map();       // pointerId -> 'L' | 'R' | 'P'
+    this.swipes = new Map();         // pointerId -> { x, y, t, done }: a quick swipe up nudges (2026-12-23)
     this.keys = { L: false, R: false, P: false };
     this._ensureCss();
     this._build();
@@ -129,6 +131,7 @@ class PinballUI {
       onCoach: (id, v) => this._coach(id, v),
     });
     this.renderer = createRenderer(this.canvas);
+    this.renderer.reduce = this.reduce;
     this.dmd = createDmd(this.dmdCanvas);
 
     this._onKey = (e) => this._keyDown(e);
@@ -221,6 +224,7 @@ class PinballUI {
             <h2 class="sp-h2" data-l="howto"></h2>
             <p class="sp-help-line" data-l="help_flip"></p>
             <p class="sp-help-line" data-l="help_launch"></p>
+            <p class="sp-help-line" data-l="help_nudge"></p>
             <div data-role="helpSvg"></div>
             <p class="sp-help-goal" data-l="help_goal1"></p>
             <p class="sp-help-goal" data-l="help_goal2"></p>
@@ -250,6 +254,8 @@ class PinballUI {
     this._onUp = (e) => this._pointerUp(e);
     this.root.addEventListener('pointerdown', this._onDown);
     this.root.addEventListener('pointerup', this._onUp);
+    this._onMove = (e) => this._pointerMove(e);
+    this.root.addEventListener('pointermove', this._onMove);
     this.root.addEventListener('pointercancel', this._onUp);
     this.root.addEventListener('lostpointercapture', this._onUp);
     // iOS: rapid taps must never start a text selection or a scroll (docs/BUILDING-A-GAME.md Part 0).
@@ -440,21 +446,52 @@ class PinballUI {
   _fx(type, d) {
     const R = this.renderer, b = d && d.ball, rd = this.reduce;
     const at = (id) => TABLE.bumpers.find((x) => x.id === id);
+    // the feel pass (2026-12-23): big moments shake the table and run a light show; small hits stay small. The
+    // shake, strobes, and flashes are off under reduced motion (the renderer and the checks below)
+    if (this._fxBig(type, d, R, b, rd)) return;
     if (type === 'bumper') { const bp = at(d.id); if (bp && b) R.burst((bp.x + b.x) / 2, (bp.y + b.y) / 2, 'magenta', 8, 260, rd); }
     else if (type === 'sling' && b) R.burst(b.x, b.y, 'cyan', 6, 200, rd);
     else if (type === 'drop' && b) R.burst(b.x, b.y - 10, 'yellow', 10, 240, rd);
     else if (type === 'orbit') R.pop(150, 610, '+' + fmt(d.v || 0), R.COLORS.cyan, 17);
     else if (type === 'scoop') { const sc = TABLE.scoop; R.burst(sc.x, sc.y, 'magenta', 12, 220, rd); }
-    else if (type === 'jackpot') { if (!rd) R.flash('gold', 0.6); R.burst(300, 520, 'gold', 30, 420, rd); }
-    else if (type === 'multiball') { if (!rd) R.flash('magenta', 0.7); }
-    else if (type === 'skill') { if (!rd) R.flash('cyan', 0.5); R.burst(300, 128, 'cyan', 20, 320, rd); }
+    else if (type === 'skill') { if (!rd) R.flash('cyan', 0.5); R.burst(300, 128, 'cyan', 20, 320, rd); R.show('strobe', 'cyan', 0.8); }
     else if (type === 'kick') R.burst(TABLE.kickback.x, 900, 'green', 14, 300, rd);
-    else if (type === 'lanes') R.burst(300, 160, 'cyan', 16, 260, rd);
-    else if (type === 'ramp' && b) { R.burst(b.x, b.y, 'cyan', 14, 260, rd); R.pop(140, 720, '+' + fmt(d.v || 0), R.COLORS.cyan, 17); }
     else if (type === 'comet' && b) { R.burst(b.x, b.y - 8, 'white', 18, 320, rd); R.pop(b.x, b.y - 30, '+' + fmt(d.v || 0), R.COLORS.cyan, 16); }
-    else if (type === 'mission') { if (!rd) R.flash('gold', 0.35); }
-    else if (type === 'missionDone') { if (!rd) R.flash('gold', 0.6); R.burst(279, 572, 'gold', 30, 380, rd); }
-    else if (type === 'supernova') { if (!rd) R.flash('amber', 0.9); R.burst(279, 600, 'amber', 40, 520, rd); }
+  }
+
+  /** The big moments and the nudge. True = handled. */
+  _fxBig(type, d, R, b, rd) {
+    const sc = TABLE.scoop;
+    switch (type) {
+      case 'flipHit': if (d.active && d.speed > 500) { R.flipHit(d.id); if (d.speed > 1400) R.burst(d.x, d.y, 'cyan', 4, 160, rd); } return true;
+      case 'nudge': R.jolt(Math.max(-1, Math.min(1, d.dx)), d.dy, d.save ? 9 : 7); if (d.save) R.burst(279, 1010, 'cyan', 16, 300, rd); return true;
+      case 'warning': R.shake(3); return true;
+      case 'tilt': R.shake(10); if (!rd) R.flash('red', 0.5); return true;
+      case 'lastChance': if (b) R.ring(b.x, b.y, 'cyan', 90, 0.6, 6); return true;
+      case 'lcSave': R.show('radial', 'cyan', 0.7, 279, 1000); R.shake(3); return true;
+      case 'jackpot': {
+        const x = b ? b.x : 560, y = b ? b.y : 250;
+        R.shake(7); R.show('radial', 'gold', 1.3, x, y); R.ring(x, y, 'gold', 170, 0.6, 10);
+        if (!rd) R.flash('gold', 0.6);
+        R.burst(x, y, 'gold', 30, 420, rd); return true;
+      }
+      case 'super': R.shake(12); R.show('strobe', 'gold', 1.3); R.ring(sc.x, sc.y, 'white', 240, 0.7, 12); if (!rd) R.flash('white', 0.7); R.burst(sc.x, sc.y, 'gold', 40, 480, rd); return true;
+      case 'multiball': R.shake(9); R.show('chase', 'magenta', 2.6); R.ring(sc.x, sc.y, 'magenta', 220, 0.7, 12); if (!rd) R.flash('magenta', 0.7); R.burst(sc.x, sc.y, 'magenta', 30, 420, rd); return true;
+      case 'supernova': R.shake(12); R.show('radial', 'amber', 3.2, 279, 600); R.ring(279, 600, 'amber', 420, 1.0, 14); if (!rd) R.flash('amber', 0.9); R.burst(279, 600, 'amber', 40, 520, rd); return true;
+      case 'missionDone': R.shake(6); R.show('sweep', 'gold', 1.4); R.ring(279, 572, 'gold', 200, 0.7, 10); if (!rd) R.flash('gold', 0.6); R.burst(279, 572, 'gold', 30, 380, rd); return true;
+      case 'mission': R.show('sweep', 'gold', 0.9); if (!rd) R.flash('gold', 0.35); return true;
+      case 'lock': R.show('chase', 'magenta', 0.9); R.ring(sc.x, sc.y, 'magenta', 110, 0.5, 8); R.burst(sc.x, sc.y, 'magenta', 16, 260, rd); return true;
+      case 'extraBall': R.shake(5); R.show('strobe', 'red', 1.0); R.ring(sc.x, sc.y, 'red', 150, 0.6, 10); return true;
+      case 'ramp': {
+        const c = d.combo | 0;
+        if (b) { R.burst(b.x, b.y, 'cyan', 14 + 4 * c, 260 + 30 * c, rd); if (c >= 2) R.ring(b.x, b.y, 'cyan', 80 + 30 * c, 0.5, 8); }
+        R.pop(140, 720, '+' + fmt(d.v || 0), R.COLORS.cyan, 17);
+        if (c >= 2) { R.shake(2 + c); R.show('sweep', 'cyan', 0.8); }
+        return true;
+      }
+      case 'lanes': R.burst(300, 160, 'cyan', 16, 260, rd); R.show('chase', 'amber', 0.7); return true;
+      default: return false;
+    }
   }
 
   // --- input -------------------------------------------------------------------------------------
@@ -506,10 +543,22 @@ class PinballUI {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const zone = this._zone(e.clientX);
     this.pointers.set(e.pointerId, zone);
+    this.swipes.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now(), done: zone === 'P' });
     try { this.root.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
     this._press(zone, true);
   }
+  /** The nudge (2026-12-23): a finger that moves up quickly (40 px or so within a quarter second of touching down)
+   *  bumps the table, once per touch. The touch down already flipped, as before: a swipe flips AND nudges. */
+  _pointerMove(e) {
+    const s = this.swipes.get(e.pointerId);
+    if (!s || s.done || this.screen !== 'game') return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y, el = (e.timeStamp || performance.now()) - s.t;
+    if (el > 260) { s.done = true; return; }
+    const need = Math.max(28, this.root.clientHeight * 0.045);
+    if (-dy >= need && -dy > Math.abs(dx) * 0.8) { s.done = true; this.game.nudge(dx, dy); }
+  }
   _pointerUp(e) {
+    this.swipes.delete(e.pointerId);
     const zone = this.pointers.get(e.pointerId);
     if (!zone) return;
     this.pointers.delete(e.pointerId);
@@ -520,6 +569,7 @@ class PinballUI {
   _releaseAll() {
     for (const z of new Set(this.pointers.values())) this._press(z, false);
     this.pointers.clear();
+    this.swipes.clear();
     for (const k of ['L', 'R']) { if (this.keys[k]) { this.keys[k] = false; this.game.flip(k, false); } }
     if (this.keys.P) { this.keys.P = false; this.game.plunge(false); }
   }
@@ -528,6 +578,7 @@ class PinballUI {
     if (k === 'ArrowLeft' || k === 'z' || k === 'Z' || c === 'ShiftLeft') return 'L';
     if (k === 'ArrowRight' || k === 'm' || k === 'M' || k === '/' || c === 'ShiftRight') return 'R';
     if (k === ' ' || k === 'Spacebar' || k === 'ArrowDown' || k === 'Enter') return 'P';
+    if (k === 'ArrowUp' || k === 'n' || k === 'N') return 'N';
     return null;
   }
   _keyDown(e) {
@@ -540,6 +591,7 @@ class PinballUI {
     if (!z) return;
     e.preventDefault();
     if (e.repeat || this.keys[z]) return;
+    if (z === 'N') { this.game.nudge(0, -1); return; }   // Up or N: a nudge straight up (2026-12-23)
     this.keys[z] = true;
     this._press(z, true);
   }

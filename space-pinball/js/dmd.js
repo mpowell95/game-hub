@@ -56,6 +56,8 @@ export function createDmd(canvas) {
   const queue = [];
   let cur = null;
   let attractT = 0;
+  // the score counts up to the real one (2026-12-23): a big shot rolls the digits for a moment
+  let shown = 0;
 
   function resize(cssW, cssH, ratio) {
     dpr = Math.min(ratio || 1, 2.5);
@@ -118,12 +120,13 @@ export function createDmd(canvas) {
         if (G.mult > 1) { const s = G.mult + 'X'; text(s, COLS - 1 - textWidth(s), 1, 1, 1); }
       } else center(tr(goals[slot - 1]), 1, 1, 2);
     }
-    const sc = fmt(G.score);
+    const sc = fmt(shownScore(G));
     const k = fitK(sc, 3);
     center(sc, k === 3 ? 9 : k === 2 ? 13 : 17, k, 2);
   }
+  function shownScore(G) { return G.score - shown < 10 ? G.score : Math.floor(shown / 10) * 10; }
   /** The score, small, on the bottom row (under a call-out). */
-  function scoreLine(G) { center(fmt(G.score), 24, 1, 1); }
+  function scoreLine(G) { center(fmt(shownScore(G)), 24, 1, 1); }
   function messageScreen(m, tr, G) {
     const tt = m.t;
     const big = String(tr(m.text)).toUpperCase();
@@ -143,11 +146,17 @@ export function createDmd(canvas) {
       center(words.slice(0, mid).join(' '), 2, 1, blink ? 1 : 2); center(words.slice(mid).join(' '), 11, 1, blink ? 1 : 2);
     }
     if (m.big) for (let x = 0; x < COLS; x++) if ((x + Math.floor(tt * 40)) % 8 === 0) dot(x, 0, 1);
+    if (m.big && tt < 0.5) {
+      // a burst of dots out from the middle behind the words (2026-12-23)
+      const r = tt * 150;
+      for (let a = 0; a < 48; a++) { const th = a * Math.PI / 24; dot(Math.round(64 + Math.cos(th) * r), Math.round(15 + Math.sin(th) * r * 0.35), 1); }
+    }
     if (G) scoreLine(G);
   }
   /** The end-of-ball bonus, one screen (2026-12-21): a mission the drain ended first, then the bonus counting up. */
   function bonusScreen(B, tr) {
     const t = B.t;
+    if (B.tilt) { if (Math.floor(t * 4) % 2 === 0 || t > 0.8) center('TILT', 6, 3, 2); return; }
     if (B.lost && t < B.t0) {
       center(tr(B.lost), 4, fitK(tr(B.lost), 2), 2);
       center(tr('OVER'), 19, 1, 2);
@@ -199,6 +208,8 @@ export function createDmd(canvas) {
     update(dt, G, tr, best) {
       clear();
       attractT += dt;
+      if (G.demo || G.phase === 'over' || G.score < shown) shown = G.score;
+      else shown = G.score - (G.score - shown) * Math.exp(-dt * 6);
       if (cur) { cur.t += dt; if (cur.t >= cur.dur) cur = null; }
       if (!cur && queue.length) cur = queue.shift();
       if (G.demo) attractScreen(tr, best);

@@ -22,6 +22,15 @@ const D2R = Math.PI / 180;
 const FLIP_UP = 30;
 const FLIP_DOWN = 20;
 const FLIP_E = 0.28;           // flipper rubber restitution (the stroke adds the energy)
+// The catch (2026-12-23, the feel pass): a flipper that is not moving takes most of the ball's bounce, the way a real
+// rubber does when a player holds a flipper up to trap the ball (a cradle) or lets it hang down (a dead-flipper catch).
+// Before, every flipper gave back 28% of the bounce, so a held flipper bounced a falling ball off its tip.
+// (an object so the probes can try other values: tools/pinball-probes/)
+export const RUBBER = {
+  catchE: 0.04,                // held up and still: the ball sticks and rolls into the crook (the cradle)
+  deadE: 0.28,                 // down and still
+  catchF: 0.006,               // sliding friction on a held, still flipper (moving flippers keep 0.015), so it rolls in
+};
 const BUMPER_KICK = 760;       // units/s added outward by a pop bumper
 const SLING_KICK = 820;        // and by a slingshot's kicking face
 
@@ -29,6 +38,10 @@ export function createWorld(T, opts = {}) {
   const rand = opts.rand || Math.random;
   const onEvent = opts.onEvent || (() => {});
   const G = { gravity: opts.gravity || 1800 };
+  const catchE = opts.catchE != null ? opts.catchE : RUBBER.catchE, deadE = opts.deadE != null ? opts.deadE : RUBBER.deadE;
+  const catchF = opts.catchF != null ? opts.catchF : RUBBER.catchF;
+  // TILT (game.js): the table goes dead, as a real one does: bumpers and slingshots stop kicking
+  const state = { dead: false };
 
   // ---- colliders -----------------------------------------------------------------------------
   const cols = [];
@@ -135,7 +148,7 @@ export function createWorld(T, opts = {}) {
       const speed = -vn;
       if (c.tag === 'sling') {
         // the kicking face fires on any real contact
-        if (speed > 70 && !(cooldown[c.id] > 0)) {
+        if (speed > 70 && !(cooldown[c.id] > 0) && !state.dead) {
           cooldown[c.id] = 0.12;
           b.vx += c.kn.x * SLING_KICK; b.vy += c.kn.y * SLING_KICK;
           onEvent('sling', { id: c.id, ball: b });
@@ -164,7 +177,7 @@ export function createWorld(T, opts = {}) {
       if (!(cooldown[c.id] > 0)) {
         cooldown[c.id] = 0.05;
         if (vn < 0) { b.vx -= (1 + c.e) * vn * nx; b.vy -= (1 + c.e) * vn * ny; }
-        b.vx += nx * BUMPER_KICK; b.vy += ny * BUMPER_KICK;
+        if (!state.dead) { b.vx += nx * BUMPER_KICK; b.vy += ny * BUMPER_KICK; }
         onEvent('bumper', { id: c.id, ball: b });
       } else if (vn < 0) { b.vx -= (1 + c.e) * vn * nx; b.vy -= (1 + c.e) * vn * ny; }
       return;
@@ -195,11 +208,13 @@ export function createWorld(T, opts = {}) {
     const rvx = b.vx - fvx, rvy = b.vy - fvy;
     const vn = rvx * nx + rvy * ny;
     if (vn < 0) {
-      let nvx = rvx - (1 + FLIP_E) * vn * nx, nvy = rvy - (1 + FLIP_E) * vn * ny;
+      const still = f.w === 0;
+      const e = still ? (f.pressed ? catchE : deadE) : FLIP_E, fr = still && f.pressed ? catchF : 0.015;
+      let nvx = rvx - (1 + e) * vn * nx, nvy = rvy - (1 + e) * vn * ny;
       const ttx = -ny, tty = nx, vt = nvx * ttx + nvy * tty;
-      nvx -= vt * 0.015; nvy -= vt * 0.015;
+      nvx -= vt * fr; nvy -= vt * fr;
       b.vx = nvx + fvx; b.vy = nvy + fvy;
-      if (-vn > 80) onEvent('hit', { tag: 'flipper', id: f.id, speed: -vn, active: f.w !== 0 });
+      if (-vn > 80) onEvent('hit', { tag: 'flipper', id: f.id, speed: -vn, active: f.w !== 0, x: qx + nx * rf, y: qy + ny * rf, u, ball: b });
     }
     return true;
   }
@@ -267,7 +282,8 @@ export function createWorld(T, opts = {}) {
         const c = cols[cell[i]];
         if (c.t === 's') hitSeg(b, c); else hitCirc(b, c);
       }
-      for (const f of flippers) hitFlipper(b, f);
+      // a last-chance hop (game.js) lifts the ball clear of the flipper tips for a moment
+      if (b.ghost > 0) b.ghost -= h; else for (const f of flippers) hitFlipper(b, f);
       if (comet && Math.abs(b.y - comet.y) < 40) hitComet(b);
       // walls again: a flipper can push a ball into a wall
       for (let i = 0; i < cell.length; i++) {
@@ -373,5 +389,23 @@ export function createWorld(T, opts = {}) {
     hold(b, x, y) { b.held = true; b.x = x; b.y = y; b.vx = 0; b.vy = 0; },
     release(b, vx, vy) { b.held = false; b.vx = vx; b.vy = vy; b.px = b.x; b.py = b.y; b.inRoll = {}; },
     kick(b, vx, vy) { b.vx = vx; b.vy = vy; },
+    /** A nudge (2026-12-23): every ball in play gets the same small push. Returns how many balls it moved. */
+    nudge(dvx, dvy) {
+      let n = 0;
+      for (const b of balls) { if (b.held || b.onRamp || b.x > PL.x0 - 2) continue; b.vx += dvx; b.vy += dvy; n++; }
+      return n;
+    },
+    /** Is the ball touching (or within `pad` of) a flipper? */
+    onFlipper(b, pad = 2) {
+      for (const f of flippers) {
+        const c = Math.cos(f.ang), s = Math.sin(f.ang);
+        let u = ((b.x - f.x) * c + (b.y - f.y) * s) / f.len; u = u < 0 ? 0 : u > 1 ? 1 : u;
+        const d = Math.hypot(b.x - f.x - c * f.len * u, b.y - f.y - s * f.len * u);
+        if (d < BALL_R + f.r0 + (f.r1 - f.r0) * u + pad) return f;
+      }
+      return null;
+    },
+    get dead() { return state.dead; },
+    set dead(v) { state.dead = !!v; },
   };
 }

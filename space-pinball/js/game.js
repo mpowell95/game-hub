@@ -31,6 +31,19 @@
 //   pop bumper 200 x level; ORBIT 5,000 +1,000 each this ball (up to 15,000) +2,500 a combo step; RAMP 10,000
 //   +2,500 each this ball (up to 25,000) +5,000 a combo step (+15,000 in multiball); comet 2,500; outlane 1,000;
 //   the bonus counts in thousands (one screen). `goals()` is the scoreboard's "what to shoot" line.
+// The feel pass (2026-12-23, RULES v3; Matt: "it's just not that fun", then "B feel pass"). No points changed:
+//   PACE: the ball's world runs slower than the clock (TUNING pace: Easy 0.9, Medium 0.94, Hard 1), so every
+//     shot is the same shot, with more time to see it and flip. The rules' clocks stay real seconds, except a
+//     mission's, which runs with the ball (the same number of shots fit in it).
+//   CATCH: a held flipper takes the bounce (physics.js CATCH_E), so holding = a cradle.
+//   NUDGE: a quick upward swipe (or Up / N) bumps the table: every ball gets a small push. The tilt bob: each nudge
+//     +1, draining 0.5 a second; at 2 WARNING, at 3.9 TILT (four quick nudges warn twice, a fifth tilts): flippers,
+//     bumpers, and slings dead, no points, and that ball's bonus lost.
+//   LAST CHANCE: once a ball, when the last ball in play heads into the gap between the flippers, the world
+//     slows to 0.12 for under a second and the scoreboard says NUDGE: a nudge then hops the ball up onto a flipper.
+//     Not during a ball save, multiball, or a tilt.
+//   HIT-STOP: the world freezes for a moment on a jackpot, multiball, Supernova, a mission made, and a ramp combo
+//     (never while a ball is near the flippers). ui.js / render.js add shake, light shows, and bursts (onFx).
 
 import { TABLE, BALL_R } from './table.js';
 import { createWorld } from './physics.js';
@@ -38,12 +51,17 @@ import { createWorld } from './physics.js';
 export const DIFFS = ['easy', 'medium', 'hard'];
 // flip: flipper length (table.js has the Medium length; Hard's shorter flippers leave a wider centre gap, 2026-12-21);
 // mission: the missions' clocks x this
+// pace: the ball's world speed (2026-12-23); lc: last-chance moments a ball, lcSecs: how long one lasts (real seconds)
 export const TUNING = {
-  easy: { balls: 5, save: 12, gravity: 1400, kickEveryBall: true, kickStart: true, flip: 96, mission: 1.2 },
-  medium: { balls: 3, save: 10, gravity: 1550, kickEveryBall: false, kickStart: true, flip: 96, mission: 1 },
-  hard: { balls: 3, save: 5, gravity: 1700, kickEveryBall: false, kickStart: false, flip: 95, mission: 0.8 },
+  easy: { balls: 5, save: 12, gravity: 1400, kickEveryBall: true, kickStart: true, flip: 96, mission: 1.2, pace: 0.9, lc: 1, lcSecs: 1.0 },
+  medium: { balls: 3, save: 10, gravity: 1550, kickEveryBall: false, kickStart: true, flip: 96, mission: 1, pace: 0.94, lc: 1, lcSecs: 0.85 },
+  hard: { balls: 3, save: 5, gravity: 1700, kickEveryBall: false, kickStart: false, flip: 95, mission: 0.8, pace: 1, lc: 1, lcSecs: 0.6 },
 };
-export const RULES_V = 2;
+export const RULES_V = 3;
+/** The nudge and the tilt bob (2026-12-23). Speeds in table units a second. */
+export const NUDGE = { up: 190, side: 170, every: 0.25, decay: 0.5, warn: 2, tilt: 3.9, hopUp: 560, hopSide: 180, driftT: 0.06, ghost: 0.06, slow: 0.12 };
+/** Hit-stop seconds by moment (2026-12-23): the world holds still, the lights and the screen do not. */
+export const HIT_STOP = { jackpot: 0.09, super: 0.14, multiball: 0.12, supernova: 0.14, missionDone: 0.08, combo: 0.05 };
 export const JACKPOT_START = 50000;
 export const JACKPOT_STEP = 25000;
 /** The five missions (planets). The index is the mission's id in the private log (never reorder); ORDER is the order
@@ -134,12 +152,14 @@ export function createGame(hooks = {}) {
     ramps: 0, rampCombo: 0, rampComboT: 0, comets: 0,
     missions: { done: [false, false, false, false, false], lit: true, next: 0, cur: null, rampsSince: 0, need: 2 },
     novaLit: false, nova: false,
+    pace: 1, stopT: 0, fxK: 1, tilted: false, tiltLevel: 0, nudgeT: 0,
+    lastChance: { on: false, n: 0, left: 0, t: 0, ball: null, watch: null, hop: 0 },
     log: { go: [], drains: [], saves: 0, kicks: 0, locks: 0, mb: 0, jp: [], skill: 0, sj: 0, eb: 0, flips: 0, ballScore: [], out: {}, search: 0, esc: 0 },
     get world() { return world; },
   };
 
   function add(src, n) {
-    if (G.demo) return;
+    if (G.demo || G.tilted) return;
     G.score += n;
     G.pts[src] = (G.pts[src] || 0) + n;
   }
@@ -173,8 +193,31 @@ export function createGame(hooks = {}) {
     tl('f', `${p.tok}/${cs() - p.t}`);
   }
 
+  let shadow = null, shadowDrain = false;
   function newWorld(gravity, flipLen) {
     world = createWorld(T, { rand, gravity, onEvent, flipLen });
+    // the last chance's look-ahead (2026-12-23): a second, empty world that plays the next moment out
+    shadow = createWorld(T, { rand: () => 0.5, gravity, flipLen, onEvent: (type) => { if (type === 'drain') shadowDrain = true; } });
+  }
+  /** Is this ball going down the middle? Plays 0.35 s of ball time ahead in the shadow world: no flip, and both
+   *  flippers up now or 50 ms from now. A ball neither saves gets a last chance (a later flip may still save it, and the
+   *  slow motion gives the player the time to make it). */
+  function sureDrain(b) {
+    for (const wait of [-1, 0, 0.05]) {
+      shadow.balls.length = 0;
+      shadow.flippers.forEach((f, i) => { const g = world.flippers[i]; f.ang = g.ang; f.w = g.w; f.pressed = g.pressed; });
+      shadow.addBall(b.x, b.y, b.vx, b.vy);
+      shadowDrain = false;
+      let t = 0;
+      while (t < 0.35 && !shadowDrain && shadow.balls.length) {
+        if (wait >= 0 && t >= wait) for (const f of shadow.flippers) f.pressed = true;
+        shadow.step(1 / 120); t += 1 / 120;
+        const s = shadow.balls[0];
+        if (s && s.vy < -200 && s.y < 1000) return false;   // sent back up the table
+      }
+      if (!shadowDrain) return false;
+    }
+    return true;
   }
 
   // ---- serving -----------------------------------------------------------------------------------
@@ -209,6 +252,8 @@ export function createGame(hooks = {}) {
       const has = id != null && typeof id !== 'object';
       tl('e', `${cs()}${type === 'sensor' && has ? id : type + (has ? ':' + id : '')}`);
     }
+    // TILT: the table is dead; nothing scores or counts, a scoop still holds and lets go of the ball
+    if (G.tilted && type !== 'drain' && type !== 'scoop' && type !== 'search' && type !== 'escape' && !(type === 'sensor' && d.id === 'rampIn')) return;
     switch (type) {
       case 'bumper': {
         G.bumperHits++; G.bonusB.bumpers++;
@@ -307,6 +352,7 @@ export function createGame(hooks = {}) {
           G.log.jp.push(G.jackpot);
           msg('JACKPOT', fmt(G.jackpot), { big: true, flash: true });
           G.jackpot += JACKPOT_STEP; G.mbJackpots++;
+          hitStop(HIT_STOP.jackpot);
           onFx('jackpot', d);
         } else if (!G.missions.cur) msg(G.combo >= 2 ? 'COMBO' : 'ORBIT', (G.combo >= 2 ? G.combo + 'X  ' : '') + fmt(ov));
         if (G.loops >= 8 && !G.extraGiven && !G.extraLit) { G.extraLit = true; msg('EXTRA BALL', 'IS LIT'); coach('extra'); }
@@ -335,6 +381,7 @@ export function createGame(hooks = {}) {
   }
 
   function onScoop(b) {
+    if (G.tilted) { G.held.push({ ball: b, t: 0.8, why: 'kick' }); return; }
     add('scoop', 2000); G.bonusB.targets++;
     flash('scoopArrow', 0.6);
     onFx('scoop', { ball: b });
@@ -344,19 +391,21 @@ export function createGame(hooks = {}) {
       add('jackpot', v); G.log.sj++;
       G.superLit = false;
       msg('SUPER JACKPOT', fmt(v), { big: true, flash: true });
-      onFx('jackpot', { ball: b });
+      hitStop(HIT_STOP.super);
+      onFx('super', { ball: b });
     } else if (G.novaLit && !G.multiball) {
       G.novaLit = false; why = 'mb'; hold = 2.6;
       startMultiball(true);
     } else if (G.extraLit && !G.multiball) {
       G.extraLit = false; G.extraGiven = true; G.shootAgain++; G.log.eb++;
       msg('EXTRA BALL', '', { big: true, flash: true });
+      onFx('extraBall', { ball: b });
     } else if (G.lockLit && !G.multiball) {
       // a lit lock comes before a mission (2026-12-21: missions always won the scoop, so multiball almost never came)
       G.lockLit = false; G.locks++; G.log.locks++;
       G.dropDownT = Math.max(G.dropDownT, 0.01);
       if (G.locks >= 2) { startMultiball(); why = 'mb'; hold = 2.2; }
-      else { msg('BALL LOCKED', 'LOCK ' + G.locks, {}); coach('lock1'); }
+      else { msg('BALL LOCKED', 'LOCK ' + G.locks, {}); coach('lock1'); onFx('lock', { ball: b }); }
     } else if (G.missions.lit && !G.missions.cur && !G.multiball) {
       startMission(); hold = 1.8;
     } else if (!G.multiball && !G.missions.cur) coach('scoopNone');
@@ -401,6 +450,7 @@ export function createGame(hooks = {}) {
     G.superLit = false;
     G.saveT = supernova ? 15 : 10; G.saveArmed = true;
     msg(supernova ? 'SUPERNOVA' : 'MULTIBALL', '', { big: true, flash: true, long: true });
+    hitStop(supernova ? HIT_STOP.supernova : HIT_STOP.multiball);
     onFx(supernova ? 'supernova' : 'multiball', {});
     coach(supernova ? 'nova' : 'mb');
     serve(true); serve(true);
@@ -433,6 +483,7 @@ export function createGame(hooks = {}) {
     flash('rampArrow', 0.5);
   }
   function rampDone(b) {
+    if (G.tilted) return;
     G.ramps++; G.bonusB.ramps++; G.log.ramps = G.ramps;
     G.rampCombo = G.rampComboT > 0 ? Math.min(PTS.comboMax, G.rampCombo + 1) : 1;
     G.rampComboT = 6;
@@ -441,7 +492,8 @@ export function createGame(hooks = {}) {
     add('ramp', rv);
     if (G.multiball) add('ramp', PTS.rampMb);
     mission('ramp'); nova();
-    onFx('ramp', { ball: b, v: rv + (G.multiball ? PTS.rampMb : 0) });
+    if (G.rampCombo >= 2) hitStop(HIT_STOP.combo);
+    onFx('ramp', { ball: b, v: rv + (G.multiball ? PTS.rampMb : 0), combo: G.rampCombo });
     if (!G.missions.cur) {
       if (G.rampCombo >= 2) msg('RAMP COMBO', G.rampCombo + 'X  ' + fmt(rv));
       else { msg('RAMP', fmt(rv)); coach('ramp'); }
@@ -488,6 +540,7 @@ export function createGame(hooks = {}) {
       M.done[c.i] = true; M.made = (M.made || 0) + 1; M.need = 2;
       add('mission', def.award);
       msg(def.name, fmt(def.award), { big: true, flash: true });
+      hitStop(HIT_STOP.missionDone);
       onFx('missionDone', {});
       if (M.made >= NOVA_NEED) { G.novaLit = true; M.lit = false; msg('SUPERNOVA', 'IS LIT', { flash: true }); coach('novaLit'); }
     } else {
@@ -503,6 +556,8 @@ export function createGame(hooks = {}) {
   function onDrain(b) {
     delete G.orbitT[b.id];
     if (G.demo) { if (liveBalls() === 0) serve(true); return; }
+    const LC = G.lastChance;
+    if (LC.watch === b) { LC.watch = null; LC.on = false; tl('e', `${cs()}LCx`); }
     tl('e', `${cs()}D${Math.round(b.x)},${Math.round(b.y)}${G.saveT > 0 ? 's' : ''}`);
     const left = liveBalls();
     if (G.saveT > 0) {
@@ -528,13 +583,15 @@ export function createGame(hooks = {}) {
     let lost = null;
     const mc = G.missions.cur;
     if (mc) {
-      lost = MISSIONS[mc.i].name;
+      lost = G.tilted ? null : MISSIONS[mc.i].name;
       if (G.log.missions && G.log.missions.length < 60) G.log.missions.push([mc.i, 0, +G.time.toFixed(1)]);
       G.missions.cur = null; G.missions.need = 1; G.missions.rampsSince = 0;
     }
     const t0 = lost ? BONUS_LOST : 0;
     const skip = t0 + BONUS_COUNT;
-    G.bonus = { base, mult: G.mult, total: base * G.mult, t: 0, lost, t0, skip, end: skip + 0.7 };
+    // a tilted ball loses its bonus (the scoreboard says TILT instead)
+    G.bonus = G.tilted ? { base: 0, mult: 1, total: 0, t: 0, lost: null, t0: 0, skip: 1.2, end: 1.6, tilt: true }
+      : { base, mult: G.mult, total: base * G.mult, t: 0, lost, t0, skip, end: skip + 0.7 };
     G.phase = 'bonus';
     say({ bonus: G.bonus });
   }
@@ -547,6 +604,8 @@ export function createGame(hooks = {}) {
     G.mult = 1; G.lanes = [false, false, false]; G.combo = 0; G.rampCombo = 0; G.rampComboT = 0; G.ballOrbits = 0; G.ballRamps = 0;
     if (G.nova) { G.nova = false; G.missions.done = [false, false, false, false, false]; G.missions.next = 0; G.missions.lit = true; G.missions.made = 0; }
     G.multiball = false; G.superLit = false;
+    untilt();
+    G.lastChance.left = TUNING[G.diff].lc || 0; G.lastChance.on = false; G.lastChance.watch = null;
     if (G.shootAgain > 0) { G.shootAgain--; msg('SHOOT AGAIN', '', {}); }
     else G.ball++;
     if (G.ball > G.balls) { gameOver(); return; }
@@ -574,6 +633,71 @@ export function createGame(hooks = {}) {
   }
 
   // ---- the clock -----------------------------------------------------------------------------------
+  // ---- the feel pass (2026-12-23): hit-stop, the nudge and the tilt, the last chance ---------------------------------
+  /** Is a ball near the flippers (a freeze there would cost the player a flip)? */
+  function nearFlippers() { return world.balls.some((b) => !b.held && !b.onRamp && b.y > 840 && b.x < PL.x0 - 2); }
+  function hitStop(s) {
+    if (G.demo || nearFlippers()) return;
+    G.stopT = Math.max(G.stopT, s);
+  }
+  /** A nudge: (dx, dy) is the swipe's direction on the screen (dy < 0 = up). True when it bumped the table. */
+  function nudge(dx = 0, dy = -1) {
+    if (!world || G.demo || G.phase !== 'play' || G.tilted || G.nudgeT > 0) return false;
+    if (!world.balls.some((b) => !b.held && !b.onRamp && !world.onPlunger(b) && b.x < PL.x0 - 2)) return false;
+    G.nudgeT = NUDGE.every;
+    const l = Math.hypot(dx, dy) || 1;
+    let ux = dx / l, uy = dy / l;
+    if (uy > -0.5) { uy = -0.5; ux = Math.sign(ux || 1) * 0.866; }   // a nudge always has some lift
+    const LC = G.lastChance;
+    let save = false;
+    if (LC.on && LC.ball && world.balls.includes(LC.ball) && !LC.ball.held && LC.ball.y < 1068) {
+      // the last chance: the bump hops the ball up and onto a flipper (the side the swipe leans to, else the nearer)
+      const b = LC.ball;
+      const side = Math.abs(ux) > 0.3 ? Math.sign(ux) : (b.x < 279 ? -1 : 1);
+      // straight up first, clear of the flipper tips for a moment (it sits among them: 1.5 units to spare), then it
+      // drifts to the side and comes down on a flipper (tools/pinball-probes/lastchance.mjs: 98% land on one)
+      b.y -= 2; b.vy = -NUDGE.hopUp; b.vx = (279 - b.x) * 6;
+      b.ghost = Math.max(NUDGE.ghost, (b.y - 990) / NUDGE.hopUp + 0.02);   // until it is up above the tips
+      LC.drift = { ball: b, side, t: NUDGE.driftT };
+      LC.on = false; LC.hop = 0.45; save = true;
+      tl('e', `${cs()}LCn`);
+    } else world.nudge(ux * NUDGE.side, uy * NUDGE.up);   // uy is -0.5 or less: always a lift
+    G.log.nudges = (G.log.nudges || 0) + 1;
+    G.tiltLevel += 1;
+    let mark = '';
+    if (G.tiltLevel >= NUDGE.tilt) { tilt(); mark = 't'; }
+    else if (G.tiltLevel >= NUDGE.warn) { msg('WARNING', '', { flash: true }); mark = 'w'; onFx('warning', {}); }
+    tl('e', `${cs()}N${ux < -0.3 ? 'l' : ux > 0.3 ? 'r' : ''}${mark}`);
+    onFx('nudge', { dx: ux, dy: uy, save });
+    return true;
+  }
+  function tilt() {
+    G.tilted = true; G.log.tilts = (G.log.tilts || 0) + 1;
+    world.dead = true;
+    for (const f of world.flippers) { if (f.pressed) flipDone(f.id); f.pressed = false; }
+    G.saveT = 0; G.kickLit = false; G.serveQueue = 0;
+    G.lastChance.on = false;
+    msg('TILT', '', { big: true, long: true });
+    onFx('tilt', {});
+  }
+  function untilt() { G.tilted = false; G.tiltLevel = 0; if (world) world.dead = false; }
+  /** The last chance: the last ball in play heads into the gap between the flippers, no flipper touching it. */
+  function lastChanceCheck() {
+    const LC = G.lastChance;
+    if (LC.on || LC.left <= 0 || G.saveT > 0 || G.multiball || G.tilted || G.phase !== 'play' || liveBalls() !== 1 || G.held.length) return;
+    const b = world.balls[0];
+    // below y 1050 the ball is under the flipper tips: past saving
+    if (!b || b.held || b.onRamp || b.x > PL.x0 - 2 || b.vy < 120 || b.y < 900 || b.y > 1050) return;
+    const px = b.x + b.vx * (1022 - b.y) / b.vy;
+    if (Math.abs(px - 279) > 40) return;
+    if (!sureDrain(b)) return;
+    LC.on = true; LC.left--; LC.n++; LC.t = TUNING[G.diff].lcSecs; LC.ball = b; LC.watch = b;
+    G.log.lc = G.log.lc || [0, 0]; G.log.lc[0]++;
+    tl('e', `${cs()}LC`);
+    msg('NUDGE', '', { big: true, flash: true });
+    onFx('lastChance', { ball: b });
+  }
+
   function update(dt) {
     G.time += dt;
     if (G.tl && !G.demo && G.time >= G.tl.nextS) {
@@ -586,14 +710,33 @@ export function createGame(hooks = {}) {
     if (G.comboT > 0) G.comboT -= dt;
     if (G.rampComboT > 0) G.rampComboT -= dt;
     // the running mission's clock runs while a ball is in play
+    // the world's time this frame: the difficulty's pace, a hit-stop's freeze, a last chance's slow motion (2026-12-23)
+    if (G.nudgeT > 0) G.nudgeT -= dt;
+    if (G.tiltLevel > 0) G.tiltLevel = Math.max(0, G.tiltLevel - NUDGE.decay * dt);
+    const LC = G.lastChance;
+    if (!G.demo && world) lastChanceCheck();
+    // the moment ends when its time is up or the ball has sunk under the flipper tips
+    if (LC.on) { LC.t -= dt; if (LC.t <= 0 || !LC.ball || !world.balls.includes(LC.ball) || LC.ball.y > 1068) LC.on = false; }
+    if (LC.hop > 0) LC.hop -= dt;
+    if (LC.drift) { LC.drift.t -= dt * G.pace * G.fxK; if (LC.drift.t <= 0) { LC.drift.ball.vx = LC.drift.side * NUDGE.hopSide; LC.drift = null; } }
+    if (LC.watch && world.balls.includes(LC.watch) && LC.watch.y < 820) {
+      // back in play: the last chance saved it
+      LC.watch = null; G.log.lc[1]++; tl('e', `${cs()}LCs`); onFx('lcSave', {});
+    }
+    const slowTo = LC.on ? NUDGE.slow : LC.hop > 0 ? 0.45 : 1;
+    G.fxK += (slowTo - G.fxK) * Math.min(1, dt * (slowTo < G.fxK ? 45 : 7));
+    let wk = G.pace * G.fxK;
+    if (G.stopT > 0) { G.stopT -= dt; wk = 0; }
+    G.worldK = wk;
+    const wdt = dt * wk;
     const mc = G.missions.cur;
-    if (mc && G.phase === 'play' && world.balls.some((b) => !b.held && !world.onPlunger(b))) { mc.t -= dt; if (mc.t <= 0) endMission(false); }
+    if (mc && G.phase === 'play' && world.balls.some((b) => !b.held && !world.onPlunger(b))) { mc.t -= wdt; if (mc.t <= 0) endMission(false); }
     if (world.comet) world.comet.speedK = (G.missions.cur && MISSIONS[G.missions.cur.i].id === 'comet') ? 1.9 : G.nova ? 1.5 : 1;
     // balls on the wire ramp
     for (let i = G.rides.length - 1; i >= 0; i--) {
       const r = G.rides[i];
       if (!world.balls.includes(r.ball)) { G.rides.splice(i, 1); continue; }
-      r.s += T.ramp.speed * dt;
+      r.s += T.ramp.speed * wdt;
       const p = rampAt(Math.min(r.s, RAMP_LEN));
       r.ball.x = p.x; r.ball.y = p.y;
       if (r.s >= RAMP_LEN) {
@@ -654,7 +797,7 @@ export function createGame(hooks = {}) {
     G.award = scoopAward();   // what the scoop gives next (render.js)
     if (G.demo) robot(dt);
     // the flippers keep working while the bonus counts (2026-12-17, Matt: "the flippers freeze for a second or two")
-    if (G.phase !== 'over') world.step(dt);
+    if (G.phase !== 'over' && wdt > 0) world.step(wdt);
   }
 
   // ---- the robot (attract demo; the probes) ------------------------------------------------------
@@ -702,13 +845,16 @@ export function createGame(hooks = {}) {
     G.rides = []; G.ramps = 0; G.rampCombo = 0; G.rampComboT = 0; G.comets = 0;
     G.missions = { done: [false, false, false, false, false], lit: true, next: 0, cur: null, rampsSince: 0, need: 2, made: 0 };
     G.novaLit = false; G.nova = false;
-    G.log = { go: [], drains: [], saves: 0, kicks: 0, locks: 0, mb: 0, jp: [], skill: 0, sj: 0, eb: 0, flips: 0, ballScore: [], out: {}, search: 0, esc: 0 };
+    G.pace = demo ? 1 : (tn.pace || 1); G.stopT = 0; G.fxK = 1; G.worldK = G.pace; G.nudgeT = 0;
+    G.lastChance = { on: false, n: 0, left: demo ? 0 : (tn.lc || 0), t: 0, ball: null, watch: null, hop: 0 };
+    G.log = { go: [], drains: [], saves: 0, kicks: 0, locks: 0, mb: 0, jp: [], skill: 0, sj: 0, eb: 0, flips: 0, ballScore: [], out: {}, search: 0, esc: 0, nudges: 0, tilts: 0, lc: [0, 0] };
     newWorld(tn.gravity, tn.flip);
+    untilt();
     serve(!!demo);
   }
 
   Object.assign(G, {
-    update, reset, summary, goals, scoopAward,
+    update, reset, summary, goals, scoopAward, nudge,
     start(diff) { reset(diff, false); },
     attract() { reset('medium', true); },
     /** A flipper button. Lane change: each press moves the lit top lanes one step that way. */
@@ -718,6 +864,7 @@ export function createGame(hooks = {}) {
       if (on && G.phase === 'bonus' && G.bonus && G.bonus.t < G.bonus.skip) G.bonus.t = G.bonus.skip;
       const f = world.flipper(side);
       if (!f) return;
+      if (G.tilted) { if (f.pressed) { flipDone(side); f.pressed = false; } return; }   // TILT: the flippers are dead
       if (!on && f.pressed) flipDone(side);
       if (on && !f.pressed) {
         G.log.flips++;
@@ -752,6 +899,8 @@ export function createGame(hooks = {}) {
         mb: L.mb, jp: L.jp.slice(0, 100), sj: L.sj, skill: L.skill, eb: L.eb, flips: L.flips, loops: G.loops,
         bumpers: G.bumperHits, ballScore: L.ballScore, out: L.out, search: L.search, esc: L.esc,
         ramps: G.ramps, comets: G.comets, nova: L.nova || 0,
+        // rules v3 (2026-12-23): nudges, tilts, last chances [given, saved]
+        nudges: L.nudges || 0, tilts: L.tilts || 0, lc: L.lc || [0, 0],
         // every mission tried: [mission, 1 made / 0 missed / -1 still running, time]
         missions: (L.missions || []).slice(0, 60).concat(G.missions.cur ? [[G.missions.cur.i, -1, +G.time.toFixed(1)]] : []),
         tl: G.tl ? { f: G.tl.f, e: G.tl.e, s: G.tl.s, cut: { ...G.tl.cut } } : null,

@@ -41,9 +41,22 @@ export function createRenderer(canvas) {
   for (const k of Object.keys(COLORS)) glow[k] = glowSprite(COLORS[k]);
   const sparks = [];
   const pops = [];
+  const rings = [];
+  // a ball's trail: a ring buffer of its last TRAIL places, made once per ball (no per-frame allocation)
+  const TRAIL = 9;
   const trails = new Map();
   let flashT = 0, flashC = COLORS.white;
   let lastL = {};
+  // the feel pass (2026-12-23): screen shake, the nudge's jolt (a damped spring), light shows, flipper hit flashes
+  let shakeA = 0, shakeT = 0;
+  const jolt = { x: 0, y: 0, vx: 0, vy: 0 };
+  let show = null;                    // { kind, c, t, dur, x, y }
+  const flipFlash = { L: 0, R: 0 };
+  let reduceFx = false;
+  let vignette = null;
+  // every insert's place in the chase (its angle round the table's middle) and its distance from it, worked out once
+  const insOrder = new Map();
+  T.inserts.slice().sort((a, b) => Math.atan2(a.y - 700, a.x - 279) - Math.atan2(b.y - 700, b.x - 279)).forEach((ins, i) => insOrder.set(ins.id, i));
 
   function resize(cssW, cssH, ratio) {
     dpr = Math.min(ratio || 1, 2.5);
@@ -56,6 +69,13 @@ export function createRenderer(canvas) {
     paintStatic(bg.getContext('2d'));
     rampLayer = makeCanvas(canvas.width, canvas.height);
     paintRamp(rampLayer.getContext('2d'));
+    // the last chance's spotlight: the table dims round a clear circle over the flippers (made once per size)
+    vignette = makeCanvas(canvas.width, canvas.height);
+    const vg = vignette.getContext('2d');
+    vg.setTransform(scale, 0, 0, scale, 0, 0);
+    const gr = vg.createRadialGradient(279, 985, 90, 279, 985, 620);
+    gr.addColorStop(0, 'rgba(2,2,12,0)'); gr.addColorStop(0.35, 'rgba(2,2,12,0.45)'); gr.addColorStop(1, 'rgba(2,2,12,0.82)');
+    vg.fillStyle = gr; vg.fillRect(-20, -20, W + 40, H + 40);
   }
   let rampLayer = null;
 
@@ -351,6 +371,8 @@ export function createRenderer(canvas) {
       T.inserts.forEach((ins, i) => { L[ins.id] = Math.max(0, Math.sin(t * 4 - i * 0.55)) > 0.6 ? 1 : 0; });
       return L;
     }
+    L._c = {};
+    if (G.tilted) return L;   // TILT: every light goes out
     for (const m of [2, 3, 4, 5, 6]) L['mult' + m] = G.mult >= m ? 1 : 0;
     L.shootAgain = G.shootAgain > 0 ? 1 : 0;
     L.save = G.saveT > 0 ? blink(G.saveT < 2 ? 5 : 1.5) : 0;
@@ -361,7 +383,6 @@ export function createRenderer(canvas) {
     // the scoop's arrow shows WHAT it gives, by colour and by its blink (2026-12-21: it blinked the same for five
     // things): lock magenta, mission gold, extra ball red, supernova and super jackpot fast amber/gold
     const aw = G.award || null;
-    L._c = {};
     if (aw) { L._c.scoopArrow = { lock: 'magenta', mission: 'gold', extra: 'red', nova: 'amber', super: 'gold' }[aw]; }
     L.scoopArrow = aw ? blink(aw === 'super' || aw === 'nova' ? 5 : aw === 'lock' ? 3 : 1.5) : G.flash.scoopArrow ? 1 : 0;
     L.mission = G.novaLit ? blink(6) : aw === 'mission' ? blink(1.5) : M.cur ? 1 : 0;
@@ -387,15 +408,45 @@ export function createRenderer(canvas) {
     G.lanes.forEach((on, i) => { L['topL' + i] = on ? 1 : 0; });
     if (G.skillOn) L['topL' + G.skillLane] = blink(5);
     L.inLL = G.flash.inLL ? 1 : 0; L.inRL = G.flash.inRL ? 1 : 0; L.outRL = G.flash.outRL ? 1 : 0;
+    if (show) lightShow(L);
     return L;
+  }
+  /** A light show over the inserts (2026-12-23): a chase round the table, a ring out from a point, a sweep up the
+   *  table, or a strobe, in the show's colour. Reduced motion: a steady glow instead. */
+  function lightShow(L) {
+    const k = show.t / show.dur;
+    for (const ins of T.inserts) {
+      let v = 0;
+      if (reduceFx) v = 0.7;
+      else if (show.kind === 'chase') v = Math.sin(show.t * 16 - insOrder.get(ins.id) * 0.8) > 0.5 ? 1 : 0;
+      else if (show.kind === 'radial') { const d = Math.hypot(ins.x - show.x, ins.y - show.y), f = (k * 2 % 1) * 900; v = Math.abs(d - f) < 80 ? 1 : 0; }
+      else if (show.kind === 'sweep') { const f = H + 80 - k * (H + 160); v = Math.abs(ins.y - f) < 90 ? 1 : 0; }
+      else if (show.kind === 'strobe') v = Math.floor(show.t * 12) % 2 ? 1 : 0.15;
+      if (v > (L[ins.id] || 0) * 0.9) { L[ins.id] = v; if (v > 0) L._c[ins.id] = show.c; }
+    }
   }
 
   // ---- the live layer -----------------------------------------------------------------------------
   function frame(G, t, dt) {
     if (!bg) return;
+    // shake and jolt: the whole picture moves a few units (2026-12-23); never under reduced motion beyond a unit
+    if (show) { show.t += dt; if (show.t >= show.dur) show = null; }
+    let ox = 0, oy = 0;
+    if (shakeT > 0) {
+      shakeT -= dt;
+      const a = shakeA * Math.max(0, shakeT) / 0.35;
+      ox += Math.sin(t * 91) * a; oy += Math.cos(t * 73) * a * 0.8;
+    }
+    if (dt > 0) {
+      // the jolt is a spring: pushed out by a nudge, it settles back in about a quarter of a second
+      jolt.vx += (-jolt.x * 900 - jolt.vx * 34) * dt; jolt.vy += (-jolt.y * 900 - jolt.vy * 34) * dt;
+      jolt.x += jolt.vx * dt; jolt.y += jolt.vy * dt;
+    }
+    ox += jolt.x; oy += jolt.y;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(bg, 0, 0);
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (ox || oy) { ctx.fillStyle = '#05050d'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.drawImage(bg, ox * scale, oy * scale);
+    ctx.setTransform(scale, 0, 0, scale, ox * scale, oy * scale);
     const L = lightsOf(G, t);
     lastL = L;
     // a big moment's flash is drawn UNDER the ball and the flippers, and softer (2026-12-21: it greyed the whole
@@ -430,10 +481,39 @@ export function createRenderer(canvas) {
     drawTargets(G);
     drawBumpers(G, t);
     drawSlingFlash(G);
+    // TILT: the lights go out (the ball, the flippers, and the plunger stay bright)
+    if (G.tilted) { ctx.fillStyle = 'rgba(0,0,8,0.55)'; ctx.fillRect(0, 0, W, H); }
     drawPlunger(G);
-    drawFlippers(G);
+    const LC = G.lastChance;
+    const lcOn = !G.demo && LC && (LC.on || LC.hop > 0);
+    if (lcOn) {
+      // the last chance: the table dims round the flippers (a spotlight), and chevrons below them climb: swipe up
+      ctx.setTransform(1, 0, 0, 1, ox * scale, oy * scale);
+      ctx.globalAlpha = LC.on ? 1 : Math.max(0, LC.hop / 0.45);
+      ctx.drawImage(vignette, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.setTransform(scale, 0, 0, scale, ox * scale, oy * scale);
+      if (LC.on) {
+        const k = reduceFx ? 0.5 : (t * 2.4) % 1;
+        for (let i = 0; i < 3; i++) {
+          const y = 1090 - i * 14, a = reduceFx ? 0.85 : Math.max(0, Math.sin((k + i / 3) * Math.PI));
+          for (const x of [200, 358]) {
+            ctx.beginPath(); ctx.moveTo(x - 22, y + 6); ctx.lineTo(x, y - 6); ctx.lineTo(x + 22, y + 6);
+            ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = `rgba(40,230,255,${0.3 + 0.7 * a})`; ctx.stroke();
+          }
+        }
+      }
+    }
+    drawFlippers(G, dt);
     drawComet(G, t);
     drawBalls(G, dt, false);
+    if (lcOn && LC.ball && G.world.balls.includes(LC.ball)) {
+      // a glow round the ball in danger
+      const b = LC.ball, gs = 110 + (reduceFx ? 0 : 20 * Math.sin(t * 14));
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7;
+      ctx.drawImage(glow.cyan, b.x - gs / 2, b.y - gs / 2, gs, gs);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
     if (rampLayer) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(rampLayer, 0, 0); ctx.setTransform(scale, 0, 0, scale, 0, 0); }
     drawBalls(G, dt, true);
     if (G.nova) {
@@ -443,7 +523,21 @@ export function createRenderer(canvas) {
       ctx.globalCompositeOperation = 'source-over';
     }
     drawSparks(dt);
+    drawRings(dt);
     drawPops(dt);
+  }
+  function drawRings(dt) {
+    if (!rings.length) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      r.t += dt;
+      if (r.t >= r.life) { rings.splice(i, 1); continue; }
+      const k = r.t / r.life, rad = r.r0 + (r.r1 - r.r0) * (1 - (1 - k) * (1 - k));
+      ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, 7);
+      ctx.lineWidth = r.w * (1 - k) + 1; ctx.strokeStyle = rgba(r.c, 0.85 * (1 - k)); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
   }
   function label(ins, lit) {
     const small = ins.kind === 'oval';
@@ -571,9 +665,11 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#ffd23c'; ctx.fillRect(x0 - 2, yOf(p) - 3, w + 4, 6);
     }
   }
-  function drawFlippers(G) {
+  function drawFlippers(G, dt = 0) {
     if (!G.world) return;
     for (const f of G.world.flippers) {
+      const fl = flipFlash[f.id] > 0 ? flipFlash[f.id] / 0.14 : 0;
+      if (flipFlash[f.id] > 0) flipFlash[f.id] -= dt;
       ctx.save();
       ctx.translate(f.x, f.y);
       ctx.rotate(f.ang);
@@ -590,6 +686,13 @@ export function createRenderer(canvas) {
       const lg = ctx.createLinearGradient(0, -r0, 0, r0);
       lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#e4e7ef'); lg.addColorStop(1, '#a9b0c2');
       ctx.fillStyle = lg; ctx.fill();
+      if (fl > 0) {
+        // a hard flip lights the rubber (2026-12-23)
+        flipperPath(L, r0 + 1.5, r1 + 1.5, be); ctx.lineWidth = 3; ctx.strokeStyle = `rgba(255,255,255,${0.9 * fl})`; ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6 * fl;
+        ctx.drawImage(glow.cyan, L * 0.5 - 70, -40, 140, 80);
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
       // pivot cap
       const pg = ctx.createRadialGradient(-2, -2, 0, 0, 0, 6);
       pg.addColorStop(0, '#ffffff'); pg.addColorStop(1, '#6d768b');
@@ -617,17 +720,26 @@ export function createRenderer(canvas) {
         continue;
       }
       let tr = trails.get(b.id);
-      if (!tr) { tr = []; trails.set(b.id, tr); }
-      tr.push([b.x, b.y]); if (tr.length > 6) tr.shift();
+      if (!tr) { tr = { p: new Float32Array(TRAIL * 2), n: 0, i: 0 }; trails.set(b.id, tr); }
+      if (dt > 0) { tr.p[tr.i * 2] = b.x; tr.p[tr.i * 2 + 1] = b.y; tr.i = (tr.i + 1) % TRAIL; tr.n = Math.min(TRAIL, tr.n + 1); }
       const sp = Math.hypot(b.vx, b.vy);
-      if (sp > 1500 && !b.held && tr.length > 2) {
-        // a short streak behind a fast ball
-        ctx.beginPath(); ctx.moveTo(tr[0][0], tr[0][1]);
-        for (let i = 1; i < tr.length; i++) ctx.lineTo(tr[i][0], tr[i][1]);
+      if (sp > 1100 && !b.held && tr.n > 3) {
+        // a glowing streak behind a fast ball (2026-12-23: brighter and longer, coloured in multiball and Supernova)
+        const c = G.nova ? COLORS.amber : G.multiball ? COLORS.magenta : [150, 215, 255];
+        const a = Math.min(1, (sp - 1100) / 1600);
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.lineWidth = BALL_R * 1.1; ctx.strokeStyle = 'rgba(150,215,255,0.10)'; ctx.stroke();
-        ctx.lineWidth = BALL_R * 0.45; ctx.strokeStyle = 'rgba(220,240,255,0.16)'; ctx.stroke();
-      }
+        for (let pass = 0; pass < 2; pass++) {
+          ctx.beginPath();
+          for (let j = 0; j < tr.n; j++) {
+            const k = (tr.i - tr.n + j + TRAIL * 2) % TRAIL;
+            if (j === 0) ctx.moveTo(tr.p[k * 2], tr.p[k * 2 + 1]); else ctx.lineTo(tr.p[k * 2], tr.p[k * 2 + 1]);
+          }
+          ctx.lineTo(b.x, b.y);
+          ctx.lineWidth = pass ? BALL_R * 0.5 : BALL_R * 1.3;
+          ctx.strokeStyle = pass ? `rgba(240,248,255,${0.32 * a})` : rgba(c, 0.2 * a);
+          ctx.stroke();
+        }
+      } else if (tr.n > 3 && sp < 700) tr.n = Math.min(tr.n, 2);
       if (b.held) continue;
       // shadow
       ctx.beginPath(); ctx.ellipse(b.x + 4, b.y + 6, BALL_R, BALL_R * 0.85, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
@@ -692,6 +804,16 @@ export function createRenderer(canvas) {
     },
     pop(x, y, text, c = COLORS.white, size = 15) { pops.push({ x, y, text, c, size, t: 0.9 }); if (pops.length > 12) pops.shift(); },
     flash(color = 'white', s = 0.5) { flashT = s; flashC = COLORS[color] || COLORS.white; },
+    /** Screen shake, `a` table units at its peak (reduced motion: none). */
+    shake(a) { if (reduceFx) return; shakeA = Math.max(shakeA * Math.max(0, shakeT) / 0.35, a); shakeT = 0.35; },
+    /** The nudge's jolt: the table art kicks `a` units in (dx, dy) and springs back (reduced motion: 1 unit). */
+    jolt(dx, dy, a = 7) { const k = reduceFx ? 1 : a; jolt.vx += dx * k * 34; jolt.vy += dy * k * 34; },
+    /** A light show over the inserts: kind chase | radial | sweep | strobe, colour name, seconds, (x, y) for radial. */
+    show(kind, color, dur, x = 279, y = 640) { show = { kind, c: color, t: 0, dur: reduceFx ? dur * 0.6 : dur, x, y }; },
+    /** An expanding ring at a big hit. */
+    ring(x, y, color = 'white', r1 = 120, life = 0.5, w = 8) { rings.push({ x, y, r0: 14, r1, t: 0, life, c: COLORS[color] || COLORS.white, w }); if (rings.length > 10) rings.shift(); },
+    flipHit(id) { flipFlash[id] = 0.14; },
+    set reduce(v) { reduceFx = !!v; },
     COLORS,
   };
 }
