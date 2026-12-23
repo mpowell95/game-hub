@@ -32,8 +32,9 @@ function loadSettings() {
   const s = readJSON(SETTINGS_KEY) || {};
   return { difficulty: DIFFS.includes(s.difficulty) ? s.difficulty : 'medium', helped: !!s.helped, coached: Math.max(0, s.coached | 0) };
 }
-/** Coaching lines show in a device's first COACH_GAMES games (2026-12-21, Matt: "#3 probably makes sense"). */
-const COACH_GAMES = 5;
+/** Coaching lines showed in a device's first 5 games (2026-12-22, Matt: "#3 probably makes sense"); OFF from 2026-12-23
+ *  (Matt: "really did not like the popups"). 0 = never shown. The game still names each moment (game.js coach()). */
+const COACH_GAMES = 0;
 const COACH_MS = 3200;
 function saveSettings(s) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (err) { console.error('[pinball] settings save failed', err); }
