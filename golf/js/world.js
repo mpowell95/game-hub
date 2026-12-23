@@ -9,20 +9,20 @@
 // bearing it plays at (holes.js `holeToWorld` / `worldToHole`). `courseMap` turns the map into each
 // hole's own frame at load (tee at [0, 5], +y toward the green), so EVERY rule in the engine runs
 // exactly as on a designed hole: the lie, the trees, the slope, the run-out, the putt. Only three
-// things are the course's: the picture (one map, painted once, north up), the camera (it scrolls
+// things are the course's: the picture (one map, painted once, hole 1 up), the camera (it scrolls
 // over the whole map) and the ground (one height grid, read through the frame).
 //
 // A ball that lands on another hole is played from there: that hole's grass, sand and trees are in
 // this hole's surfaces too. Another hole's green plays as fringe (it is not this hole's green).
 
-import { treesOf, worldToHole, decodeTerrain, grassReader } from './holes.js';
+import { treesOf, pointInPoly, worldToHole, decodeTerrain, grassReader } from './holes.js';
 
 /** Build a course's map and a hole factory.
  *  `M` = { bounds, greens: [{n, poly}], surfaces: [{kind, poly} | {kind, of}], decor, terrain, trees? }
  *  (`of` = an index into `greens`: a `fringe` is that green's collar, a `green` the green itself).
  *  Returns `{ map, hole(spec) }`; `map` is a hole-shaped object of the whole map (what render.js
  *  paints), `hole` makes one playable hole. */
-export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
+export function courseMap(M, { treeTypes, belts, collar, slopeFrom, turn = null }) {
   const greens = M.greens.map((g) => g.poly);
   const collars = M.greens.map((g) => (g.n ? collar(g.poly) : null));
   const surfaces0 = M.surfaces.map((s) => (s.of == null ? s
@@ -40,6 +40,7 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
     n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces, greens: M.greens,
     treeTypes, trees: unpackTrees(M.trees, treeTypes), treeBelts: belts, decor: M.decor, terrain, deepAt, grass, grassAt,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
   };
+  const shown = turn ? turnedMap(map, turn, () => allTrees()) : map;
   let mapTrees = null;
   const allTrees = () => mapTrees || (mapTrees = treesOf(map));
 
@@ -61,7 +62,7 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
       minY: Math.floor(Math.min(...corners.map((p) => p[1]))), maxY: Math.ceil(Math.max(...corners.map((p) => p[1]))),
     };
     const h = {
-      n, par, cardYards, route, tee: [0, 5], pin: [...pins[0]], pins, bounds, view, frame, map, bigMap: true,
+      n, par, cardYards, route, tee: [0, 5], pin: [...pins[0]], pins, bounds, view, frame: turn ? turnedFrame(frame, turn.phi) : frame, map: shown, bigMap: true,
       // The deep woods, read through this hole's frame (holes.js surfaceAt / treesOf, render.js).
       deepAt: deepAt ? (x, y) => { const s = Math.sin(frame.phi); const c = Math.cos(frame.phi); const yy = y - 5; return deepAt(frame.e0 + x * c + yy * s, frame.n0 - x * s + yy * c); } : null,
       grassAt: grassAt ? (x, y, under) => { const s = Math.sin(frame.phi); const c = Math.cos(frame.phi); const yy = y - 5; return grassAt(frame.e0 + x * c + yy * s, frame.n0 - x * s + yy * c, under); } : null,
@@ -105,7 +106,53 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
     });
     return h;
   }
-  return { map, hole };
+  return { map: shown, hole };
+}
+
+/** HOLE 1 GOES UP THE SCREEN (2026-12-23, Matt: "I want the course oriented so that it's like I'm on the tee box of the
+ *  first hole" ... "Yes, turn the other courses' maps too"). `turn` = { phi, bounds }: the finished north-up map is
+ *  shown turned by hole 1's bearing `phi`, in the box `bounds` of the turned map (`water`: whole ponds its box had cut). ONLY THE PICTURE AND THE CAMERA TURN:
+ *  `hole` still builds every hole from the north-up data through its own frame, so each lie, tree, slope, and shot is the
+ *  number it always was (golf/js/test.js section 30). Ground past the north-up map's own box is deep woods.
+ *  Heritage CC needs none of this: its builder turned the data itself. */
+export function turnPoint(p, phi) {
+  const s = Math.sin(phi); const c = Math.cos(phi);
+  return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+}
+function turnedFrame(f, phi) {
+  const [e0, n0] = turnPoint([f.e0, f.n0], phi);
+  let p = f.phi - phi;
+  while (p > Math.PI) p -= 2 * Math.PI;
+  while (p <= -Math.PI) p += 2 * Math.PI;
+  return { e0, n0, phi: p };
+}
+function turnedMap(m, { phi, bounds, water = [] }, trees) {
+  const s = Math.sin(phi); const c = Math.cos(phi);
+  const TP = (poly) => poly.map((p) => turnPoint(p, phi));
+  const back = (x, y) => [x * c + y * s, -x * s + y * c];
+  const b0 = m.bounds;
+  const off = (e, n) => e < b0.minX || e > b0.maxX || n < b0.minY || n > b0.maxY;
+  // A pond the box had cut is shown whole, in its own place in the paint order; one wholly past the box goes underneath.
+  const near = (p, q) => Math.abs(p[0] - q[0]) < 0.05 && Math.abs(p[1] - q[1]) < 0.05;
+  const cut = (poly) => water.find((w) => poly.filter((p) => w.some((q) => near(p, q))).length > 2);
+  const src = m.surfaces.map((q) => { const w = q.kind === 'water' && cut(q.poly); return w ? { ...q, poly: w } : q; });
+  const surfaces = water.filter((w) => !src.some((q) => q.poly === w)).map((poly) => ({ kind: 'water', poly })).concat(src);
+  const pools = water.map((poly) => ({ poly, x0: Math.min(...poly.map((p) => p[0])), x1: Math.max(...poly.map((p) => p[0])), y0: Math.min(...poly.map((p) => p[1])), y1: Math.max(...poly.map((p) => p[1])) }));
+  const wet = (e, n) => pools.some((w) => e >= w.x0 && e <= w.x1 && n >= w.y0 && n <= w.y1 && pointInPoly([e, n], w.poly));
+  const out = {
+    ...m, bounds, dataBounds: b0, treeBelts: [],
+    surfaces: surfaces.map((q) => ({ ...q, poly: TP(q.poly) })),
+    greens: m.greens.map((g) => ({ ...g, poly: TP(g.poly) })),
+    decor: m.decor.map((d) => (d.poly ? { ...d, poly: TP(d.poly) } : d)),
+    grass: m.grass && m.grass.map((g) => ({ ...g, loops: g.loops.map(TP) })),
+    // The height grid stays north up and is read through a frame that only turns (holes.js `holeToWorld` takes 5 off y).
+    terrain: { ...m.terrain, f: { e0: 5 * s, n0: 5 * c, phi } },
+    deepAt: (x, y) => { const [e, n] = back(x, y); return off(e, n) ? !wet(e, n) : !!(m.deepAt && m.deepAt(e, n)); },
+    grassAt: m.grassAt ? (x, y, under) => { const [e, n] = back(x, y); return m.grassAt(e, n, under); } : null,
+  };
+  let mine = null;
+  Object.defineProperty(out, 'trees', { enumerable: true, get() { return mine || (mine = trees().map((t) => { const [x, y] = turnPoint([t.x, t.y], phi); return { ...t, x, y }; })); } });
+  return out;
 }
 
 /** A real course's REAL TREES (2026-12-23, Heritage CC, from the laser scan; tools/build-heritage.mjs packs them):

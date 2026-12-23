@@ -3170,7 +3170,7 @@ class GolfGame {
     // as x10 mph. An approximation of the game's own scale, not a measurement.
     const mph = Math.round(w.speed * WIND_MPH_PER_UNIT);
     this.el.wind.textContent = `${mph} ${t('mph')}`;
-    // On a course map the screen is north up, so the hole's own directions turn by its bearing.
+    // On a course map the screen is the map, so the hole's own directions turn by its bearing.
     // A wind that ROUNDS to 0 mph is drawn calm (2026-12-04, the screen test-play agent: Pine Valley 2
     // showed an arrow with "0 mph").
     this.el.windarrow.innerHTML = windArrow((w.bearing + (this.cam ? this.cam.phi || 0 : 0)) * (180 / Math.PI), !(mph > 0));

@@ -4167,7 +4167,7 @@ console.log('\n-- 26. ISLAND HOLES: an ocean base, beaches and islands (2026-09-
     JSON.stringify(makeHole(plain)) === JSON.stringify(makeHole({ ...plain, beach: 0, islands: [] })));
 }
 
-console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, scroll to any hole) --');
+console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: scroll to any hole) --');
 {
   const RN = await import('./render.js');
   const BAY = COURSES.find((c) => c.id === 'bayclub');
@@ -4188,8 +4188,10 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   ok(`...and stands at the same height (${H.terrainHeight(a, seen[0], seen[1]).toFixed(2)} vs ${H.terrainHeight(b, b.pin[0], b.pin[1]).toFixed(2)})`,
     Math.abs(H.terrainHeight(a, seen[0], seen[1]) - H.terrainHeight(b, b.pin[0], b.pin[1])) < 1e-6);
   ok('every Bay Club hole shares ONE map', BAY.holes.every((hh) => hh.map === BAY.holes[0].map));
+  // A hole's real bearing: its frame is turned so hole 1 goes up the screen (2026-12-23), so add the turn back.
+  const compass = (i) => BAY.holes[i].frame.phi + BAY.holes[0].map.terrain.f.phi;
   ok('holes 3, 4 and 5 play east, south and south (as the real course lies)',
-    Math.abs(BAY.holes[2].frame.phi - Math.PI / 2) < 0.2 && Math.abs(BAY.holes[3].frame.phi) > 2.6 && Math.abs(BAY.holes[4].frame.phi) > 2.3);
+    Math.cos(compass(2) - Math.PI / 2) > 0.98 && Math.cos(compass(3)) < -0.85 && Math.cos(compass(4)) < -0.66);
   // The camera: unturned it is exactly the old projection; turned, up the hole points the hole's way.
   const flat = RN.makeCamera(COURSES.find((c) => !REAL_COURSES.has(c.id)).holes[0], 400, 800);
   flat.x = 10; flat.y = 200;
@@ -4198,10 +4200,11 @@ console.log('\n-- 27. A COURSE ON ONE REAL MAP (2026-12-03, Bay Club: north up, 
   const c3 = RN.makeCamera(BAY.holes[2], 400, 800);
   c3.x = 0; c3.y = 50;
   const ahead = c3.scr(0, 80);
-  ok(`on hole 3 (plays east) up the hole is RIGHT on screen (${ahead.map((v) => v.toFixed(0))})`, ahead[0] > 200 + 100 && Math.abs(ahead[1] - 400) < 20);
+  const goes = (cam, i, q) => { const f = BAY.holes[i].frame.phi; return Math.abs(q[0] - 200 - Math.sin(f) * 30 * cam.ppy) < 1e-6 && Math.abs(q[1] - 400 + Math.cos(f) * 30 * cam.ppy) < 1e-6; };
+  ok(`on hole 3 up the hole points the hole's own way on the turned map: right and down (${ahead.map((v) => v.toFixed(0))})`, goes(c3, 2, ahead) && ahead[0] > 250 && ahead[1] > 420);
   const c4 = RN.makeCamera(BAY.holes[3], 400, 800);
   c4.x = 0; c4.y = 50;
-  ok('on hole 4 (plays south) up the hole is DOWN the screen', c4.scr(0, 80)[1] > 400 + 100);
+  ok('...and on hole 4', goes(c4, 3, c4.scr(0, 80)));
   // The clamp keeps the view on the map: asked to look far past its edge, it stops at the edge.
   c3.x = 0; c3.y = -2000; c3.clamp();
   const [ce, cn] = H.holeToWorld(BAY.holes[2].frame, c3.x, c3.y);
@@ -4657,7 +4660,37 @@ console.log('\n-- a cart path bounces like pavement --');
 // HERITAGE CC IS A TRUE CLONE (2026-12-23, Matt: "I want it to be a true clone of the course"): every tree from the laser
 // scan, the map turned so hole 1 plays straight up ("like I'm on the tee box of the first hole").
 {
-  console.log('\n-- 17. HERITAGE CC, THE TRUE CLONE (2026-12-23) --');
+  console.log('\n-- 30. HOLE 1 GOES UP THE SCREEN ON EVERY REAL COURSE (2026-12-23, "Yes, turn the other courses\' maps too") --');
+{
+  const W0 = await import('./world.js');
+  for (const id of ['bayclub', 'freshpond', 'worcester', 'heritage']) {
+    const c = COURSES.find((k) => k.id === id); const map = c.holes[0].map; const b = map.bounds;
+    ok(`${c.name}: hole 1 plays straight up the map`, Math.abs(c.holes[0].frame.phi) < 0.02, String(c.holes[0].frame.phi));
+    if (!map.dataBounds) continue;   // Heritage's builder turned the data itself
+    // The picture (the map) and the play (each hole) read the same ground, tree for tree.
+    let bad = 0; let n = 0; let dz = 0; let dg = 0;
+    const rnd = H.mulberry32(3);
+    for (const h of c.holes) for (let i = 0; i < 250; i++) {
+      const p = [(rnd() - 0.5) * 120, rnd() * h.pin[1]]; const [x, y] = H.holeToWorld(h.frame, p[0], p[1]);
+      const k = H.surfaceAt(h, p[0], p[1]); const m = H.surfaceAt(map, x, y); n++;
+      if (k !== m && !(k === 'fringe' && m === 'green')) bad++;
+      dz = Math.max(dz, Math.abs(H.terrainHeight(h, p[0], p[1]) - H.terrainHeight(map, x, y)));
+      const g = H.terrainGrade(h, p[0], p[1]); const q = H.terrainGrade(map, x, y);
+      dg = Math.max(dg, Math.abs(Math.hypot(g[0], g[1]) - Math.hypot(q[0], q[1])));
+    }
+    ok(`${c.name}: the turned picture shows the ground the ball lies on (${n} points)`, bad === 0 && dz < 1e-6 && dg < 1e-9, `${bad} differ, height ${dz}, grade ${dg}`);
+    const A = H.treesOf(c.holes[0]); const B = H.treesOf(map);
+    ok(`${c.name}: every tree is drawn where it stands (${A.length})`, A.length === B.length && A.every((t, i) => { const [x, y] = H.holeToWorld(c.holes[0].frame, t.x, t.y); return Math.hypot(x - B[i].x, y - B[i].y) < 1e-6; }));
+    ok(`${c.name}: every tee, line, and green is inside the turned map`, c.holes.every((h) => [h.tee, ...h.route, ...h.green.poly].every((q) => { const [x, y] = H.holeToWorld(h.frame, q[0], q[1]); return x > b.minX + 40 && x < b.maxX - 40 && y > b.minY + 40 && y < b.maxY - 40; })));
+  }
+  const q = W0.turnPoint([Math.sin(0.7), Math.cos(0.7)], 0.7);
+  ok('turnPoint sends a bearing of phi straight up', Math.abs(q[0]) < 1e-12 && Math.abs(q[1] - 1) < 1e-12);
+  // Fresh Pond's reservoir is whole past the old map's edge: water, not woods.
+  const FP = COURSES.find((k) => k.id === 'freshpond').holes[0].map;
+  ok('Fresh Pond: the pond runs on past the north-up map\'s edge', FP.surfaces.some((k) => k.kind === 'water' && k.poly.some((p) => p[0] > FP.bounds.maxX)));
+}
+
+console.log('\n-- 17. HERITAGE CC, THE TRUE CLONE (2026-12-23) --');
   const HE = COURSES.find((c) => c.id === 'heritage'); const map = HE.holes[0].map; const trees = H.treesOf(map);
   ok(`the trees are the scan's: thousands, none grown by rule (${trees.length})`, trees.length > 2500 && !(map.treeBelts || []).length);
   const hs = trees.filter((t) => t.type !== 2).map((t) => t.h).sort((a, b) => a - b); const mid = hs[hs.length >> 1];

@@ -9,7 +9,7 @@ export const WORCESTER_CARD = {
   name: 'Worcester CC',
   theme: 'pine',
   blurbKey: 'blurb_worcester',
-  v: '90fd03630fb8',   // the course files this scorecard belongs with (worcester.js `V`)
+  v: '7a29e11bb1c5',   // the course files this scorecard belongs with (worcester.js `V`)
   holes: [
     { n: 1, par: 4, cardYards: 360.1, view: {"minX":-69,"maxX":69,"minY":-55,"maxY":424} },
     { n: 2, par: 5, cardYards: 513.4, view: {"minX":-67,"maxX":67,"minY":-55,"maxY":579} },

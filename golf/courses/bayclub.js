@@ -17,7 +17,7 @@
 // ONE MAP (2026-12-03, Matt: "can we make it like the real course? so you could even scroll over to
 // different holes"): every shape below is in yards EAST (x) and NORTH (y) of one point, written once;
 // each hole is a FRAME on it (`frame`: its tee on the map and its bearing). golf/js/world.js turns
-// the map into each hole's own frame at load, and the screen shows it north up.
+// the map into each hole's own frame at load, and the screen shows it with hole 1 up (`turn`).
 //
 // GENERATED NUMBERS BELOW: long polygon lists, one per mapped shape.
 
@@ -58,7 +58,7 @@ const collar = (g) => {
 if (MAP_HASH !== "ac833c1c8e48" || GROUND_HASH !== "eb808ed06a4f") throw new Error('[golf] Bay Club: a part of the course is out of date');
 
 const MAP = courseMap({ bounds: BOUNDS, greens: GREENS, surfaces: SURFACES, decor: DECOR, terrain: TERRAIN, deep: DEEP, grass: GRASS, trees: TREES },
-  { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 9100), collar, slopeFrom });
+  { treeTypes: TREE_TYPES, belts: woods(BOUNDS, 9100), collar, slopeFrom, turn: {"phi":-0.629559,"bounds":{"minX":-310,"maxX":1590,"minY":-940,"maxY":1000},"water":[]} });   // hole 1 up the screen
 
 // -------------------------------------------------------------------- hole 1 ----
 // Par 4, 339.6 yd from the Blue tee (scorecard 345). Plays at 324 deg (0 = north).
@@ -308,4 +308,4 @@ export const BAY_CLUB = {
 export default BAY_CLUB;
 
 /** This file's own content hash (before this line); bayclub-card.js names the one it expects. */
-export const V = 'f788fc1a2ab0';
+export const V = 'a4baa3b90dfd';

@@ -619,7 +619,7 @@ export function validateHole(hole) {
     if (!(t.step > 0) || !(t.cols >= 2) || !(t.rows >= 2) || !t.z || t.z.length !== t.cols * t.rows || ![...t.z].every(Number.isFinite)) at('terrain is not a whole height grid');
     else {
       // A hole on a course map (world.js) reads the MAP's grid, so it must cover the map.
-      const cb = t.f ? (hole.map && hole.map.bounds) || {} : hole.bounds;
+      const cb = t.f ? (hole.map && (hole.map.dataBounds || hole.map.bounds)) || {} : hole.bounds;
       if (t.x0 > cb.minX + 0.01 || t.y0 > cb.minY + 0.01 || t.x0 + (t.cols - 1) * t.step < cb.maxX - 0.01 || t.y0 + (t.rows - 1) * t.step < cb.maxY - 0.01) at('terrain does not cover bounds');
     }
   }
