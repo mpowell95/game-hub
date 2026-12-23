@@ -38,7 +38,7 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
   const grassAt = grassReader(grass);
   const map = {
     n: 0, isMap: true, bigMap: true, base: 'trees', bounds: M.bounds, surfaces, greens: M.greens,
-    treeTypes, trees: M.trees || [], treeBelts: belts, decor: M.decor, terrain, deepAt, grass, grassAt,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
+    treeTypes, trees: unpackTrees(M.trees, treeTypes), treeBelts: belts, decor: M.decor, terrain, deepAt, grass, grassAt,   // `trees`: hand-placed, on the map (Fresh Pond's rough)
   };
   let mapTrees = null;
   const allTrees = () => mapTrees || (mapTrees = treesOf(map));
@@ -51,7 +51,7 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
     const hs = surfaces.map((s) => {
       if (s.of === gi && s.kind === 'green') return { kind: 'green', poly: 'green' };
       if (s.kind === 'green') return { kind: 'fringe', poly: TP(s.poly) };   // another hole's green
-      return { kind: s.kind, poly: TP(s.poly) };
+      return { ...s, poly: TP(s.poly) };   // with a roof's colour, or that it is a parking lot
     });
     // The hole's box: the whole map, turned into this frame (the camera keeps to the map itself).
     const b = M.bounds;
@@ -106,6 +106,24 @@ export function courseMap(M, { treeTypes, belts, collar, slopeFrom }) {
     return h;
   }
   return { map, hole };
+}
+
+/** A real course's REAL TREES (2026-12-23, Heritage CC, from the laser scan; tools/build-heritage.mjs packs them):
+ *  `{ x0, y0, u, p }`, 7 characters a tree: x (2), y (2) in `u` yards, crown radius (1) in 0.2 yd, height (1) in
+ *  0.75 yd, type (1). Unpacked to the game's tree: `s` scales the type's crown and trunk, `h` is its own height.
+ *  A plain list (the other courses) is handed back as it is. */
+export function unpackTrees(T, treeTypes) {
+  if (!T || !T.p) return T || [];
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const at = {}; for (let i = 0; i < 64; i++) at[A[i]] = i;
+  const out = [];
+  for (let i = 0; i + 7 <= T.p.length; i += 7) {
+    const c = (k) => at[T.p[i + k]];
+    const type = +T.p[i + 6];
+    out.push({ x: T.x0 + (c(0) * 64 + c(1)) * T.u, y: T.y0 + (c(2) * 64 + c(3)) * T.u, type,
+      s: (c(4) * 0.2) / treeTypes[type].canopy, h: c(5) * 0.75 });
+  }
+  return out;
 }
 
 /** THE DEEP WOODS (2026-12-03): `{x0, y0, step, cols, rows, runs}` from the course file (rows of

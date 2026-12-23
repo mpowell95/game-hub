@@ -9,7 +9,7 @@ export const BAY_CLUB_CARD = {
   name: 'Bay Club',
   theme: 'pine',
   blurbKey: 'blurb_bayclub',
-  v: '8e8a31f9d1d6',   // the course files this scorecard belongs with (bayclub.js `V`)
+  v: 'f788fc1a2ab0',   // the course files this scorecard belongs with (bayclub.js `V`)
   holes: [
     { n: 1, par: 4, cardYards: 339.6, view: {"minX":-111,"maxX":71,"minY":-55,"maxY":378} },
     { n: 2, par: 4, cardYards: 401.5, view: {"minX":-65,"maxX":85,"minY":-55,"maxY":464} },

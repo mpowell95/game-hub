@@ -18,9 +18,12 @@ import { courseMap } from '../js/world.js';
 import { MAP_HASH, BOUNDS, GREENS, SURFACES, DECOR, TREES, DEEP, GRASS } from './worcester-map.js';
 import { GROUND_HASH, TERRAIN } from './worcester-ground.js';
 
+// looks = how the trees are DRAWN, never what stops a ball (2026-12-23, Matt: "Are we using different styles of trees
+// for different courses? To match the real landscape?"):
+// central Massachusetts hardwoods with white pine and hemlock (MassWildlife, Oak - Hemlock - White Pine Forest; no survey of the club's own trees was found).
 const TREE_TYPES = [
-  { name: 'oak', trunk: 1.0, canopy: 8.0, height: 13 },     // the hardwoods that line every hole
-  { name: 'pine', trunk: 0.6, canopy: 4.5, height: 18 },
+  { name: 'oak', trunk: 1.0, canopy: 8.0, height: 13, looks: [['oak', 4], ['maple', 3], ['beech', 1], ['birch', 1]] },     // the hardwoods that line every hole
+  { name: 'pine', trunk: 0.6, canopy: 4.5, height: 18, deepShare: 0.15, looks: [['whitepine', 3], ['hemlock', 1]] },
   { name: 'shrub', shape: 'bush', trunk: 0.5, canopy: 1.8, height: 2.4 },   // the grass types' bushes (2026-12-03): a low shot is stopped, a lofted one clears
 ];
 
@@ -297,4 +300,4 @@ export const WORCESTER = {
 export default WORCESTER;
 
 /** This file's own content hash (before this line); worcester-card.js names the one it expects. */
-export const V = '7eb52c8b7b93';
+export const V = '90fd03630fb8';

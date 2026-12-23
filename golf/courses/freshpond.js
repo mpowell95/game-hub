@@ -18,9 +18,12 @@ import { courseMap } from '../js/world.js';
 import { MAP_HASH, BOUNDS, GREENS, SURFACES, DECOR, TREES, DEEP, GRASS } from './freshpond-map.js';
 import { GROUND_HASH, TERRAIN } from './freshpond-ground.js';
 
+// looks = how the trees are DRAWN, never what stops a ball (2026-12-23, Matt: "Are we using different styles of trees
+// for different courses? To match the real landscape?"):
+// what the reservation's own survey found (Fresh Pond Master Plan, part VI: maples, oaks, elms, willows, beech, birch; white pine and hemlock groves).
 const TREE_TYPES = [
-  { name: 'oak', trunk: 1.0, canopy: 8.0, height: 13 },     // the hardwoods that line every hole
-  { name: 'pine', trunk: 0.6, canopy: 4.5, height: 18 },
+  { name: 'oak', trunk: 1.0, canopy: 8.0, height: 13, looks: [['oak', 4], ['maple', 4], ['elm', 1], ['willow', 1], ['beech', 1], ['birch', 1]] },     // the hardwoods that line every hole
+  { name: 'pine', trunk: 0.6, canopy: 4.5, height: 18, deepShare: 0.1, looks: [['whitepine', 3], ['hemlock', 1]] },
   { name: 'shrub', shape: 'bush', trunk: 0.5, canopy: 1.8, height: 2.4 },   // the grass types' bushes (2026-12-03): a low shot is stopped, a lofted one clears
 ];
 
@@ -180,4 +183,4 @@ export const FRESH_POND = {
 export default FRESH_POND;
 
 /** This file's own content hash (before this line); freshpond-card.js names the one it expects. */
-export const V = '4436783975e4';
+export const V = 'd5dd68610536';

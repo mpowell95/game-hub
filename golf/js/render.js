@@ -350,7 +350,66 @@ export const TREE_FILL = {
   mossoak: ['#7a8a6a', '#4a5640'],
   cattails: ['#6f8a4a', '#445630', '#7a5230'],
   reeds: ['#8a9a5a', '#56623a'],
+  // New England (2026-12-23); how they are drawn is TREE_LOOKS.
+  whitepine: ['#2a6052', '#163a30'],
+  pitchpine: ['#47542a', '#262e14'],
+  hemlock: ['#1b3a28', '#0b1c12'],
+  cedar: ['#24463a', '#10241c'],
 };
+
+/** TREE LOOKS (2026-12-23, Matt: "Are we using different styles of trees for different courses? To match the
+ *  real landscape?"). A tree type may carry `looks: [['oak', 5], ['maple', 3]]`: each tree then takes ONE of
+ *  them, by weight, from a hash of its own place on the map (`treeLook`), and a tree's own `look` wins. Only
+ *  the PAINT changes: trunk, canopy, and height (what stops the ball) are the type's. A look is told apart by
+ *  SHAPE and LIGHTNESS, never hue alone (Matt is red/green colourblind). This table is used ONLY through
+ *  `looks` / `look` (or a type named for one of the four new species), so a designed course's `oak` or `maple`
+ *  is drawn exactly as before. */
+export const TREE_LOOKS = {
+  oak: { shape: 'oakcrown', fill: '#4f7f2a', rim: '#2c4c18' },        // broad, lumpy, mid-dark
+  maple: { shape: 'maplecrown', fill: '#6f9e40', rim: '#41601f' },    // round and lighter
+  beech: { shape: 'beechcrown', fill: '#5a8a58', rim: '#345236' },    // smooth, oval, grey-green
+  birch: { shape: 'birchcrown', fill: '#9dbc66', rim: '#5c7634' },    // lightest, small clumps, white bark
+  willow: { shape: 'willow', fill: '#8fb258', rim: '#546e2e' },       // drooping, light
+  whitepine: { shape: 'startuft', fill: '#2a6052', rim: '#163a30' },  // blue-green feathery star
+  pitchpine: { shape: 'ragged', fill: '#47542a', rim: '#262e14' },    // dark, ragged
+  hemlock: { shape: 'tiers', fill: '#1b3a28', rim: '#0b1c12' },       // very dark, layered
+  cedar: { shape: 'spire', fill: '#24463a', rim: '#10241c' },         // narrow, dark
+  spruce: { shape: 'spikes', fill: '#336454', rim: '#183a30' },       // many short points
+  pine: { shape: 'fir', fill: '#27582e', rim: '#12301a' },
+};
+/** The four looks that are also new species names (a type or a hand-placed tree may simply BE one). */
+const NEW_SPECIES = ['whitepine', 'pitchpine', 'hemlock', 'cedar'];
+const CONIFERS = new Set(['pine', 'whitepine', 'pitchpine', 'hemlock', 'cedar', 'spruce']);
+
+/** `a` taken `k` of the way to `b`, as a hex colour. */
+function mixHex(a, b, k) {
+  const na = parseInt(a.slice(1), 16); const nb = parseInt(b.slice(1), 16);
+  return '#' + [16, 8, 0].map((sh) => Math.round(((na >> sh) & 255) * (1 - k) + ((nb >> sh) & 255) * k).toString(16).padStart(2, '0')).join('');
+}
+/** A stable 0..1 from a place on the map (quarter-yard steps), never Math.random. */
+function placeHash(x, y, salt = 0) {
+  return mulberry32(((Math.round(x * 4) * 73856093) ^ (Math.round(y * 4) * 19349663) ^ (salt * 83492791)) >>> 0)();
+}
+function pickWeighted(looks, u) {
+  let total = 0;
+  for (const [, wgt] of looks) total += wgt;
+  let left = u * total;
+  for (const [name, wgt] of looks) { left -= wgt; if (left < 0) return name; }
+  return looks[looks.length - 1][0];
+}
+/** The look of tree `t` of `type`, or null to draw it as its type always has. `wx, wy` are the tree's place
+ *  on the MAP (a hole on a course map turns it back with `holeToWorld`), so every tile, the overview, and
+ *  the thumbnails agree. */
+export function treeLook(type, t, wx, wy) {
+  if (t.look) return t.look;
+  if (type.looks && type.looks.length) return pickWeighted(type.looks, placeHash(wx, wy));
+  return NEW_SPECIES.includes(type.name) ? type.name : null;
+}
+function lookPaint(name, pal) {
+  if (TREE_LOOKS[name]) return TREE_LOOKS[name];
+  const [fill, rim] = TREE_FILL[name] || [pal.treeCanopy, pal.treeRim];
+  return { shape: 'canopy', fill, rim };
+}
 
 /** The paint colour for every surface kind, in one theme. Exported since 2026-09-05: the HUD's
  *  lie tile paints the surface itself and must use the same colour the ground is drawn in. */
@@ -724,6 +783,48 @@ export function treeShapes(px, py, r, shape) {
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; out.push([px + Math.cos(a) * r * 0.55, py + Math.sin(a) * r * 0.55, r * 0.26]); }
       return out;
     }
+    // THE NEW ENGLAND LOOKS (2026-12-23, TREE_LOOKS). Every circle inside `r`.
+    case 'oakcrown':
+      // Broad and lumpy: a core and seven uneven lumps round it.
+      return [[px, py, r * 0.68], ...[[0.1, 0.36], [1.0, 0.3], [1.9, 0.35], [2.75, 0.29], [3.6, 0.36], [4.5, 0.3], [5.45, 0.34]]
+        .map(([a, k]) => [px + Math.cos(a) * r * (0.99 - k), py + Math.sin(a) * r * (0.99 - k), r * k])];
+    case 'maplecrown':
+      // Round: one disc, barely scalloped.
+      return [[px, py, r * 0.92], ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => { const a = i / 10 * Math.PI * 2; return [px + Math.cos(a) * r * 0.76, py + Math.sin(a) * r * 0.76, r * 0.23]; })];
+    case 'beechcrown':
+      // A smooth oval lying across.
+      return [[px - r * 0.2, py, r * 0.78], [px + r * 0.2, py, r * 0.78]];
+    case 'birchcrown':
+      // Small separate clumps with light between them.
+      return [[px, py, r * 0.3], ...[[-1.9, 0.33], [-0.4, 0.29], [1.0, 0.34], [2.4, 0.3], [3.6, 0.27]]
+        .map(([a, k]) => [px + Math.cos(a) * r * (0.98 - k), py + Math.sin(a) * r * (0.98 - k), r * k])];
+    case 'startuft': {
+      // A star of long feathery boughs.
+      const out = [[px, py, r * 0.4]];
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 - Math.PI / 2; const c = Math.cos(a); const s = Math.sin(a);
+        out.push([px + c * r * 0.5, py + s * r * 0.5, r * 0.22], [px + c * r * 0.76, py + s * r * 0.76, r * 0.15], [px + c * r * 0.91, py + s * r * 0.91, r * 0.08]);
+      }
+      return out;
+    }
+    case 'ragged':
+      // Uneven tufts, none of them the middle of anything.
+      return [[px - r * 0.12, py - r * 0.05, r * 0.46], [px + r * 0.42, py - r * 0.38, r * 0.27], [px - r * 0.55, py + r * 0.2, r * 0.3],
+        [px + r * 0.3, py + r * 0.36, r * 0.34], [px - r * 0.3, py - r * 0.55, r * 0.21], [px + r * 0.66, py + r * 0.06, r * 0.2]];
+    case 'tiers': {
+      // A broad saw edge of small points: the fir's layers, painted by `treeAccent`.
+      const out = [[px, py, r * 0.68]];
+      for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2; out.push([px + Math.cos(a) * r * 0.66, py + Math.sin(a) * r * 0.66, r * 0.2], [px + Math.cos(a) * r * 0.87, py + Math.sin(a) * r * 0.87, r * 0.1]); }
+      return out;
+    }
+    case 'spikes': {
+      const out = [[px, py, r * 0.6]];
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 - Math.PI / 2; out.push([px + Math.cos(a) * r * 0.62, py + Math.sin(a) * r * 0.62, r * 0.2], [px + Math.cos(a) * r * 0.84, py + Math.sin(a) * r * 0.84, r * 0.12]); }
+      return out;
+    }
+    case 'spire':
+      // Narrow, near round, pointed at the top.
+      return [[px, py + r * 0.14, r * 0.66], [px, py - r * 0.32, r * 0.46], [px, py - r * 0.68, r * 0.25]];
     case 'blossom':
     case 'canopy':
     default:
@@ -836,6 +937,55 @@ export function treeAccent(ctx, shape, px, py, r, fill, rim, rnd, accent) {
         const a = rnd() * Math.PI * 2; const d = Math.sqrt(rnd()) * r * 0.75;
         ctx.beginPath(); ctx.arc(px + Math.cos(a) * d, py + Math.sin(a) * d, dr, 0, Math.PI * 2); ctx.fill();
       }
+      break;
+    }
+    case 'birchcrown': {
+      // White bark showing through the middle: a few short pale flecks.
+      ctx.strokeStyle = '#f4f2e6'; ctx.lineWidth = Math.max(0.7, r * 0.09); ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) { const a = rnd() * Math.PI * 2; const d = rnd() * r * 0.26; const x = px + Math.cos(a) * d; const y = py + Math.sin(a) * d; ctx.moveTo(x, y); ctx.lineTo(x + r * 0.03, y - r * 0.13); }
+      ctx.stroke();
+      break;
+    }
+    case 'startuft': {
+      // A pale rib down each bough, and needles off it.
+      ctx.strokeStyle = tintOf(fill, 1.7); ctx.lineWidth = Math.max(0.6, r * 0.06); ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 - Math.PI / 2; const c = Math.cos(a); const sn = Math.sin(a);
+        ctx.moveTo(px, py); ctx.lineTo(px + c * r * 0.84, py + sn * r * 0.84);
+        for (const d of [0.42, 0.64]) for (const side of [-0.55, 0.55]) { ctx.moveTo(px + c * r * d, py + sn * r * d); ctx.lineTo(px + c * r * d + Math.cos(a + side) * r * 0.2, py + sn * r * d + Math.sin(a + side) * r * 0.2); }
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'ragged': {
+      // Stiff dark needles sticking out past the tufts.
+      ctx.strokeStyle = rim; ctx.lineWidth = Math.max(0.6, r * 0.07); ctx.lineCap = 'butt';
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + rnd() * 0.4; const d = r * (0.45 + rnd() * 0.25); ctx.moveTo(px + Math.cos(a) * d, py + Math.sin(a) * d); ctx.lineTo(px + Math.cos(a + 0.2) * r * 0.97, py + Math.sin(a + 0.2) * r * 0.97); }
+      ctx.stroke();
+      ctx.fillStyle = tintOf(fill, 1.45);
+      for (let i = 0; i < 6; i++) { const a = rnd() * Math.PI * 2; const d = rnd() * r * 0.5; ctx.beginPath(); ctx.arc(px + Math.cos(a) * d, py + Math.sin(a) * d, r * 0.09, 0, Math.PI * 2); ctx.fill(); }
+      break;
+    }
+    case 'tiers':
+    case 'spikes':
+    case 'spire': {
+      // Layers: smaller star tiers, each lighter, climbing toward the light (upper left).
+      const points = shape === 'spire' ? 7 : shape === 'tiers' ? 9 : 8;
+      const tiers = shape === 'spire' ? [[0.42, 1.5]] : [[0.66, 1.35], [0.34, 1.7]];
+      const turn = rnd() * 0.7;
+      tiers.forEach(([k, light], n) => {
+        const ox = px - r * 0.06 * (n + 1); const oy = py - r * (shape === 'spire' ? 0.3 : 0.06) * (n + 1);
+        ctx.fillStyle = tintOf(fill, light); ctx.beginPath();
+        for (let i = 0; i < points * 2; i++) {
+          const a = (i / (points * 2)) * Math.PI * 2 + turn + n * 0.35; const d = r * k * (i % 2 ? 0.5 : 1);
+          const x = ox + Math.cos(a) * d; const y = oy + Math.sin(a) * d;
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.closePath(); ctx.fill();
+      });
       break;
     }
     case 'willow': {
@@ -1231,6 +1381,82 @@ function shadeOf(t) {
   return cv;
 }
 
+/** BUILDINGS, PARKING LOTS, AND ROADS (2026-12-23, Matt: "I want it to be a true clone of the course"). All
+ *  opt-in: an `oob` surface with `roof: '#rrggbb'` is a building, one with `lot: true` is a car park, and a
+ *  `decor` piece of kind 'road' is asphalt. Without them nothing is drawn differently. */
+const ASPHALT = '#85888a';
+const ASPHALT_EDGE = '#a6a9aa';
+
+/** The way a building lies: of its own edges' directions, the one whose box round it is smallest, turned
+ *  to run along the box's LONG side. Returns { ux, uy, cx, cy } (unit ridge direction, box centre). */
+export function roofAxis(pts) {
+  let best = null;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]; const b = pts[(i + 1) % pts.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) continue;
+    const ux = (b[0] - a[0]) / len; const uy = (b[1] - a[1]) / len;
+    let u0 = Infinity; let u1 = -Infinity; let v0 = Infinity; let v1 = -Infinity;
+    for (const [x, y] of pts) {
+      const u = x * ux + y * uy; const v = y * ux - x * uy;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const area = (u1 - u0) * (v1 - v0);
+    if (best && area >= best.area - 1e-6) continue;
+    const um = (u0 + u1) / 2; const vm = (v0 + v1) / 2;
+    const long = u1 - u0 >= v1 - v0;
+    best = { area, cx: um * ux - vm * uy, cy: um * uy + vm * ux, ux: long ? ux : -uy, uy: long ? uy : ux };
+  }
+  return best;
+}
+
+/** One building from above: its shadow on the ground to the lower right (the trees' sun is upper left), a
+ *  lighter and a darker half either side of the ridge, and a thin dark outline. */
+function drawRoof(ctx, poly, roof, toPx) {
+  const pts = poly.map((p) => toPx(p[0], p[1]));
+  const trace = (dx = 0, dy = 0) => { ctx.beginPath(); pts.forEach(([x, y], i) => { if (i) ctx.lineTo(x + dx, y + dy); else ctx.moveTo(x + dx, y + dy); }); ctx.closePath(); };
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.11)';
+  for (const d of [2.2, 1.6, 1]) { trace(d * MAP_PPY * 0.8, d * MAP_PPY); ctx.fill(); }   // three faint steps: soft
+  trace(); ctx.fillStyle = tintOf(roof, 0.8); ctx.fill();
+  const axis = roofAxis(pts);
+  if (axis) {
+    const { ux, uy, cx, cy } = axis;
+    let nx = -uy; let ny = ux;
+    if (nx + ny > 0) { nx = -nx; ny = -ny; }   // the lit half faces up and left
+    const R = 4000;
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = tintOf(roof, 1.18);
+    ctx.beginPath();
+    ctx.moveTo(cx - ux * R, cy - uy * R); ctx.lineTo(cx + ux * R, cy + uy * R);
+    ctx.lineTo(cx + ux * R + nx * R, cy + uy * R + ny * R); ctx.lineTo(cx - ux * R + nx * R, cy - uy * R + ny * R);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = tintOf(roof, 1.45); ctx.lineWidth = Math.max(1, MAP_PPY * 0.45);
+    ctx.beginPath(); ctx.moveTo(cx - ux * R, cy - uy * R); ctx.lineTo(cx + ux * R, cy + uy * R); ctx.stroke();
+    ctx.restore();
+  }
+  trace(); ctx.strokeStyle = tintOf(roof, 0.4); ctx.lineWidth = Math.max(1, MAP_PPY * 0.45); ctx.stroke();
+  ctx.restore();
+}
+
+/** Road pieces as ONE shape (every piece wound the same way, then filled and hair-stroked together), so
+ *  the quads of a road meet with no seam and overlapping ones do not cancel. */
+function drawRoads(ctx, pieces, toPx) {
+  if (!pieces.length) return;
+  ctx.save();
+  ctx.beginPath();
+  for (const poly of pieces) {
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) { const a = poly[i]; const b = poly[(i + 1) % poly.length]; area += a[0] * b[1] - b[0] * a[1]; }
+    const pts = area < 0 ? [...poly].reverse() : poly;
+    pts.forEach((p, i) => { const [x, y] = toPx(p[0], p[1]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.closePath();
+  }
+  ctx.fillStyle = ASPHALT; ctx.fill();
+  ctx.strokeStyle = ASPHALT; ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.restore();
+}
+
 /** Rasterise a whole hole. Returns { canvas, ppy, minX, minY, w, h }. */
 const DECOR_BOX = new WeakMap();
 export function buildMap(hole, theme, win = null) {
@@ -1306,9 +1532,18 @@ export function buildMap(hole, theme, win = null) {
     ctx.restore();
   }
 
+  const buildings = [];
   for (const s of hole.surfaces) {
     const poly = polyOf(s, hole);
     if (big && !near(bboxOf(poly))) continue;
+    if (s.kind === 'oob' && s.roof) { buildings.push([poly, s.roof]); continue; }   // painted below, over the ground
+    if (s.kind === 'oob' && s.lot) {
+      ctx.save();
+      tracePoly(ctx, poly, toPx); ctx.fillStyle = ASPHALT; ctx.fill(); ctx.clip();
+      tracePoly(ctx, poly, toPx); ctx.strokeStyle = ASPHALT_EDGE; ctx.lineWidth = MAP_PPY * 1.4; ctx.stroke();
+      ctx.restore();
+      continue;
+    }
     ctx.save();
     tracePoly(ctx, poly, toPx);
     ctx.fillStyle = FILL[s.kind] || pal.heavyRough;
@@ -1472,7 +1707,10 @@ export function buildMap(hole, theme, win = null) {
   // `{at, kind, rot}` entry is a SPRITE (bench/sign/flagpole, 2026-09-22) - a few yards across,
   // drawn here so it sits on top of the ground and (below) under the trees, exactly like the real
   // world: a bench under a tree's shade reads wrong if the tree is painted first.
+  const roads = (hole.decor || []).filter((d) => d.kind === 'road' && d.poly && (!big || near(bboxOf(d.poly))));
+  drawRoads(ctx, roads.map((d) => d.poly), toPx);
   for (const d of hole.decor || []) {
+    if (d.kind === 'road' && d.poly) continue;
     // On a big map only the paths near this picture (Bay Club has 1,500 path pieces).
     if (big && d.poly) { let bb = DECOR_BOX.get(d); if (!bb) DECOR_BOX.set(d, bb = bboxOf(d.poly)); if (!near(bb)) continue; }
     if (d.kind === 'flowerbed') { paintWildflowers(ctx, d, toPx, MAP_PPY); continue; }
@@ -1492,6 +1730,7 @@ export function buildMap(hole, theme, win = null) {
   // from the top left, so a slope the ball will feel is a slope the player can see. One pixel per
   // terrain node, scaled up smoothed; the wood is its own layer above it.
   if (hole.terrain) paintTerrainShade(ctx, hole, toPx);
+  for (const [poly, roof] of buildings) drawRoof(ctx, poly, roof, toPx);   // a roof is flat colour: no hillshade on it
 
   // THE SLOPE READ IS NOT IN THE MAP ANY MORE. It is drawn per frame, at screen resolution, by
   // `drawSlope` below - see its header for why a raster at MAP_PPY could not carry it.
@@ -1531,8 +1770,11 @@ export function buildMap(hole, theme, win = null) {
       const rr = (shape === 'cactus' ? Math.max(type.trunk * 1.5, 1.2) : type.canopy) * (t.s || 1) * MAP_PPY;
       const [tx, ty] = toPx(t.x, t.y);
       const th = t.h != null ? t.h : type.height;   // a hand-placed tree's own height, if it has one
+      // A REAL tree (`crown`, Heritage CC) is ~27 yd tall: its full shadow lay 25 yd off as an oval of its own on the
+      // fairway. Kept near enough to touch its crown.
+      const near1 = type.crown ? Math.min(1, (type.canopy * (t.s || 1) * 1.7) / th) : 1;
       sc.beginPath();
-      sc.ellipse(tx - th * SHADOW_LEN * MAP_PPY, ty + th * SHADOW_DROP * MAP_PPY,
+      sc.ellipse(tx - th * SHADOW_LEN * near1 * MAP_PPY, ty + th * SHADOW_DROP * near1 * MAP_PPY,
         rr * SHADOW_RX, rr * SHADOW_RY, 0, 0, Math.PI * 2);
       sc.fill();
     }
@@ -1594,17 +1836,36 @@ export function buildMap(hole, theme, win = null) {
         crowns.push([px, py, (4.4 + r() * 1.8) * (coarse ? 2.2 : 1) * MAP_PPY, r(), r()]);
       }
     }
+    // With `looks` on the first tree type the wood takes their colours, and a later type with a `deepShare`
+    // (a pine) has that share of the crowns; without, every crown is the oak it always was.
     const [fill, rim] = TREE_FILL.oak || [pal.treeCanopy, pal.treeRim];
+    const types = hole.treeTypes || [];
+    const mix = types[0] && types[0].looks ? types : null;
+    // In STANDS, not crown by crown: the kind is picked for a 32 yd patch (each crown's place nudged, so the
+    // edges are ragged), and its colour only half taken, or the wood reads as confetti.
+    const stands = new Map();
+    const paintOf = (px, py, a, d) => {
+      if (!mix) return null;
+      const cx = Math.floor((px / MAP_PPY + b.minX + (a - 0.5) * 18) / 32); const cy = Math.floor((b.maxY - py / MAP_PPY + (d - 0.5) * 18) / 32);
+      let u = placeHash(cx, cy, 1);
+      let type = mix[0];
+      for (let i = 1; i < mix.length; i++) { if (mix[i].deepShare > 0 && (u -= mix[i].deepShare) < 0) { type = mix[i]; break; } }
+      const name = type.looks ? pickWeighted(type.looks, placeHash(cx, cy, 2)) : type.name;
+      let v = stands.get(name);
+      if (!v) { const q = lookPaint(name, pal); stands.set(name, v = { fill: mixHex(fill, q.fill, 0.55), rim: mixHex(rim, q.rim, 0.55) }); }
+      return v;
+    };
+    const paints = crowns.map((c) => paintOf(c[0], c[1], c[3], c[4]));
     const key = Math.max(1.2, MAP_PPY * 0.75);
-    tctx.fillStyle = tintOf(rim, 0.45);
-    for (const [px, py, rr] of crowns) { tctx.beginPath(); tctx.arc(px, py, rr + key, 0, Math.PI * 2); tctx.fill(); }
-    tctx.fillStyle = fill;
-    for (const [px, py, rr] of crowns) { tctx.beginPath(); tctx.arc(px, py, rr, 0, Math.PI * 2); tctx.fill(); }
-    const hi = tintOf(fill, 1.35); const lo = tintOf(fill, 0.82);
-    for (const [px, py, rr, a, d] of crowns) {
-      tctx.fillStyle = a < 0.55 ? hi : lo;
+    const tints = new Map();
+    const tint = (hex, f) => { const k = hex + f; let v = tints.get(k); if (!v) tints.set(k, v = tintOf(hex, f)); return v; };
+    crowns.forEach(([px, py, rr], i) => { tctx.fillStyle = tint(paints[i] ? paints[i].rim : rim, 0.45); tctx.beginPath(); tctx.arc(px, py, rr + key, 0, Math.PI * 2); tctx.fill(); });
+    crowns.forEach(([px, py, rr], i) => { tctx.fillStyle = paints[i] ? paints[i].fill : fill; tctx.beginPath(); tctx.arc(px, py, rr, 0, Math.PI * 2); tctx.fill(); });
+    crowns.forEach(([px, py, rr, a, d], i) => {
+      const body = paints[i] ? paints[i].fill : fill;
+      tctx.fillStyle = a < 0.55 ? tint(body, mix ? 1.2 : 1.35) : tint(body, 0.82);
       tctx.beginPath(); tctx.arc(px - rr * 0.25 + (a - 0.5) * rr * 0.6, py - rr * 0.25 + (d - 0.5) * rr * 0.6, rr * (0.3 + d * 0.15), 0, Math.PI * 2); tctx.fill();
-    }
+    });
   }
   // SHAPE resolution, per section 3: the catalogue's own `shape` field decides the silhouette; a
   // course table written before the catalogue existed (no `shape` at all) falls back to the same
@@ -1612,39 +1873,44 @@ export function buildMap(hole, theme, win = null) {
   // existing course changes by one pixel.
   const stand = nearTrees.map((t) => {
     const type = hole.treeTypes[t.type];
-    const shape = type.shape || (type.name === 'saguaro' ? 'cactus' : 'canopy');
+    let shape = type.shape || (type.name === 'saguaro' ? 'cactus' : 'canopy');
     const cactus = shape === 'cactus';
+    let [fill, rim, accent] = TREE_FILL[type.name] || [pal.treeCanopy, pal.treeRim];
+    let lit = 1.35;   // how much lighter its sunlit clumps are
+    if (!cactus) {
+      const look = t.look || type.looks || NEW_SPECIES.includes(type.name)
+        ? treeLook(type, t, ...(hole.frame ? holeToWorld(hole.frame, t.x, t.y) : [t.x, t.y])) : null;
+      if (look) { ({ shape, fill, rim } = lookPaint(look, pal)); accent = undefined; lit = 1.2; }
+    }
     const [px, py] = toPx(t.x, t.y);
     // `t.s` is the tree's own size (holes.js's `treeScale`), so a wood is mature specimens with
     // younger trees between them rather than one crown stamped three hundred times. `treeHit` reads
     // the SAME multiple - what is painted is what stops the ball.
     const r = (cactus ? Math.max(type.trunk * 1.5, 1.2) : type.canopy) * (t.s || 1) * MAP_PPY;
-    return { t, type, shape, cactus, px, py, r, shapes: treeShapes(px, py, r, shape) };
+    return { t, type, shape, cactus, fill, rim, accent, lit, px, py, r, shapes: treeShapes(px, py, r, shape) };
   });
   // Shapes whose silhouette is already the whole read (a bare trunk, a chain of log circles, a
   // rock baseline `treeAccent` repaints entirely) skip the leafy clump pass - it would sprinkle
   // canopy-coloured spots onto a trunk or a stone, which is not what any of them are.
-  const LEAFY = new Set(['canopy', 'fir', 'willow', 'cypress', 'bush', 'blossom', 'acacia', 'windbent', 'mangrove', 'pricklypear']);
+  const LEAFY = new Set(['canopy', 'fir', 'willow', 'cypress', 'bush', 'blossom', 'acacia', 'windbent', 'mangrove', 'pricklypear',
+    'oakcrown', 'maplecrown', 'beechcrown', 'birchcrown', 'startuft', 'ragged', 'tiers', 'spikes', 'spire']);
   {
     const ctx = tctx;   // every tree pass below paints the tree layer, never the ground
     const key = Math.max(1.2, MAP_PPY * 0.75);
     for (const s of stand) {
-      const [, rim] = TREE_FILL[s.type.name] || [pal.treeCanopy, pal.treeRim];
-      ctx.fillStyle = tintOf(rim, 0.45);
+      ctx.fillStyle = tintOf(s.rim, 0.45);
       for (const [cx, cy, cr] of s.shapes) { ctx.beginPath(); ctx.arc(cx, cy, cr + key, 0, Math.PI * 2); ctx.fill(); }
     }
     for (const s of stand) {
-      const [fill] = TREE_FILL[s.type.name] || [pal.treeCanopy, pal.treeRim];
-      ctx.fillStyle = fill;
+      ctx.fillStyle = s.fill;
       for (const [cx, cy, cr] of s.shapes) { ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill(); }
     }
   }
   for (const st of coarse ? [] : stand) {
     const ctx = tctx;
     const t = st.t;
-    const type = st.type;
     const shape = st.shape;
-    const [fill, rim] = TREE_FILL[type.name] || [pal.treeCanopy, pal.treeRim];
+    const { fill, rim } = st;
     const px = st.px, py = st.py;
     // A saguaro is drawn at its TRUNK, not its canopy: it is a pillar, and a 1.8 yd disc is what
     // the ball actually has to miss. Everything else is drawn at the canopy it blocks with, so
@@ -1665,7 +1931,7 @@ export function buildMap(hole, theme, win = null) {
       ctx.beginPath();
       for (const [cx, cy, cr] of shapes) { ctx.moveTo(cx + cr, cy); ctx.arc(cx, cy, cr, 0, Math.PI * 2); }
       ctx.clip();
-      const hi = tintOf(fill, 1.35);
+      const hi = tintOf(fill, st.lit);
       const lo = tintOf(fill, 0.82);
       for (let i = 0; i < 8; i++) {
         // Biased upper-left: the light comes from there, so the highlights cluster there.
@@ -1686,7 +1952,7 @@ export function buildMap(hole, theme, win = null) {
     }
     // The linework a circle union cannot carry (willow droop, dead branches, palm fronds, log
     // rings, angular rock facets) - see `treeAccent`'s own header.
-    treeAccent(ctx, shape, px, py, r, fill, rim, rnd, (TREE_FILL[type.name] || [])[2]);
+    treeAccent(ctx, shape, px, py, r, fill, rim, rnd, st.accent);
   }
 
   if (!hole.isMap) ctx.drawImage(treesCv, 0, 0, w, h);
@@ -1806,14 +2072,89 @@ export function drawTiles(ctx, map, srcX, srcY, srcW, srcH, viewW, viewH, treeAl
   for (const h of hit) h[0] = map.ensure(h[0]);   // every tile on screen marked first, so none is let go
   for (const layer of ['ground', 'trees']) {
     if (layer === 'trees' && treeAlpha < 1) { ctx.save(); ctx.globalAlpha = treeAlpha; }
-    for (const [m, t, x0, x1, y0, y1] of hit) {
-      const dx0 = Math.round((x0 - srcX) * kx); const dx1 = Math.round((x1 - srcX) * kx);
-      const dy0 = Math.round((y0 - srcY) * ky); const dy1 = Math.round((y1 - srcY) * ky);
-      if (dx1 <= dx0 || dy1 <= dy0) continue;
-      ctx.drawImage(m[layer], x0 - t.x, y0 - t.y, x1 - x0, y1 - y0, dx0, dy0, dx1 - dx0, dy1 - dy0);
-    }
+    for (const [m, t, x0, x1, y0, y1] of hit) drawTilePart(ctx, m[layer], t, x0, x1, y0, y1, srcX, srcY, kx, ky);
     if (layer === 'trees' && treeAlpha < 1) ctx.restore();
   }
+}
+
+function drawTilePart(ctx, img, t, x0, x1, y0, y1, srcX, srcY, kx, ky) {
+  const dx0 = Math.round((x0 - srcX) * kx); const dx1 = Math.round((x1 - srcX) * kx);
+  const dy0 = Math.round((y0 - srcY) * ky); const dy1 = Math.round((y1 - srcY) * ky);
+  if (dx1 <= dx0 || dy1 <= dy0) return;
+  ctx.drawImage(img, x0 - t.x, y0 - t.y, x1 - x0, y1 - y0, dx0, dy0, dx1 - dx0, dy1 - dy0);
+}
+
+/** THE BALL UNDER A TREE (2026-12-23, Matt: "The ball never goes under trees ... if a branch or tree hangs
+ *  over the fairway or rough, and the ball rolls to where it should be under the tree, it's still shown above
+ *  or on the tree"). The trees are painted before the golfer and the ball, so when either stands under a
+ *  crown the TREE LAYER ALONE is laid again at this alpha, CLIPPED TO THEIR OWN PIXELS: clearly under the
+ *  leaves and still findable, with no patch and no edge anywhere else, and the aim line, dots, flag, and cup
+ *  stay as they were. No extra canvas (a WebKit copy of a tile into one cost 7 ms a frame). */
+export const UNDER_TREE_ALPHA = 0.55;
+/** A ball higher than this (yards) is over the trees. */
+export const UNDER_TREE_MAX_YD = 2;
+/** Shapes that are not leaves: a rock, a log, or a pole never hides the ball. */
+const NOT_LEAVES = new Set(['rock', 'rocks', 'log', 'pole']);
+const CROWN_CELL = 12;
+const CROWNS = new WeakMap();   // hole -> { cells: Map, reach }
+
+/** Is the hole point (x, y) under a crown? The trees are bucketed once per hole. */
+export function underCrown(hole, x, y) {
+  if (hole.deepAt && hole.deepAt(x, y)) return true;   // the deep woods are one solid crown
+  let g = CROWNS.get(hole);
+  if (!g) {
+    g = { cells: new Map(), reach: 0 };
+    for (const t of treesOf(hole)) {
+      const type = hole.treeTypes[t.type];
+      if (NOT_LEAVES.has(type.shape)) continue;
+      const r = (type.shape === 'cactus' || type.name === 'saguaro' ? Math.max(type.trunk * 1.5, 1.2) : type.canopy) * (t.s || 1);
+      const k = `${Math.floor(t.x / CROWN_CELL)},${Math.floor(t.y / CROWN_CELL)}`;
+      let c = g.cells.get(k);
+      if (!c) g.cells.set(k, c = []);
+      c.push(t.x, t.y, r);
+      if (r > g.reach) g.reach = r;
+    }
+    CROWNS.set(hole, g);
+  }
+  const n = Math.ceil(g.reach / CROWN_CELL);
+  const cx = Math.floor(x / CROWN_CELL); const cy = Math.floor(y / CROWN_CELL);
+  for (let i = cx - n; i <= cx + n; i++) {
+    for (let j = cy - n; j <= cy + n; j++) {
+      const c = g.cells.get(`${i},${j}`);
+      if (!c) continue;
+      for (let k = 0; k < c.length; k += 3) if ((c[k] - x) ** 2 + (c[k + 1] - y) ** 2 < c[k + 2] ** 2) return true;
+    }
+  }
+  return false;
+}
+
+/** Lay the tree layer again over `mask`: polygons in view px, all wound the same way. */
+function drawLeavesOver(ctx, map, view, mask, alpha) {
+  const { srcX, srcY, srcW, srcH, viewW, viewH } = view;
+  ctx.save();
+  ctx.beginPath();
+  for (const p of mask) { ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); }
+  ctx.clip();
+  ctx.globalAlpha = alpha;
+  if (map.tiled) {
+    const kx = viewW / srcW; const ky = viewH / srcH;
+    for (const t of map.tiles) {
+      if (!t.onScreen || !t.m) continue;
+      const tw = (t.win.maxX - t.win.minX) * MAP_PPY; const th = (t.win.maxY - t.win.minY) * MAP_PPY;
+      const x0 = Math.max(srcX, t.x); const x1 = Math.min(srcX + srcW, t.x + tw);
+      const y0 = Math.max(srcY, t.y); const y1 = Math.min(srcY + srcH, t.y + th);
+      if (x1 > x0 && y1 > y0) drawTilePart(ctx, t.m.trees, t, x0, x1, y0, y1, srcX, srcY, kx, ky);
+    }
+  } else ctx.drawImage(map.trees, srcX, srcY, srcW, srcH, 0, 0, viewW, viewH);
+  ctx.restore();
+}
+
+/** A box as a polygon for `drawLeavesOver`. */
+const maskBox = (x, y, w, h) => [x, y, x + w, y, x + w, y + h, x, y + h];
+/** The ball's own pixels (the rows `pixelDisc` fills). */
+function maskDisc(mask, cx, cy, d) {
+  const rows = pixelDiscRows(d); const top = Math.round(cy - rows.length / 2); const x0 = Math.round(cx);
+  rows.forEach((w, i) => mask.push(maskBox(x0 - w / 2, top + i, w, 1)));
 }
 
 /** The camera: what world point sits at the centre of the view, and how many px a yard is.
@@ -2043,6 +2384,10 @@ export function drawFrame(ctx, map, hole, cam, st) {
   ctx.beginPath(); ctx.arc(px, py, cupR, 0, Math.PI * 2); ctx.stroke();
   if (ladderDots) ladderDots();
 
+  // What stands under a crown: the leaves are laid over these pixels after the ball, at the end.
+  const leaves = [];
+  const canCover = !!(map.tiled || map.trees) && !!hole.treeTypes;
+
   // --- the golfer -----------------------------------------------------------
   // A small pixel figure stands at the ball: white cap with a black outline, skin-tone face, grey
   // polo and trousers, a dark club down to its head. Measured off the reference at ~75x100 of a
@@ -2065,7 +2410,12 @@ export function drawFrame(ctx, map, hole, cam, st) {
     // shots every way. The aim's direction ON SCREEN goes in, and he stands where a right-hander stands.
     const aimA = st.aimRad || 0;
     const [tx, ty] = P(anchor[0] + Math.sin(aimA) * 10, anchor[1] + Math.cos(aimA) * 10);
-    drawGolfer(ctx, gx, gy, Math.max(GOLFER_MIN_PX, GOLFER_YD * cam.ppy), st.swingPose || 0, [tx - ax, ty - ay], !!st.golferPutt);
+    const fig = drawGolfer(ctx, gx, gy, Math.max(GOLFER_MIN_PX, GOLFER_YD * cam.ppy), st.swingPose || 0, [tx - ax, ty - ay], !!st.golferPutt);
+    if (canCover && fig) {
+      // His own feet's place on the hole (he stands beside the ball, not on it).
+      const sxr = (fig.x - viewW / 2) / cam.ppy; const syu = (viewH / 2 - fig.y) / cam.ppy;
+      if (underCrown(hole, cam.x + sxr * cs - syu * sn, cam.y + sxr * sn + syu * cs)) leaves.push(...fig.mask);
+    }
   }
 
   // --- the ball, and its shadow ---------------------------------------------
@@ -2146,6 +2496,16 @@ export function drawFrame(ctx, map, hole, cam, st) {
       ctx.fillStyle = pal.ball;
       pixelDisc(ctx, bx, by - lift, BALL_PX);
     }
+    // Low (rolling or at rest) and under a crown: the leaves go over the ball and its shadow.
+    if (canCover && sink === 0 && (st.height || 0) < UNDER_TREE_MAX_YD && underCrown(hole, st.ball[0], st.ball[1])) {
+      if (lift > 1) maskDisc(leaves, bx, by, 4);
+      maskDisc(leaves, bx, by - lift, st.ballRim && lift > 1 ? BALL_PX + 2 : BALL_PX);
+    }
+  }
+
+  if (leaves.length) {
+    drawLeavesOver(ctx, map, { srcX, srcY, srcW, srcH, viewW, viewH }, leaves,
+      UNDER_TREE_ALPHA * (st.seeThroughTrees ? TREE_SEE_THROUGH_ALPHA : 1));
   }
 
   ctx.restore();
@@ -2310,7 +2670,11 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1], putt = false) {
   const sx = fx >= 0 ? 1 : -1;                                // which way he faces: toward the ball
   const R = (x0, y0, w, hh) => [gx + (sx > 0 ? x0 : -x0 - w) * u, gy + y0 * u, w * u, hh * u];
   const px = (v) => Math.round(v);
-  const box = ([x, y, w, hh], fill) => { ctx.fillStyle = fill; ctx.fillRect(px(x), px(y), Math.max(1, px(x + w) - px(x)), Math.max(1, px(y + hh) - px(y))); };
+  const mask = [];                                            // every pixel he covers, for the leaves over him
+  const box = ([x, y, w, hh], fill) => {
+    const r = [px(x), px(y), Math.max(1, px(x + w) - px(x)), Math.max(1, px(y + hh) - px(y))];
+    ctx.fillStyle = fill; ctx.fillRect(...r); mask.push(maskBox(...r));
+  };
   const o = Math.max(1, u * 0.9);                             // the black outline
   const ink = '#101410';
   // The blocks, in his own frame (facing right: +x toward the ball; y up from his feet, negative).
@@ -2353,6 +2717,9 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1], putt = false) {
     : address;
   const shoulder = [gx + sx * 0.6 * u, gy - 9.2 * u];
   const line = (a, b, w, col) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const ox = (-(b[1] - a[1]) / len) * (w / 2); const oy = ((b[0] - a[0]) / len) * (w / 2);
+    mask.push([a[0] - ox, a[1] - oy, b[0] - ox, b[1] - oy, b[0] + ox, b[1] + oy, a[0] + ox, a[1] + oy]);   // wound as maskBox
     ctx.strokeStyle = col; ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   };
@@ -2387,6 +2754,7 @@ export function drawGolfer(ctx, bx, by, h, pose, aim = [0, -1], putt = false) {
   box([hands[0] - g / 2 - o, hands[1] - g / 2 - o, g + 2 * o, g + 2 * o], ink);
   box([hands[0] - g / 2, hands[1] - g / 2, g, g], '#e2b56a');
   ctx.restore();
+  return { x: gx, y: gy, mask };   // his feet on screen and his pixels, for the leaves over him
 }
 
 /** THE WHOLE COURSE, SEEN FROM ABOVE (2026-12-03, Matt: "we should add an option to just view the full
@@ -2399,12 +2767,11 @@ export function buildOverview(map, theme) {
   return buildMap({ ...map, isMap: false, lite: true, picScale: OVERVIEW_K, trees: treesOf(map), treeBelts: [] }, theme);
 }
 
-/** Draw the course map view: `cam` = { x, y (map yards at the centre), ppy (px a yard) }, `marks` =
- *  [{ n, tee: [e, n], green: [e, n] }] (each hole's number at its tee, a flag on its green). */
 /** A FLAGSTICK THAT BELONGS ON THE GRASS (2026-12-03, Matt: "Make the flagstick fit into the
  *  scenery/aesthetic of the hole more ... you could put the hole number on the flag"): the cup, a
  *  white pole with a dark edge, its shadow on the ground (the trees' sun, upper left), and a cloth
- *  flag with a gentle wave. `label` (the hole number) is printed on the cloth. `left` flies it the
+ *  flag with a gentle wave. `label`, when given, is printed on the cloth (no screen passes one now: hole
+ *  numbers are on the tees). `left` flies it the
  *  other way. Returns the cloth's box `[x, y, w, h]` (for taps and overlap). */
 export function drawFlagstick(ctx, x, y, poleH, label = null, opts = {}) {
   x = Math.round(x); y = Math.round(y);
@@ -2442,6 +2809,8 @@ export function drawFlagstick(ctx, x, y, poleH, label = null, opts = {}) {
   return [Math.min(x0, x1), top, fw, fh];
 }
 
+/** Draw the course map view: `cam` = { x, y (map yards at the centre), ppy (px a yard) }, `marks` =
+ *  [{ n, tee: [e, n], green: [e, n] }] (each hole's number at its tee, a plain flag on its green). */
 export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball = null) {
   ctx.fillStyle = tiled.pal.heavyRough;
   ctx.fillRect(0, 0, viewW, viewH);
@@ -2461,40 +2830,103 @@ export function drawMapView(ctx, tiled, overview, cam, viewW, viewH, marks, ball
     drawTiles(ctx, tiled, srcX, srcY, srcW, srcH, viewW, viewH);
   }
   const P = (e, n) => [viewW / 2 + (e - cam.x) * cam.ppy, viewH / 2 - (n - cam.y) * cam.ppy];
-  // ONE NUMBER PER HOLE, ON ITS FLAG (2026-12-03, Matt: "This numbering is terrible ... you could
-  // put the hole number on the flag"). The tee is a plain marker. A flag whose cloth would cover
-  // another flies the other way. Returns where each was drawn, for taps: [{ i, x, y }].
+  // ONE NUMBER PER HOLE, ON ITS TEE BOX (2026-12-23, Matt: "I think you have the hole numbers on the green??
+  // They should be on the tee boxes"). The green carries a plain flag. Returns where each was drawn, for taps:
+  // [{ i, x, y, box }], the badges last (they are on top).
   const spots = [];
-  const cloths = [];
-  const hits = (r) => cloths.some((q) => r[0] < q[0] + q[2] && q[0] < r[0] + r[2] && r[1] < q[1] + q[3] && q[1] < r[1] + r[3]);
+  const obstacles = [];
   ctx.save();
   (marks || []).forEach((m, i) => {
-    const [tx, ty] = P(m.tee[0], m.tee[1]);
-    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)'; ctx.lineWidth = 1;
-    for (const d of [-3.5, 3.5]) { ctx.beginPath(); ctx.arc(tx + d, ty, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-    spots.push({ i, x: tx, y: ty });
-  });
-  (marks || []).forEach((m, i) => {
     const [gx, gy] = P(m.green[0], m.green[1]);
-    const poleH = 30;
-    const w = 22 + (String(m.n).length - 1) * 9;
-    const right = [gx + 1, gy - poleH + 1, w, 19];
-    // ...and one that would run off the right edge flies left (2026-12-21, the Worcester map fitted to the course).
-    const leftBox = [gx - 1 - w, gy - poleH + 1, w, 19];
-    const offRight = right[0] + right[2] > viewW - 2 && leftBox[0] >= 2;
-    const left = (offRight && !hits(leftBox)) || (hits(right) && !hits(leftBox));
-    const box = drawFlagstick(ctx, gx, gy, poleH, m.n, { left, cloth: tiled.pal.pin, pole: tiled.pal.pinPole });
-    cloths.push(box);
+    const poleH = 24;
+    const fw = Math.round(poleH * 0.55);
+    // A flag that would run off the right edge flies left.
+    const left = gx + 1 + fw > viewW - 2 && gx - 1 - fw >= 2;
+    drawFlagstick(ctx, gx, gy, poleH, null, { left, cloth: tiled.pal.pin, pole: tiled.pal.pinPole });
+    const box = [left ? gx - 1 - fw : gx - 3, gy - poleH, fw + 4, poleH + 3];
+    obstacles.push(box);
     spots.push({ i, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2, box });
   });
-  // The ball, when the map was opened from a hole being played.
-  if (ball) {
-    const [bx, by] = P(ball[0], ball[1]);
+  // The ball, when the map was opened from a hole being played. A badge keeps off it too.
+  const at = ball ? P(ball[0], ball[1]) : null;
+  if (at) obstacles.push([at[0] - 7, at[1] - 7, 14, 14]);
+  ctx.font = BADGE_FONT;
+  const tees = [];
+  (marks || []).forEach((m, i) => {
+    const [x, y] = P(m.tee[0], m.tee[1]);
+    if (x < 0 || y < 0 || x > viewW || y > viewH) return;   // its tee is not in view: no badge pinned to the edge
+    tees.push({ i, n: String(m.n), tx: x, ty: y, w: Math.max(BADGE_H, Math.ceil(ctx.measureText(String(m.n)).width) + 10), h: BADGE_H });
+  });
+  const badges = placeBadges(tees, obstacles, viewW, viewH);
+  // Stems and the exact tee spot first, so no stem crosses over a number.
+  for (const q of badges) {
+    if (Math.abs(q.tx - q.x) <= q.w / 2 - 2 && Math.abs(q.ty - q.y) <= q.h / 2 - 2) continue;
+    ctx.lineCap = 'round';
+    for (const [col, lw] of [['#10140c', 4], ['#ffffff', 2]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(q.tx, q.ty); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#10140c'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(q.tx, q.ty, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = BADGE_FONT;
+  for (const q of badges) {
+    const x = Math.round(q.x - q.w / 2); const y = Math.round(q.y - q.h / 2);
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, q.w, q.h, 6); else ctx.rect(x, y, q.w, q.h);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.strokeStyle = '#10140c'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#10140c'; ctx.fillText(q.n, x + q.w / 2, y + q.h / 2 + 1);
+    spots.push({ i: q.i, x: q.x, y: q.y, box: [x, y, q.w, q.h] });
+  }
+  if (at) {
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0b1006'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(at[0], at[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
   return spots;
 }
+const BADGE_FONT = '800 15px system-ui, -apple-system, sans-serif';
+const BADGE_H = 21;
+
+/** Where the hole-number badges go: each starts on its tee; overlapping badges push each other apart (and
+ *  off the flags) along the shorter way out, and every one stays inside the view. A pure function of its
+ *  input, with no memory between frames, so the same view always lays out the same way (no jitter). */
+export function placeBadges(tees, obstacles, viewW, viewH) {
+  const out = tees.map((t) => ({ ...t, x: t.tx, y: t.ty }));
+  const GAP = 2;
+  const inView = (q) => {
+    q.x = Math.min(viewW - q.w / 2 - 2, Math.max(q.w / 2 + 2, q.x));
+    q.y = Math.min(viewH - q.h / 2 - 2, Math.max(q.h / 2 + 2, q.y));
+  };
+  out.forEach(inView);
+  for (let pass = 0; pass < 120; pass++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[i];
+      for (let j = i + 1; j < out.length; j++) {
+        const b = out[j];
+        const ox = (a.w + b.w) / 2 + GAP - Math.abs(a.x - b.x); const oy = (a.h + b.h) / 2 + GAP - Math.abs(a.y - b.y);
+        if (ox <= 0.01 || oy <= 0.01) continue;
+        moved = true;
+        // Apart the way their tees already lie (the lower number left or up when they share a spot).
+        if (ox / (a.w + b.w) < oy / (a.h + b.h)) {
+          const dir = a.tx <= b.tx ? 1 : -1; a.x -= (dir * ox) / 2; b.x += (dir * ox) / 2;
+        } else {
+          const dir = a.ty <= b.ty ? 1 : -1; a.y -= (dir * oy) / 2; b.y += (dir * oy) / 2;
+        }
+        inView(a); inView(b);
+      }
+      for (const [rx, ry, rw, rh] of obstacles) {
+        const cx = rx + rw / 2; const cy = ry + rh / 2;
+        const ox = (a.w + rw) / 2 - Math.abs(a.x - cx); const oy = (a.h + rh) / 2 - Math.abs(a.y - cy);
+        if (ox <= 0.01 || oy <= 0.01) continue;
+        moved = true;
+        if (ox < oy) a.x += a.x >= cx ? ox : -ox; else a.y += a.y >= cy ? oy : -oy;
+        inView(a);
+      }
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
 /** Below this many px a yard the course map view draws the overview, not the tiles. */
 export const MAP_OVERVIEW_PPY = 1.3;
