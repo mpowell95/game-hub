@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinball: bowling and baseball tables</title>
+<style>
+  body { margin: 0; background: #0b0f1a; color: #f4f6fb; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 30px; margin: 28px 32px 8px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 460px); gap: 32px; padding: 16px 32px 36px; }
+  .card { background: #141b2d; border-radius: 16px; padding: 18px; }
+  .card h2 { font-size: 28px; margin: 2px 0 12px; }
+  .dmd { background: #1a0d00; border: 2px solid #5a3a10; border-radius: 8px; padding: 10px 12px; color: #ffb43a; font: 700 17px ui-monospace, Consolas, monospace; margin-bottom: 10px; }
+  .row { display: flex; gap: 4px; margin-top: 6px; }
+  .fr { flex: 1; border: 1.5px solid #8a5a18; text-align: center; padding: 2px 0; font-size: 15px; }
+  .fr.on { background: #ffb43a; color: #1a0d00; }
+  svg { display: block; width: 424px; height: 777px; }
+  ul { margin: 12px 0 0; padding-left: 22px; }
+  li { margin: 6px 0; font-size: 18px; }
+  .lbl { font: 700 13px system-ui, sans-serif; fill: #f4f6fb; }
+</style>
+</head>
+<body>
+<h1>Pinball: bowling and baseball</h1>
+<div class="grid" id="grid"></div>
+<script>
+const Y = '#F2B705', B = '#4A86D8', V = '#E0532F', T = '#1FA894', W = '#f4f6fb';
+// Shared shell: walls, plunger lane, slings, inlanes, outlanes, and main flippers.
+function shell(o = {}) {
+  const fl = o.flipY ?? 492;
+  return `
+  <rect x="0" y="0" width="300" height="550" rx="18" fill="#060912"/>
+  <path d="M14 540 L14 120 Q14 14 150 14 Q286 14 286 120 L286 540" fill="#101830" stroke="#5a6b8f" stroke-width="3"/>
+  <line x1="266" y1="140" x2="266" y2="540" stroke="#5a6b8f" stroke-width="3"/>
+  <rect x="270" y="500" width="12" height="34" fill="#888"/>
+  <circle cx="276" cy="494" r="6" fill="#cfd6e4"/>
+  <path d="M30 380 L30 455 L${150-62} ${fl}" fill="none" stroke="#5a6b8f" stroke-width="3"/>
+  <path d="M250 380 L250 455 L${150+62} ${fl}" fill="none" stroke="#5a6b8f" stroke-width="3"/>
+  <path d="M50 392 L50 440 L80 458 Z" fill="${V}" opacity=".85"/>
+  <path d="M230 392 L230 440 L200 458 Z" fill="${V}" opacity=".85"/>
+  <line x1="${150-62}" y1="${fl}" x2="${150-14}" y2="${fl+16}" stroke="${W}" stroke-width="9" stroke-linecap="round"/>
+  <line x1="${150+62}" y1="${fl}" x2="${150+14}" y2="${fl+16}" stroke="${W}" stroke-width="9" stroke-linecap="round"/>`;
+}
+const bumper = (x, y, r = 16, c = B) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${W}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="${r*0.45}" fill="${W}" opacity=".85"/>`;
+const drops = (x, y, n, dx, dy, c = Y) => Array.from({length: n}, (_, i) => `<rect x="${x+i*dx-6}" y="${y+i*dy-4}" width="12" height="8" fill="${c}" stroke="#000" stroke-width="1"/>`).join('');
+const stand = (x, y, a = 0, c = T) => `<rect x="${x-8}" y="${y-3}" width="16" height="6" fill="${c}" transform="rotate(${a} ${x} ${y})"/>`;
+const scoop = (x, y) => `<circle cx="${x}" cy="${y}" r="10" fill="#000" stroke="${Y}" stroke-width="3"/>`;
+const ramp = (d, c = B) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="16" stroke-opacity=".35" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"/>`;
+const shot = (d, c = Y) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#ar)"/>`;
+const flip = (x, y, x2, y2) => `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${W}" stroke-width="8" stroke-linecap="round"/>`;
+const lanes = (x, y, n, gap) => Array.from({length: n + 1}, (_, i) => `<line x1="${x+i*gap}" y1="${y}" x2="${x+i*gap}" y2="${y+28}" stroke="#5a6b8f" stroke-width="3"/>`).join('') + Array.from({length: n}, (_, i) => `<circle cx="${x+i*gap+gap/2}" cy="${y+14}" r="4" fill="${Y}"/>`).join('');
+const spinner = (x, y) => `<rect x="${x-10}" y="${y-2}" width="20" height="4" fill="${W}"/><line x1="${x}" y1="${y-10}" x2="${x}" y2="${y+10}" stroke="${W}" stroke-width="1.5"/>`;
+const label = (x, y, t, anchor = 'middle') => `<text class="lbl" x="${x}" y="${y}" text-anchor="${anchor}">${t}</text>`;
+const defs = `<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="${Y}"/></marker></defs>`;
+
+
+const pinXY = []; [[150,150],[136,174],[164,174],[122,198],[150,198],[178,198],[108,222],[136,222],[164,222],[192,222]].forEach(p => pinXY.push(p));
+const pins = (down) => pinXY.map(([x, y], i) => down.includes(i)
+  ? `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#5a6b8f" stroke-width="2" stroke-dasharray="3 3"/>`
+  : `<circle cx="${x}" cy="${y}" r="8" fill="${W}" stroke="${V}" stroke-width="3"/>`).join('');
+const base = (x, y, on) => `<rect x="${x-9}" y="${y-9}" width="18" height="18" transform="rotate(45 ${x} ${y})" fill="${on ? Y : '#101830'}" stroke="${W}" stroke-width="2.5"/>`;
+const frames = (cur, marks, n = 10) => `<div class="row">${Array.from({length: n}, (_, i) => `<div class="fr${i === cur ? ' on' : ''}">${marks[i] ?? (i + 1)}</div>`).join('')}</div>`;
+
+const TABLES = [
+  { name: 'Strike Lanes',
+    dmd: `FRAME 4 &nbsp; 7 PINS LEFT &nbsp; 47${frames(3, ['X', '9/', '81'])}`,
+    facts: ['Knock down 10 pins = strike', '10 frames = a game', 'Loops relight one pin', 'Scoop = spare chance'],
+    svg: `${shell()}
+      ${ramp('M48 470 L48 130 Q48 50 150 50 Q252 50 252 130 L252 300', T)}
+      <rect x="92" y="128" width="116" height="114" rx="10" fill="#18264a" stroke="#5a6b8f" stroke-width="2"/>
+      ${pins([0, 4, 7])}
+      ${bumper(90, 300, 13)}${bumper(210, 300, 13)}
+      ${scoop(150, 280)}
+      ${spinner(72, 360)}
+      ${lanes(102, 66, 3, 32)}
+      ${shot('M150 490 L150 250')}
+      ${label(150, 120, 'PINS')}${label(150, 44, 'LOOP')}${label(150, 306, 'SPARE')}${label(72, 380, 'SPINNER')}` },
+  { name: 'Grand Slam',
+    dmd: `INNING 3 &nbsp; 1 OUT &nbsp; 1 RUN${frames(2, ['1', '0'], 9)}`,
+    facts: ['Targets = single', 'Ramp = double', 'Orbit = triple', 'Center scoop = home run', 'Lost ball = out'],
+    svg: `${shell()}
+      ${ramp('M44 470 L44 130 Q44 50 150 50 Q256 50 256 130 L256 300', Y)}
+      ${ramp('M205 470 Q235 330 205 200 Q196 170 172 182', B)}
+      ${drops(122, 128, 4, 18, 0, V)}
+      ${scoop(150, 100)}
+      ${stand(84, 250, -60)}${stand(76, 280, -70)}${stand(72, 310, -80)}
+      <path d="M150 300 L195 345 L150 390 L105 345 Z" fill="none" stroke="#5a6b8f" stroke-width="2"/>
+      ${base(150, 300, false)}${base(195, 345, true)}${base(105, 345, false)}
+      <path d="M144 384 L156 384 L156 392 L150 398 L144 392 Z" fill="${W}"/>
+      ${bumper(115, 200, 12)}${bumper(150, 225, 12)}
+      ${shot('M150 490 L150 115')}
+      ${label(150, 90, 'HOME RUN')}${label(150, 146, 'WALL')}${label(66, 236, 'SINGLE', 'start')}${label(212, 168, 'DOUBLE')}${label(150, 44, 'TRIPLE')}${label(150, 416, 'BASES')}` },
+];
+document.getElementById('grid').innerHTML = TABLES.map(t => `
+  <div class="card"><h2>${t.name}</h2>
+  <div class="dmd">${t.dmd}</div>
+  <svg viewBox="0 0 300 550">${defs}${t.svg}</svg>
+  <ul>${t.facts.map(f => `<li>${f}</li>`).join('')}</ul></div>`).join('');
+</script>
+</body>
+</html>
