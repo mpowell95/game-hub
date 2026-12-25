@@ -1,42 +1,29 @@
-// air-hockey/js/ai.js - the computer's mallet. It plays by the same physics as yours: the AI only
-// chooses where its mallet should go, and physics.js moves it there. What makes it beatable is a
-// SPEED LIMIT (how fast it can move its mallet) and a REACTION DELAY (it sees the puck as it was
-// `react` seconds ago, re-sampled every `react` seconds, and extrapolates in between).
+// air-hockey/js/ai.js - the computer's mallet. It plays by the same physics as yours: this file only
+// chooses where its mallet should go, and physics.js moves it there.
+//
+// LIKE A PERSON (rewritten 2026-12-24, Matt: "can you just make it realistic? like i'm playing a person"). Until then it
+// slid at one fixed speed, looked at the puck on a timer, and hit everything softly. Now it has:
+//   EYES    it sees the puck `react` seconds late, always; now and then (`lapse`) it is caught napping and starts later
+//   A HEAD  one guess per shot: a straight shot is read a little wrong (`read`), each wall bounce still to come sends it
+//           `lost` units further wrong, mostly toward the other wall; it sees the truth only after the last bounce
+//   A HAND  it speeds up and slows down (`accel`, `jump` its top speed), and strolls when nothing is happening
+//   A PLAN  it lines a slow puck up for a moment, looks for the side you left open (`gap`) or a bank, picks how hard to
+//           hit (`power`), misses its aim by some (`aim`), then needs a moment to get back (`recover`)
 //
 // Everything is worked out in the mallet's OWN frame - its own goal at y = 0, the opponent's at
-// y = H - so the same code can drive either side (the headless test plays CPU vs CPU).
+// y = H - so the same code can drive either side.
 
 import { TABLE, clampTarget } from './physics.js';
 
 const { W, H, PUCK_R: PR, MALLET_R: MR } = TABLE;
-const SUM = PR + MR;
+const SUM = PR + MR, SPAN = W - 2 * PR;
+const G0 = (W - TABLE.GOAL_W) / 2, G1 = (W + TABLE.GOAL_W) / 2;
 
-// RETUNED 2026-09-28. Matt, on the stage 2 levels: *"the computer player is way too good. i haven't
-// been able to score a single goal, even on easy."* The stage 2 numbers had been tuned against
-// scripted players that aim like a machine; the test's CHASER (a beginner's thumb: sees the puck
-// late, chases it, whacks it upward, no aiming) reproduces what he saw (1.4 goals a match against
-// the old Easy, never a win). The real cause was DEFENCE: the mallet waited in front of the middle
-// of its goal (it covers about two thirds of the mouth) and slid across at full attack speed.
-// Now each level has its own:
-//   guard  how fast it moves when defending or getting back (was: the attack speed)
-//   shade  how far it follows the puck sideways while waiting (1 = all the way, leaving the far
-//          side of the goal open; was 0.3)
-//   home   how far out it waits (further out = more angle to shoot past it)
-// Numbers in air-hockey/CLAUDE.md, "The computer".
-// LIKE A PERSON (2026-12-24, Matt: "humans get confused by shots that bounce a bunch ... he'll block basically everything
-// that touches a wall"). It folded every bounce perfectly, so 3-bounce shots scored 0 to 1%. Medium and Hard now have:
-//   lost      how far wrong it goes for each bounce still to come
-//   straight  how much of `misread` applies to a straight shot
-//   block     how much faster than `guard` it moves to a straight shot
 export const LEVELS = {
-  easy:   { speed: 430, react: 0.38, aimErr: 0.8,  strike: 0.7, bank: 0,    misread: 0.55, guard: 200, shade: 0.95, home: 170 },
-  medium: { speed: 650, react: 0.28, aimErr: 0.45, strike: 0.85, bank: 0.1, misread: 0.42, guard: 280, shade: 0.8,  home: 145, lost: 220, straight: 0.4, block: 1.9 },
-  // Hard eased 2026-12-22 (Matt: "Don't make medium more difficult. Make hard easier"): good players won every finished
-  // Medium match and 4 of 10 on Hard. Was 840, 0.21, 0.3, 1.0, 0.2, 0.3, 450, 0.55, 125.
-  hard:   { speed: 780, react: 0.22, aimErr: 0.35, strike: 0.95, bank: 0.15, misread: 0.34, guard: 430, shade: 0.63, home: 130, lost: 200, straight: 0.5, block: 1.4 },
-  // Expert (2026-09-28, Matt: "an Expert level above Hard"): roughly the stage 2 Hard, which no
-  // scripted beginner could score on - for once Hard is beaten.
-  expert: { speed: 950, react: 0.16, aimErr: 0.27, strike: 1.05, bank: 0.25, misread: 0.25, guard: 800, shade: 0.35, home: 110 },
+  easy:   { react: 0.32, lapse: 0.30, jump: 480,  accel: 3500,  read: 0.18, lost: 200, power: [400, 800],   aim: 110, gap: 0.2, bank: 0.08, recover: 0.42, home: 150, shade: 0.5 },
+  medium: { react: 0.25, lapse: 0.20, jump: 860,  accel: 5500,  read: 0.15, lost: 205, power: [550, 1300],  aim: 70,  gap: 0.4, bank: 0.15, recover: 0.32, home: 135, shade: 0.45 },
+  hard:   { react: 0.19, lapse: 0.08, jump: 1150, accel: 8000,  read: 0.12, lost: 180, power: [700, 1700],  aim: 42,  gap: 0.6, bank: 0.22, recover: 0.25, home: 125, shade: 0.4 },
+  expert: { react: 0.15, lapse: 0.03, jump: 1700, accel: 14000, read: 0.03, lost: 60,  power: [900, 2300],  aim: 30,  gap: 0.8, bank: 0.28, recover: 0.15, home: 115, shade: 0.35 },
 };
 export const DIFFS = ['easy', 'medium', 'hard', 'expert'];
 
@@ -52,137 +39,138 @@ export function rng(seed) {
   };
 }
 
-const G0 = (W - TABLE.GOAL_W) / 2, G1 = (W + TABLE.GOAL_W) / 2;
-
-/** Wall bounces left before a puck crosses y = line on the straight-line guess of crossX. */
-function bouncesLeft(px, py, vx, vy, line) {
-  if (vy >= -1e-3 || py <= line) return 0;
-  return Math.abs(Math.floor((px - PR + vx * (py - line) / -vy) / (W - 2 * PR)));
+/** x with the side walls folded in (a puck that "went through" a wall came back off it). */
+function fold(x) {
+  let q = (x - PR) % (2 * SPAN);
+  if (q < 0) q += 2 * SPAN;
+  return PR + (q > SPAN ? 2 * SPAN - q : q);
 }
+const wallsPassed = (x) => Math.abs(Math.floor((x - PR) / SPAN));
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-/** The x where a puck at (px,py) moving (vx,vy<0) crosses y = line, side walls folded in (a
- *  straight-line guess: with a misread vx it can be wrong, which is the point). Clamped to the
- *  goal mouth, since guarding anywhere wider than the goal is wasted travel. */
-function crossX(px, py, vx, vy, line) {
-  if (vy >= -1e-3) return W / 2;
-  const t = (py - line) / -vy;
-  const span = W - 2 * PR;
-  let x = (px - PR + vx * t) % (2 * span);
-  if (x < 0) x += 2 * span;
-  if (x > span) x = 2 * span - x;
-  x += PR;
-  return Math.max(G0 + 10, Math.min(G1 - 10, x));
-}
-
-/** `guard`, `shade` and `home` arrived with the 2026-09-28 retune; a level (or a scripted test
- *  player) written without them defends the way every level did before it. */
-function withDefaults(lv) {
-  return { guard: lv.speed, shade: 0.3, home: 105, lost: 0, straight: 1, block: 1, ...lv };
-}
-
+const MEM = 64;   // about a second of what it has seen, at 60 frames a second
 export function createCpu(level = 'medium', side = 1, seed = 1) {
   return {
-    lv: withDefaults(typeof level === 'object' ? level : (LEVELS[level] || LEVELS.medium)), side, rand: rng(seed),
-    clock: 1e9, sx: W / 2, sy: H / 2, svx: 0, svy: 0, age: 0,
-    attacking: false, aimX: W / 2, bankSide: 0, wrong: 0, coming: false,
+    lv: typeof level === 'object' ? { ...LEVELS.medium, ...level } : (LEVELS[level] || LEVELS.medium), side, rand: rng(seed),
+    t: 0, n: 0, mt: new Float64Array(MEM), mx: new Float64Array(MEM), my: new Float64Array(MEM), mvx: new Float64Array(MEM), mvy: new Float64Array(MEM),
+    vx: 0, vy: 0,                                   // its hand's speed
+    coming: false, wrong: 0, off: 0, nap: 0,        // this shot: the guess, the misread, how late it starts
+    mode: 'wait', hold: 0, hit: 0, back: 0, aimX: W / 2, wall: 0, power: 0, sg: 1,
   };
+}
+/** A bell-shaped random number, about -1 to 1. */
+const bell = (c) => (c.rand() + c.rand() + c.rand()) / 1.5 - 1;
+
+/** What it wants to do with the puck on its side: where to aim, how hard, how long to line it up. */
+function plan(c, oppX, slow) {
+  const lv = c.lv;
+  const open = c.rand() < lv.gap ? (oppX > W / 2 ? -1 : 1) * (0.25 + 0.25 * c.rand()) : (c.rand() - 0.5) * 0.7;
+  c.aimX = W / 2 + open * TABLE.GOAL_W + bell(c) * lv.aim * 1.5;
+  c.wall = c.rand() < lv.bank ? (c.rand() < 0.5 ? -1 : 1) : 0;
+  const k = c.rand();
+  c.power = lv.power[0] + (lv.power[1] - lv.power[0]) * (c.rand() < 0.25 ? k * 0.4 : 0.35 + 0.65 * k);   // some soft ones
+  c.hold = slow ? 0.05 + 0.45 * c.rand() * c.rand() : 0;
+  c.sg = 0;
 }
 
 /** Decide where the mallet goes this frame. Allocation-free. */
 export function cpuThink(s, c, dt) {
-  const m = s.mallets[c.side];
-  const p = s.puck;
-  const flip = c.side === 1 ? 1 : -1;           // own frame: y' = side1 ? y : H - y
-  const toOwnY = (y) => (c.side === 1 ? y : H - y);
+  if (!(dt > 0)) return;
+  const lv = c.lv, m = s.mallets[c.side], p = s.puck, opp = s.mallets[1 - c.side];
+  const flip = c.side === 1 ? 1 : -1;               // own frame: y' = side1 ? y : H - y
+  const mx = m.x, my = c.side === 1 ? m.y : H - m.y;
 
-  // Reaction delay: look at the puck only every `react` seconds.
-  c.clock += dt;
-  if (c.clock >= c.lv.react) {
-    c.clock = 0; c.age = 0;
-    // MISREAD: it judges the puck's sideways speed a little wrong (a fresh error per look), so an
-    // angled or banked shot can beat it, the way it beats a person.
-    c.sx = p.x; c.sy = toOwnY(p.y); c.svy = p.vy * flip;
-    // A straight shot is read better than a banked one (`straight` scales the error; 2026-12-24).
-    const left = bouncesLeft(p.x, c.sy, p.vx, c.svy, c.lv.home);
-    c.svx = p.vx + (c.rand() * 2 - 1) * c.lv.misread * (left ? 1 : c.lv.straight) * Math.abs(p.vy);
-    // LOST IN THE BOUNCES (`lost`): one wrong guess per shot, kept for the whole shot and never re-rolled by a new look,
-    // so it only sees the truth after the last bounce, like a person. Mostly it expects the puck from the other wall.
-    const coming = c.svy < 0;
-    if (coming && !c.coming) c.wrong = (c.rand() < 0.8 ? 1 : -1) * (0.6 + 0.4 * c.rand());
-    c.coming = coming;
-  } else c.age += dt;
+  // EYES: remember now, act on what it looked like `react` seconds ago.
+  c.t += dt;
+  const w = c.n % MEM; c.n++;
+  c.mt[w] = c.t; c.mx[w] = p.x; c.my[w] = c.side === 1 ? p.y : H - p.y; c.mvx[w] = p.vx; c.mvy[w] = p.vy * flip;
+  let i = w;
+  for (let k = 1; k < Math.min(c.n, MEM) && c.t - c.mt[i] < lv.react; k++) i = (w - k + MEM) % MEM;
+  const age = c.t - c.mt[i];
+  const vx0 = c.mvx[i], vy = c.mvy[i];
+  const rawX = c.mx[i] + vx0 * age, py = clamp(c.my[i] + vy * age, PR, H - PR);
+  const px = fold(rawX), vx = wallsPassed(rawX) % 2 ? -vx0 : vx0;
+  const speed = Math.hypot(vx, vy);
 
-  // Where it thinks the puck is now (straight-line guess, side walls folded back in).
-  let px = c.sx + c.svx * c.age;
-  const py = c.sy + c.svy * c.age;
-  let pvx = c.svx;
-  if (px < PR) { px = 2 * PR - px; pvx = -pvx; } else if (px > W - PR) { px = 2 * (W - PR) - px; pvx = -pvx; }
-  const pvy = c.svy;
-  const mx = m.x, my = toOwnY(m.y);
+  // A new shot at its goal: one guess for the whole shot.
+  const coming = vy < -260;
+  if (coming && !c.coming) {
+    c.wrong = (c.rand() < 0.8 ? 1 : -1) * (0.5 + 0.5 * c.rand());
+    c.off = bell(c) * 1.6 * lv.read;
+    c.nap = c.rand() < lv.lapse ? 0.06 + 0.16 * c.rand() : 0;
+  }
+  c.coming = coming;
+  if (c.nap > 0) c.nap -= dt;
+  if (c.back > 0) c.back -= dt;
 
-  // Where it goes to block: the truth on a straight shot, off by `lost` units for each bounce still to come (3 at most).
-  const blockX = () => {
-    const n = Math.min(3, bouncesLeft(px, py, pvx, pvy, c.lv.home));
-    const x = crossX(px, py, pvx, pvy, c.lv.home);
-    if (n) {
-      const from = (pvx > 0 ? 1 : -1) * (n % 2 ? -1 : 1);   // the way it will travel after the last bounce
-      return Math.max(G0 - 40, Math.min(G1 + 40, x + from * c.wrong * c.lv.lost * n));
-    }
-    speed = c.lv.guard * c.lv.block;
-    return x;
+  // Where to stand to block: right on a straight shot (give or take its misread), wrong while bounces are left.
+  const line = Math.min(lv.home, Math.max(MR + 8, py - SUM));
+  const stopX = () => {
+    if (vy >= -1 || py <= line) return clamp(px, G0, G1);
+    const dist = py - line, far = px + vx * dist / -vy, n = Math.min(3, wallsPassed(far));
+    let x = clamp(fold(far), G0 + 10, G1 - 10);
+    if (n) x += (vx > 0 ? 1 : -1) * (n % 2 ? -1 : 1) * c.wrong * lv.lost * n; else x += c.off * dist;
+    return clamp(x, G0 - 40, G1 + 40);
   };
-  let tx = W / 2, ty = 100, speed = c.lv.speed;
 
-  if (!p.live) {
-    c.attacking = false;
-  } else if (py < H / 2 + PR) {
-    // The puck is on its side.
-    const pSpeed = Math.hypot(c.svx, pvy);
-    if (pvy < -300 && pSpeed > 500 && py > my) {
-      // DEFEND: a fast puck coming at the goal. Go where it will cross the guard line.
-      c.attacking = false;
-      speed = c.lv.guard; tx = blockX(); ty = c.lv.home;
+  let tx = W / 2 + Math.sin(c.t * 0.9) * 7, ty = lv.home + Math.sin(c.t * 0.63) * 6;   // standing: never quite still
+  let top = lv.jump * 0.45, brake = true;
+  const mine = p.live && py < H / 2 + 6 && !(vy > 220 && c.mode !== 'hit');   // one already leaving is let go
+  const threat = coming && speed > 420 && py > my - 6;
+
+  if (!p.live) c.mode = 'wait';
+  else if (threat) {
+    if (c.mode !== 'block') c.mode = 'block';
+    if (c.nap > 0) { tx = mx; ty = my; } else { tx = stopX(); ty = line; top = lv.jump; }
+  } else if (mine && c.back <= 0) {
+    if (c.mode !== 'line' && c.mode !== 'hit') { c.mode = 'line'; plan(c, opp.x, speed < 420); }
+    if (py < MR + PR + 10) {
+      // Against its own back wall: nothing fits behind it. From the goal side, knock it out to the corner.
+      const sg = px < W / 2 ? 1 : -1;
+      const beside = Math.abs(my - py) < 26 && (mx - px) * sg > 0;
+      tx = beside ? px - sg * 90 : px + sg * (SUM + 14); ty = Math.max(MR, py); top = beside ? lv.power[0] : lv.jump * 0.8;
+      if (!beside && (mx - px) * sg < SUM) ty = py + SUM + 12;
     } else {
-      // ATTACK: go behind the puck, then drive through it toward the far goal.
-      if (!c.attacking) {
-        c.attacking = true;
-        c.aimX = W / 2 + (c.rand() * 2 - 1) * c.lv.aimErr * (TABLE.GOAL_W);
-        c.bankSide = c.rand() < c.lv.bank ? (c.rand() < 0.5 ? -1 : 1) : 0;
-      }
-      // A bank shot aims at the goal's mirror image behind a side wall.
-      let ax = c.aimX;
-      if (c.bankSide < 0) ax = -c.aimX; else if (c.bankSide > 0) ax = 2 * W - c.aimX;
-      let dx = ax - px, dy = H - py;
-      const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
-      const rx = mx - px, ry = my - py;
-      const along = rx * dx + ry * dy;         // < 0: the mallet is behind the puck
-      const side = rx * -dy + ry * dx;         // lateral offset from the shot line
-      if (along < -SUM * 0.6 && Math.abs(side) < SUM * 0.55) {
-        tx = px + dx * 140; ty = py + dy * 140; speed = c.lv.speed * c.lv.strike;
-      } else if (along > -SUM * 0.2) {
-        // Beside or in front of it: go round, staying on the side it is already on.
-        const sg = side >= 0 ? 1 : -1;
-        tx = px - dy * sg * (SUM + 18) - dx * SUM; ty = py + dx * sg * (SUM + 18) - dy * SUM;
+      // Lead the puck a little, and stand behind it on the line to the target (a bank = the target seen in the wall).
+      const lead = clamp(Math.hypot(px - mx, py - my) / Math.max(400, c.power), 0, 0.3) * 0.8;
+      const qx = clamp(px + vx * lead, PR, W - PR), qy = clamp(py + vy * lead, PR, H - PR);
+      const ax = c.wall < 0 ? 2 * PR - c.aimX : c.wall > 0 ? 2 * (W - PR) - c.aimX : c.aimX;
+      let dx = ax - qx, dy = H - qy; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+      const rx = mx - qx, ry = my - qy, along = rx * dx + ry * dy, off = rx * -dy + ry * dx;
+      const behind = along < -SUM * 0.7 && Math.abs(off) < SUM * 0.4;
+      if (behind && c.hold > 0 && speed < 420) c.hold -= dt;
+      if (c.mode === 'hit' || (behind && (c.hold <= 0 || speed >= 420 || py > H / 2 - 60))) {
+        if (c.mode !== 'hit') { c.mode = 'hit'; c.hit = 0.5; }
+        c.hit -= dt;
+        tx = qx + dx * 120; ty = qy + dy * 120; top = c.power; brake = false;
+        // Hit it, or swung and missed: a moment before the hand is back.
+        if (p.vy * flip > 250 || c.hit <= 0 || along > SUM * 0.4) { c.mode = 'wait'; c.back = lv.recover * (0.7 + 0.6 * c.rand()); }
+      } else if (along > -SUM * 0.35) {
+        if (!c.sg) c.sg = off >= 0 ? 1 : -1;        // beside or in front of it: go round, one side, no dithering
+        tx = qx - dy * c.sg * (SUM + 16) - dx * SUM; ty = qy + dx * c.sg * (SUM + 16) - dy * SUM; top = lv.jump * 0.9;
       } else {
-        tx = px - dx * (SUM + 16); ty = py - dy * (SUM + 16);
+        c.sg = 0;
+        tx = qx - dx * (SUM + 30); ty = qy - dy * (SUM + 30); top = lv.jump * 0.8;
       }
     }
   } else {
-    c.attacking = false;
-    speed = c.lv.guard;
-    if (pvy < 0) {
-      // Coming this way: go where it will cross the guard line.
-      tx = blockX(); ty = c.lv.home;
-    } else {
-      // Waiting: follow the puck across (`shade`), which leaves the far side of the goal open.
-      tx = W / 2 + (px - W / 2) * c.lv.shade; ty = c.lv.home;
+    if (c.mode !== 'wait') c.mode = 'wait';
+    if (c.back > 0) { tx = mx + c.vx * 0.05; ty = my + c.vy * 0.05; top = lv.jump * 0.3; }   // following through
+    else if (coming) { tx = stopX(); ty = lv.home; top = lv.jump * 0.7; }
+    else {
+      tx += (px - W / 2) * lv.shade;                 // drift across with the puck
+      if (my > lv.home + 60) top = lv.jump * 0.8;    // caught upfield: hurry home
     }
   }
 
-  // Speed limit: move at most `speed * dt` toward the target this frame.
-  let ddx = tx - mx, ddy = ty - my;
-  const dd = Math.hypot(ddx, ddy), max = speed * dt;
-  if (dd > max) { ddx *= max / dd; ddy *= max / dd; }
-  const nx = mx + ddx, ny = my + ddy;
+  // A HAND: it speeds up, and slows down to stop where it means to.
+  const ddx = tx - mx, ddy = clamp(ty, MR, H / 2 - MR) - my, dd = Math.hypot(ddx, ddy) || 1;
+  const want = brake ? Math.min(top, Math.sqrt(2 * lv.accel * dd) * 0.8, dd / dt) : top;
+  let ex = ddx / dd * want - c.vx, ey = ddy / dd * want - c.vy;
+  const e = Math.hypot(ex, ey), most = lv.accel * (brake ? 1 : 1.6) * dt;
+  if (e > most) { ex *= most / e; ey *= most / e; }
+  c.vx += ex; c.vy += ey;
+  const nx = clamp(mx + c.vx * dt, MR, W - MR), ny = clamp(my + c.vy * dt, MR, H / 2 - MR);
+  c.vx = (nx - mx) / dt; c.vy = (ny - my) / dt;
   clampTarget(m, nx, c.side === 1 ? ny : H - ny);
 }
