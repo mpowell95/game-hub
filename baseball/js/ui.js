@@ -64,6 +64,8 @@ import {
   careerSyncHealth, HEALTH_PULLING, HEALTH_OFFLINE_LOCAL, HEALTH_FORK,
   compactEvents, logBaseballPlay,
 } from './career-io.js';
+/** The player's profile name, safe inside innerHTML. */
+const meText = () => t('you').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const t = makeT(STRINGS);
 
@@ -1063,7 +1065,7 @@ class BaseballPlayScreen {
     const rowHTML = (r, i) => `
       <div class="bb-standing-row${r.isPlayer ? ' is-you' : ''}">
         <span class="bb-standing-rank">${i + 1}</span>
-        <span class="bb-standing-name">${r.isPlayer ? `<span class="bb-check" aria-hidden="true">&#10003;</span>${t('you')}` : teamDisplayName(r.styleId, state.season.league, r.id)}</span>
+        <span class="bb-standing-name">${r.isPlayer ? `<span class="bb-check" aria-hidden="true">&#10003;</span>${meText()}` : teamDisplayName(r.styleId, state.season.league, r.id)}</span>
         <span class="bb-standing-rec">${r.wins}-${r.losses}</span>
       </div>`;
     // 2026-09-23 (team names): ONE column at every league. The full names ("Grayson University
@@ -2670,11 +2672,11 @@ class BaseballPlayScreen {
     const cpuLabel = this.cpuTeam ? teamShortName(this.cpuTeam.styleId, this.league, t('cpu')) : t('cpu');
     hud.innerHTML = `
       <div class="bb-sb-top">
-        <span class="bb-sb-team${you === 'away' ? ' is-you' : ''}">${you === 'away' ? t('you') : cpuLabel}</span>
+        <span class="bb-sb-team${you === 'away' ? ' is-you' : ''}">${you === 'away' ? meText() : cpuLabel}</span>
         <span class="bb-sb-runs">${g.score.away}</span>
         <span class="bb-sb-dash">-</span>
         <span class="bb-sb-runs">${g.score.home}</span>
-        <span class="bb-sb-team${you === 'home' ? ' is-you' : ''}">${you === 'home' ? t('you') : cpuLabel}</span>
+        <span class="bb-sb-team${you === 'home' ? ' is-you' : ''}">${you === 'home' ? meText() : cpuLabel}</span>
         <span class="bb-sb-inning">${arrow} ${g.inning}</span>
       </div>
       <div class="bb-sb-count">
@@ -5353,7 +5355,7 @@ class BaseballPlayScreen {
         <div class="bb-end-modal">
           <button type="button" class="bb-end-close" data-act="close" aria-label="${t('close')}">&times;</button>
           <div class="bb-end-title">${wonYou ? t('end_win') : (g.winner === 'tie' ? t('end_tie') : t('end_loss'))}</div>
-          <div class="bb-end-line">${t('you')} ${you} - ${cpu} ${t('cpu')}</div>
+          <div class="bb-end-line">${meText()} ${you} - ${cpu} ${t('cpu')}</div>
           <div class="bb-end-line">${t('season_record').replace('{w}', String(rec.wins)).replace('{l}', String(rec.losses))}</div>
           <div class="bb-end-line">${t('points_earned').replace('{n}', String(r.pointsEarned || 0))}</div>
           <div class="bb-end-actions">
@@ -5378,7 +5380,7 @@ class BaseballPlayScreen {
       <div class="bb-end-modal">
         <button type="button" class="bb-end-close" data-act="close" aria-label="${t('close')}">&times;</button>
         <div class="bb-end-title">${wonYou ? t('end_win') : (g.winner === 'tie' ? t('end_tie') : t('end_loss'))}</div>
-        <div class="bb-end-line">${t('you')} ${you} - ${cpu} ${t('cpu')}</div>
+        <div class="bb-end-line">${meText()} ${you} - ${cpu} ${t('cpu')}</div>
         <div class="bb-end-actions">
           <button type="button" class="gh-btn gh-btn--primary" data-act="again">${t('play_again')}</button>
           <button type="button" class="gh-btn" data-act="done">${t('done')}</button>

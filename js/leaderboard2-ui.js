@@ -930,7 +930,7 @@ function personGameHTML(top) {
   const cell = (big, small) => `<div class="lb2-kc"><b class="num${len(big) + (/lb2-shape/.test(big) ? 3 : 0) > 6 ? ' lb2-kc-s' : ''}">${big}</b><span>${esc(small)}</span></div>`;
   const cells = [
     place && place.rank ? cell(placeHTML(place), t2('lb2_place')) : cell('–', t2('lb2_place')),
-    bnum ? cell(bnum, unit || t2('lb2_record')) : '',
+    bnum ? cell(bnum, top.game === 'contexto' ? t('lb_ct_key_gold') : unit || cap(t2('lb2_record'))) : '',
     // The details below now open with Wins / Losses / Ties / Played (2026-11-02): no record here twice, Win % instead.
     solo ? cell(fmt(nPlayed), t2('lb2_played_col')) : cell((tot.won | 0) + (tot.lost | 0) ? `${Math.round(((tot.won | 0) * 100) / ((tot.won | 0) + (tot.lost | 0)))}%` : '–', t('st_pct')),
   ].filter(Boolean).join('');
@@ -949,7 +949,7 @@ function personGameHTML(top) {
     const rk = place && place.rank ? place.rank : 0;
     // No "of 7" under the place (2026-11-16, Matt: "it should just say '1st'").
     const left = rk ? `<div class="lb2-sl">${rk <= 3 && !place.noMedal ? medal(rk, 'big') : ''}<span><b>${esc(t2('lb2_ord', { n: rk }))}</b></span></div>` : '';
-    const right = bnum ? `<div class="lb2-sr"><b class="num">${bnum}</b><small>${esc(unit || t2('lb2_record'))}</small></div>`
+    const right = bnum ? `<div class="lb2-sr"><b class="num">${bnum}</b><small>${esc(top.game === 'contexto' ? t('lb_ct_key_gold') : unit || cap(t2('lb2_record')))}</small></div>`
       : nPlayed > 0 ? `<div class="lb2-sr"><b class="num">${fmt(nPlayed)}</b><small>${esc(t2('lb2_played_col'))}</small></div>` : '';
     const tierCls = rk >= 1 && rk <= 3 && !place.noMedal ? ` pod${rk}` : '';
     const gap = gp && gp.rec ? `<p class="lb2-sgap">${medal(1, 'xs')}<span class="lb2-nmt">${esc(nameOf(gp.rec))}</span>${gp.need ? ` · <span class="num lb2-sneed">${needLine({ id: top.game, need: gp.need })}</span>` : ''}</p>` : '';

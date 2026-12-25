@@ -2137,7 +2137,7 @@ export const STRINGS = {
     gs_golf_birdies: 'Birdies',
     gs_golf_eagles: 'Eagles',
     gs_golf_aces: 'Hoyos en uno',
-    gs_golf_drive: 'Drive mas largo',
+    gs_golf_drive: 'Drive más largo',
     gs_golf_courses_h: 'Mejores rondas',
     gs_golf_holes_h: 'Mejor en cada hoyo',
     gs_golf_best: 'Mejor',

@@ -551,7 +551,7 @@
 
 .bb-sb-top { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 5px; min-width: 0; }
 .bb-sb-team { font-size: 11px; font-weight: 800; opacity: 0.85; white-space: nowrap; }
-.bb-sb-team.is-you { color: #178A7A; }
+.bb-sb-team.is-you { color: #178A7A; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 /* Runs: >= 18px, per the spec's own probed floor (`hud-legible`). R12 item 1: "increase the font
  * size a little bit" - runs, the B/S/O row labels and the inning each go up ~2px. */
 .bb-sb-runs { font-size: 21px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }

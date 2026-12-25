@@ -140,7 +140,7 @@ export const STRINGS = {
     mpUnavailable: 'Turn by turn is not switched on yet. Live games still work.',
     // Quick chat inside a match (2026-09-22). The preset phrases themselves come from the hub's
     // shared quick-chat palette (js/mp-reactions.js), already translated there.
-    chat: 'Chat', chatPh: 'Say something', chatSend: 'Send', chatYou: 'You',
+    chat: 'Chat', chatPh: 'Say something', chatSend: 'Send', chatYou: '{me}',
     chatNone: 'Nothing said yet.', chatNotSent: 'Message not sent. Try again.',
     chatDismiss: 'Tap to close',
     // Challenge history (2026-09-22).
@@ -262,7 +262,7 @@ export const STRINGS = {
     mpNeedName: 'Configura tu perfil primero para que sepan quién juega.',
     mpOnline: 'en línea', mpOpponent: 'Rival',
     mpUnavailable: 'El modo por turnos todavía no está activado. Las partidas en vivo sí funcionan.',
-    chat: 'Chat', chatPh: 'Di algo', chatSend: 'Enviar', chatYou: 'Tú',
+    chat: 'Chat', chatPh: 'Di algo', chatSend: 'Enviar', chatYou: '{me}',
     chatNone: 'Nadie ha dicho nada.', chatNotSent: 'Mensaje no enviado. Inténtalo otra vez.',
     chatDismiss: 'Toca para cerrar',
     mpHistory: 'Historial', histRecords: 'Récords', histGames: 'Partidas terminadas',

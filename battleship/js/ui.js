@@ -541,7 +541,7 @@ class BattleshipUI {
       </div>
       <div class="bs-field">
         <span class="bs-label">${esc(t('chip_first'))}</span>
-        ${this._seg('set-first', s.firstMode, [['alternate', esc(t('first_alternate'))], ['you', esc(t('first_me'))], ['opponent', firstName(id.oppName)]])}
+        ${this._seg('set-first', s.firstMode, [['alternate', esc(t('first_alternate'))], ['you', firstName(t('first_me'))], ['opponent', firstName(id.oppName)]])}
       </div>
       <button type="button" class="bs-go" data-action="play-bot">${esc(t('play'))}</button>
     </div></div>`;
@@ -2235,7 +2235,7 @@ class BattleshipUI {
     const mp = this.mp;
     if (!mp) return '';
     const id = this._identity();
-    return t('mp_series', { me: mp.series.wins[this._localSeat()] | 0, them: mp.series.wins[this._remoteSeat()] | 0, opp: id.oppName });
+    return t('mp_series', { mine: mp.series.wins[this._localSeat()] | 0, them: mp.series.wins[this._remoteSeat()] | 0, opp: id.oppName });
   }
 
   /** Restart and Exit are two-tap controls mid-battle: one stray tap on either used to throw a

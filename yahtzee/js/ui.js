@@ -239,7 +239,7 @@ function newGame(mpInfo){
   pl = { ev: [], t0: Date.now(), res: 0 };
   state = {
     players: [
-      { name: mpInfo ? mpInfo.hostName : t('you'), scores:{}, bonusTotal:0 },
+      { name: mpInfo ? mpInfo.hostName : (readProfileName() || t('you')), scores:{}, bonusTotal:0 },
       { name: mpInfo ? mpInfo.guestName : (MODE==='ai' ? t('computer') : t('player2')), scores:{}, bonusTotal:0 }
     ],
     current: mpInfo ? mpInfo.dealer : 0,

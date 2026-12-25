@@ -17,7 +17,7 @@ import { openTutorial, CROWN_SVG } from './tutorial.js';
 import { loadProfile } from '../../js/profile-store.js';
 import { onViewportResize } from '../../js/viewport.js';
 import { recordDominoes, oneTierDown, withMode } from '../../js/game-stats.js';
-import { makeT, onLangChange } from '../../js/i18n.js';
+import { makeT, myName, onLangChange } from '../../js/i18n.js';
 import { diffShapeSVG, tierOf } from '../../js/difficulty-tiers.js';
 import STRINGS from './strings.js';
 
@@ -719,7 +719,7 @@ class DominoesUI {
     const youWon = over ? g.matchWinner === HUMAN : g.roundWinner === HUMAN;
     const title = over ? t('game_over') : t('round_n', { n: g.round });
     const rows = [
-      { label: t('you'), round: g.roundScore[HUMAN], total: g.scores[HUMAN] },
+      { label: myName(), round: g.roundScore[HUMAN], total: g.scores[HUMAN] },
       { label: t('bot'), round: g.roundScore[BOT], total: g.scores[BOT] },
     ];
     const rank = rows[0].total === rows[1].total ? [null, null]

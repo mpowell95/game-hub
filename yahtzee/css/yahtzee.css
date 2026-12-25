@@ -778,3 +778,4 @@
 
 .yz-root:has(.yz-setup){ --yz-su-bg:#F4F6FB; }
 :root.gh-dark .yz-root:has(.yz-setup){ --yz-su-bg:#0E1420; }   /* the hub's own page colours */
+@media (max-width: 400px) { .yz-root .yz-p1 .yz-pod-name { max-width: 48px; } }   /* a long profile name stays clear of the Hub button */

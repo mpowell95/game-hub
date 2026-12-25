@@ -1573,7 +1573,7 @@ class CupPong {
       <div class="gh-modal cp-card" role="dialog" aria-modal="true" aria-label="${won ? t('youWin') : t('youLose')}">
         <button type="button" class="gh-modal__close" data-role="close" aria-label="${t('close')}">&times;</button>
         <h2 class="cp-card-title">${won ? t('youWin') : t('youLose')}</h2>
-        <p class="cp-card-line">${t('cupsScore', { a: this.match.racks.a.length, b: this.match.racks.b.length })}</p>
+        <p class="cp-card-line">${escapeHTML(t('cupsScore', { a: this.match.racks.a.length, b: this.match.racks.b.length }))}</p>
         <div class="gh-modal__actions">
           <button type="button" class="gh-btn gh-btn--primary gh-btn--block" data-role="again">${t('playAgain')}</button>
           <button type="button" class="gh-btn gh-btn--ghost gh-btn--block" data-role="setup">${t('backSetup')}</button>

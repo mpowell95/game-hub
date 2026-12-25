@@ -1609,3 +1609,5 @@
   .sk-root .sk-faces { gap: 2px; }
   .sk-root .sk-face.is-any { flex: 1.6 1 0; }
 }
+
+.sk-root .sk-ch-table th { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* two profile names head it */

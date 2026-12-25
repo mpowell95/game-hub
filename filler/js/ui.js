@@ -1325,7 +1325,7 @@ class FillerUI {
     const n = this.names();
     const oppName = this._localSeat() === P1 ? n.p2.name : n.p1.name;
     return t('mp_series', {
-      me: mp.series.wins[this._localSeat()] | 0,
+      mine: mp.series.wins[this._localSeat()] | 0,
       them: mp.series.wins[this._remoteSeat()] | 0,
       d: mp.series.draws | 0,
       opp: oppName,
