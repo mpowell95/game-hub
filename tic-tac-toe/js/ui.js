@@ -407,7 +407,7 @@ class TicTacToeUI {
     const id = this._identity();
     const sel = this._setup.firstMode;
     const oppLabel = this._mode === 'host' ? t('mp_opponent_label') : id.oppName;
-    return this._seg('set-first', sel, [['you', t('you')], ['opponent', esc(oppLabel)], ['alternate', t('first_alternate')]]);
+    return this._seg('set-first', sel, [['you', esc(id.humanName)], ['opponent', esc(oppLabel)], ['alternate', t('first_alternate')]]);
   }
 
   renderSetup() {
@@ -447,7 +447,7 @@ class TicTacToeUI {
         ${this._row('variant', t('row_variant'), s.variant === 'ultimate' ? t('variant_ultimate') : t('variant_classic'), this._variantContent())}
         ${hosting ? '' : this._row('difficulty', t('row_difficulty'), t(DIFF_LABEL_KEY[s.difficulty]), this._diffContent())}
         ${this._row('first', t('row_first'),
-          s.firstMode === 'you' ? t('you') : s.firstMode === 'opponent' ? (hosting ? t('mp_opponent_label') : id.oppName) : t('first_alternate'),
+          s.firstMode === 'you' ? id.humanName : s.firstMode === 'opponent' ? (hosting ? t('mp_opponent_label') : id.oppName) : t('first_alternate'),
           this._firstContent())}
       </div>
       ${hosting
@@ -726,7 +726,7 @@ class TicTacToeUI {
     if (!mp) return '';
     const id = this._identity();
     return t('mp_series', {
-      me: mp.series.wins[this._localSeat()] | 0,
+      mine: mp.series.wins[this._localSeat()] | 0,
       them: mp.series.wins[this._remoteSeat()] | 0,
       d: mp.series.draws | 0,
       opp: id.oppName,

@@ -339,7 +339,7 @@ function spellingBeeScreen(rec, code) {
     <div class="gs-tallies">${tally(all.first, '🥇')}${tally(all.second, '🥈')}${tally(all.third, '🥉')}</div>
     <div class="gs-tallies">${tally(all.genius, '🧠')}${tally(all.queen, '🐝')}</div>
     <table class="gs-tbl"><thead><tr><th></th><th scope="col">${esc(tf('lb_bee_points', 'Points'))}</th><th scope="col">${esc(tf('lb_bee_words', 'Words'))}</th><th scope="col">📅</th></tr></thead>
-      <tbody>${line('English', of('en'))}${line('Español', of('es'))}</tbody></table>`;
+      <tbody>${line(t('gs_ct_lang_en'), of('en'))}${line(t('gs_ct_lang_es'), of('es'))}</tbody></table>`;
 }
 
 /** Texas Hold'em: the usual wins/losses, plus the BANKROLL ledger (js/game-stats.js,
@@ -349,7 +349,7 @@ function holdemScreen(rec) {
   const hs = (rec && rec.hs) || {};
   const total = (rec && rec.total) || { played: 0, won: 0, lost: 0 };
   if (!(total.played | 0) && !(hb.entries | 0) && !(hb.grants | 0) && !(hs.hands | 0)) return emptyState("Texas Hold'em");
-  const money = (n) => '$' + Math.max(0, Math.floor(+n || 0)).toLocaleString();
+  const money = (n) => '$' + fmtG(Math.max(0, Math.floor(+n || 0)));
   // Per-hand stats (2026-09-28, recordHoldemHand): only once some exist, so a history from before
   // they were recorded is not shown as a row of zeros that reads like lost data.
   const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
@@ -552,7 +552,7 @@ function contextoScreen(rec) {
   const played = ((rec && rec.total) || {}).played | 0;
   if (!played) return emptyState('Contexto');
   const solved = ct.solved | 0;
-  const avg = solved > 0 ? (Math.round(((ct.guesses | 0) / solved) * 10) / 10).toString() : '&mdash;';
+  const avg = solved > 0 ? r1((ct.guesses | 0) / solved) : '&mdash;';
   const byDiff = rec.byDiff || {};
   const rows = [['en', 'gs_ct_lang_en'], ['es', 'gs_ct_lang_es']].map(([k, labelKey]) => {
     const b = byDiff[k] || {};
@@ -1015,7 +1015,11 @@ const GOLF_COURSES = {
   worcester: 'Worcester CC',
   heritage: 'Heritage CC',
 };
-function golfCourseName(id) { return GOLF_COURSES[id] || String(id).toUpperCase(); }
+function golfCourseName(id) {
+  const n = GOLF_COURSES[id] || String(id).toUpperCase();
+  if (getLang() !== 'es') return n;
+  return n.replace('(holes ', '(hoyos ').replace(' holes)', ' hoyos)').replace('(front 9)', '(primeros 9)').replace('(back 9)', '(últimos 9)').replace('(all 9)', '(los 9)');
+}
 
 /** A GOLF ORDER, NOT AN ALPHABETICAL ONE (2026-09-10). Matt, on his own Best rounds table: holes
  *  10-12 sat above holes 4-6, because the rows were sorted by their DISPLAY NAME and "10" sorts
@@ -1129,7 +1133,7 @@ function golfScreen(rec) {
   // so this needs no new stored field: strokes per hole is the same measurement whatever length a
   // player chooses. A record from before holes were counted shows a dash rather than a fabricated
   // average (rule 4).
-  const avg = (gf.holes | 0) > 0 ? (gf.strokes / gf.holes).toFixed(1) : '–';
+  const avg = (gf.holes | 0) > 0 ? dec1((gf.strokes / gf.holes).toFixed(1)) : '–';
   // A stored 0 is not a round (a hole costs a stroke): a record an integrity void zeroed before
   // stats-corrections.js started emptying this map would otherwise print "12 under" beside a 0.
   const courseIds = Object.keys(gf.bestRoundByCourse || {}).filter((id) => gf.bestRoundByCourse[id] > 0).sort(compareGolfRounds);
@@ -1144,7 +1148,7 @@ function golfScreen(rec) {
     const strokes = gf.bestRoundByCourse[id] | 0;
     const par = GOLF_COURSE_PAR[id];
     const toPar = Number.isFinite(par) ? formatBoardMetric(strokes - par, 'golf', t('lb_golf_even')) : null;
-    return `<tr><th scope="row">${esc(golfCourseName(id))}</th><td>${toPar === null ? '–' : esc(toPar)}</td><td>${strokes}</td></tr>`;
+    return `<tr><th scope="row">${esc(golfCourseName(id)).replace(/\(.*\)$/, '<span style="white-space:nowrap">$&</span>')}</th><td>${toPar === null ? '–' : esc(toPar)}</td><td>${strokes}</td></tr>`;
   }).join('');
   return `
     <div class="gs-tallies is-4">
@@ -1227,7 +1231,7 @@ export function skMachineMeta(id) {
 
 /** A stored number, or a dash when the field was never recorded at all. `0` is a real answer and
  *  prints as 0; `null`/`undefined` is missing data and prints as an em rule. */
-function skNum(v) { return v == null ? '&mdash;' : Number(v).toLocaleString(); }
+function skNum(v) { return v == null ? '&mdash;' : fmtG(v); }
 
 /** The daily best map as a sparkline, oldest day first. Returns '' for fewer than two days - a
  *  one-point line says nothing a number has not already said.
@@ -1260,8 +1264,8 @@ function skSparkHTML(daily) {
         <polygon points="${area}" class="gs-sk-spark-fill"></polygon>
         <polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline>
       </svg>
-      <span class="gs-sk-spark-hi">${Number(max).toLocaleString()}</span>
-      <span class="gs-sk-spark-lo">${Number(min).toLocaleString()}</span>
+      <span class="gs-sk-spark-hi">${fmtG(max)}</span>
+      <span class="gs-sk-spark-lo">${fmtG(min)}</span>
     </div>
   </div>`;
 }
@@ -1344,7 +1348,7 @@ function skeeballScreen(rec, fresh = false) {
   // to a counter the store actually keeps. Anything else gets no note.
   const throwCounts = { 10: sk.tens, 20: sk.twenties, 30: sk.thirties, 40: sk.forties, 50: sk.fifties, 100: sk.hundreds };
   const throwN = throwCounts[sk.bestThrow | 0];
-  const throwNote = throwN == null ? '' : t('gs_sk_hit_times', { n: Number(throwN).toLocaleString() });
+  const throwNote = throwN == null ? '' : t('gs_sk_hit_times', { n: fmtG(throwN) });
 
   const cells = (rows) => rows.map(([v, l]) => `<div class="gs-sk-cell"><b>${v}</b><span>${esc(l)}</span></div>`).join('');
 
@@ -1658,7 +1662,7 @@ function towerScreen(rec) {
     <div class="gs-tallies is-4">
       <div class="gs-tally"><b>${tw.best | 0}</b><span>${t('gs_tw_best')}</span></div>
       <div class="gs-tally"><b>${games}</b><span>${t('gs_played')}</span></div>
-      <div class="gs-tally"><b>${(tw.perfects | 0).toLocaleString()}</b><span>${t('gs_tw_perfects')}</span></div>
+      <div class="gs-tally"><b>${fmtG(tw.perfects | 0)}</b><span>${t('gs_tw_perfects')}</span></div>
       <div class="gs-tally"><b>${tw.bestStreak | 0}</b><span>${t('gs_tw_streak')}</span></div>
     </div>
     <h4 class="gs-tbl-h">${t('gs_bz_by_diff')}</h4>
@@ -1677,13 +1681,13 @@ function brickBlitzScreen(rec) {
   const by = bz.bestScoreByDiff || {};
   return `
     <div class="gs-tallies is-4">
-      <div class="gs-tally"><b>${(bz.bestScore | 0).toLocaleString()}</b><span>${t('gs_bz_best')}</span></div>
+      <div class="gs-tally"><b>${fmtG(bz.bestScore | 0)}</b><span>${t('gs_bz_best')}</span></div>
       <div class="gs-tally"><b>${games}</b><span>${t('gs_played')}</span></div>
-      <div class="gs-tally"><b>${avg.toLocaleString()}</b><span>${t('gs_bz_avg')}</span></div>
+      <div class="gs-tally"><b>${fmtG(avg)}</b><span>${t('gs_bz_avg')}</span></div>
       <div class="gs-tally"><b>x${bz.bestCombo | 0}</b><span>${t('gs_bz_combo')}</span></div>
     </div>
     <div class="gs-tallies">
-      <div class="gs-tally"><b>${(bz.bricks | 0).toLocaleString()}</b><span>${t('gs_bz_bricks')}</span></div>
+      <div class="gs-tally"><b>${fmtG(bz.bricks | 0)}</b><span>${t('gs_bz_bricks')}</span></div>
       <div class="gs-tally"><b>${bz.stages | 0}</b><span>${t('gs_bz_stages')}</span></div>
       <div class="gs-tally"><b>${bz.circuits | 0}</b><span>${t('gs_bz_circuits')}</span></div>
     </div>
@@ -1691,7 +1695,7 @@ function brickBlitzScreen(rec) {
     <table class="gs-grid">
       <thead><tr><th scope="col"></th><th scope="col">${t('gs_played')}</th><th scope="col">${t('gs_bz_best')}</th></tr></thead>
       <tbody>${SN_DIFFS.map(([k, labelKey]) =>
-        `<tr><th scope="row">${t(labelKey)}</th><td>${((rec && rec.byDiff && rec.byDiff[k] && rec.byDiff[k].played) | 0)}</td><td>${(by[k] | 0).toLocaleString()}</td></tr>`).join('')}</tbody>
+        `<tr><th scope="row">${t(labelKey)}</th><td>${((rec && rec.byDiff && rec.byDiff[k] && rec.byDiff[k].played) | 0)}</td><td>${fmtG(by[k] | 0)}</td></tr>`).join('')}</tbody>
     </table>`;
 }
 
@@ -1709,7 +1713,7 @@ function cupPongScreen(rec) {
     <div class="gs-tallies">
       <div class="gs-tally"><b>${cp.soloBest ? cp.soloBest | 0 : t('gs_bs_no_wins_yet')}</b><span>${t('gs_cp_best')}</span></div>
       <div class="gs-tally"><b>${racks}</b><span>${t('gs_cp_racks')}</span></div>
-      <div class="gs-tally"><b>${(Math.round(((cp.soloThrows | 0) / racks) * 10) / 10).toLocaleString()}</b><span>${t('gs_cp_avg')}</span></div>
+      <div class="gs-tally"><b>${fmtG(Math.round(((cp.soloThrows | 0) / racks) * 10) / 10)}</b><span>${t('gs_cp_avg')}</span></div>
     </div>` : '';
   const vs = matches ? `<h4 class="gs-tbl-h">${t('gs_cp_vs')}</h4>${recordScreen('cuppong', rec)}` : '';
   return solo + vs;
@@ -1914,6 +1918,8 @@ const n0 = (v) => Math.max(0, Math.floor(+v || 0));
 // Separators always (Spanish too: "4.481", Matt's item 9), like My Stats under `_s4`.
 const fmtG = (v) => { try { return Number(v).toLocaleString(getLang() === 'es' ? 'es-ES' : 'en-US', { useGrouping: 'always', maximumFractionDigits: 1 }); } catch { return String(v); } };
 const nf = (v) => fmtG(n0(v));
+/** A decimal already written with a dot, in the hub's language (Spanish: 3,4). */
+const dec1 = (v) => (getLang() === 'es' ? String(v).replace('.', ',') : String(v));
 const r1 = (v) => fmtG(Math.round(v * 10) / 10);
 function parseMode(key) {
   const o = {};
@@ -2450,7 +2456,7 @@ function rowsGolf(rec) {
   const gf = (rec && rec.gf) || {};
   if (!n0(gf.rounds)) return golfScreen(rec);
   const pts = gf.points | 0;
-  const avg = n0(gf.holes) > 0 ? (gf.strokes / gf.holes).toFixed(1) : '–';
+  const avg = n0(gf.holes) > 0 ? dec1((gf.strokes / gf.holes).toFixed(1)) : '–';
   const ids = Object.keys(gf.bestRoundByCourse || {}).filter((id) => gf.bestRoundByCourse[id] > 0).sort(compareGolfRounds);
   const rounds = ids.map((id) => {
     const strokes = gf.bestRoundByCourse[id] | 0;
@@ -2899,7 +2905,7 @@ const V2_CSS = `.gs-v2{--l2-bg:#F4F5F7;--l2-surf:#FFFFFF;--l2-text:#14161A;--l2-
 .gs-v2 .gs-rows .gs-gf-cell i{font-size:15px;font-style:normal}`;
 // Session 4 (2026-11-02): admin devices only until Matt approves (`_s4`, set at open): ranks, one close, 4.481, one dash.
 let _s4 = false;
-const v2fmt = (n) => { try { return Number(n).toLocaleString(getLang() === 'es' ? 'es-ES' : 'en-US', _s4 ? { useGrouping: 'always' } : undefined); } catch { return String(n); } };
+const v2fmt = (n) => { try { return Number(n).toLocaleString(getLang() === 'es' ? 'es-ES' : 'en-US', { useGrouping: 'always' }); } catch { return String(n); } };
 const v2shape = (tier) => `<span class="lb2-shape${tier === 4 ? ' x2' : ''}" aria-hidden="true">${diffShapeSVG(tier)}</span>`;
 const CT_IMG = { gold: ['medal-gold.png', 115 / 180], silver: ['medal-silver.png', 114 / 180], bronze: ['medal-bronze.png', 114 / 180], iron: ['medal-iron.png', 114 / 180] };
 const ctImg = (k, h) => `<span class="gs-ctm" style="height:${h}px;width:${Math.round(h * CT_IMG[k][1])}px"><img src="${new URL('../icons/' + CT_IMG[k][0], import.meta.url).href}" alt="" draggable="false"></span>`;
@@ -2920,7 +2926,7 @@ function contextoV2(rec) {
   if (!(((rec && rec.total) || {}).played | 0)) return emptyState('Contexto');
   const solved = ct.solved | 0, gold = ct.noHint | 0, silver = ct.silver | 0, bronze = ct.bronze | 0;
   const iron = Math.max(0, solved - gold - silver - bronze);
-  const avg = solved > 0 ? (Math.round(((ct.guesses | 0) / solved) * 10) / 10).toString() : '–';
+  const avg = solved > 0 ? r1((ct.guesses | 0) / solved) : '–';
   const mc = (k, n, w) => `<div>${ctImg(k, 34)}<b class="num">${v2fmt(n)}</b><small>${esc(w)}</small></div>`;
   const row = (l, v) => `<div class="lb2-stat"><span>${esc(l)}</span><b class="num">${v}</b></div>`;
   const bd = rec.byDiff || {};
@@ -2945,7 +2951,7 @@ function spellingBeeV2(rec, code) {
   const row = (l, v) => `<div class="lb2-stat"><span>${esc(l)}</span><b class="num">${v2fmt(v)}</b></div>`;
   const en = of('en'), es = of('es');
   const line = (label, r) => `<tr><th scope="row">${esc(label)}</th><td>${v2fmt(r.points)}</td><td>${v2fmt(r.words)}</td><td>${v2fmt(r.days)}</td></tr>`;
-  const langs = en && es && en.days && es.days ? `<h4 class="gs-tbl-h">${esc(t('gs_lang_h'))}</h4><table class="gs-grid"><thead><tr><th scope="col"></th><th scope="col">${esc(tf('lb_bee_points', 'Points'))}</th><th scope="col">${esc(tf('lb_bee_words', 'Words'))}</th><th scope="col">${esc(t('gs_bee_days'))}</th></tr></thead><tbody>${line('English', en)}${line('Español', es)}</tbody></table>` : '';
+  const langs = en && es && en.days && es.days ? `<h4 class="gs-tbl-h">${esc(t('gs_lang_h'))}</h4><table class="gs-grid"><thead><tr><th scope="col"></th><th scope="col">${esc(tf('lb_bee_points', 'Points'))}</th><th scope="col">${esc(tf('lb_bee_words', 'Words'))}</th><th scope="col">${esc(t('gs_bee_days'))}</th></tr></thead><tbody>${line(t('gs_ct_lang_en'), en)}${line(t('gs_ct_lang_es'), es)}</tbody></table>` : '';
   return `<div class="lb2-card lb2-pmed is-3">${mc('gold', all.first, t('gs_bee_1st'))}${mc('silver', all.second, t('gs_bee_2nd'))}${mc('bronze', all.third, t('gs_bee_3rd'))}</div>
     <div class="lb2-card">${row(tf('lb_bee_points', 'Points'), all.points)}${row(tf('lb_bee_words', 'Words'), all.words)}${row(t('gs_sk_days'), all.days)}${row(t('gs_bee_genius'), all.genius)}${row(t('gs_bee_queen'), all.queen)}</div>
     ${langs}`;

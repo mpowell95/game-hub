@@ -739,3 +739,11 @@
   .db-root > .db-shell:has(> .db-tabs) .db-row-head { min-height: 48px; padding-block: 8px; }
   .db-root > .db-shell:has(> .db-tabs) > .db-btn-primary { min-height: 50px; padding-block: 8px; }
 }
+
+/* A profile name on First move: it keeps to its button and its row (2026-12-25). */
+.db-root .db-segbtn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-root .db-row-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-root .db-row-label { flex: none; }
+.db-root .db-seg:has([data-action="set-first"]) { grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr) auto auto; }   /* only the name may shorten */
+.db-root .db-seg [data-action="set-first"] { padding-left: 8px; padding-right: 8px; }
+@media (max-width: 380px) { .db-root > .db-shell:has(> .db-tabs) .db-seg [data-action="set-first"] { font-size: 15px; padding-left: 5px; padding-right: 5px; } .db-root .db-seg:has([data-action="set-first"]) { gap: 2px; } }

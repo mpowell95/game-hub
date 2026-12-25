@@ -9,6 +9,7 @@
 
 import { TILES, placeOn } from './game.js';
 import { layoutChain } from './board.js';
+import { myName } from '../../js/i18n.js';
 import { tileHTML } from './tiles.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -116,7 +117,7 @@ function finishedHTML(t) {
   return `<div class="dm-mini-modal">
     <span class="dm-mini-crown">${CROWN_SVG}</span>
     <b>${esc(t('game_over'))}</b>
-    <span class="dm-mini-row"><i class="dm-mini-medal is-1">1</i>${esc(t('you'))}<em>304</em></span>
+    <span class="dm-mini-row"><i class="dm-mini-medal is-1">1</i>${esc(myName())}<em>304</em></span>
     <span class="dm-mini-row"><i class="dm-mini-medal is-2">2</i>${esc(t('bot'))}<em>60</em></span>
   </div>`;
 }

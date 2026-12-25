@@ -521,7 +521,7 @@ class DotsBoxesUI {
     const id = this._identity();
     const oppLabel = this._mode === 'host' ? t('mp_opponent_label') : id.oppName;
     return this._seg('set-first', this._setup.firstMode,
-      [['you', t('you')], ['opponent', esc(oppLabel)], ['alternate', t('alternate')]]);
+      [['you', esc(id.humanName)], ['opponent', esc(oppLabel)], ['alternate', t('alternate')]]);
   }
 
   /** Display label for the collapsed "First move" row. */
@@ -529,7 +529,7 @@ class DotsBoxesUI {
     const id = this._identity();
     const m = this._setup.firstMode;
     const oppLabel = this._mode === 'host' ? t('mp_opponent_label') : id.oppName;
-    return m === 'you' ? t('you') : m === 'opponent' ? oppLabel : t('alternate');
+    return m === 'you' ? id.humanName : m === 'opponent' ? oppLabel : t('alternate');
   }
 
   // --- multiplayer lobby ------------------------------------------------------
@@ -916,7 +916,7 @@ class DotsBoxesUI {
     if (!mp) return '';
     const id = this._identity();
     return t('mp_series', {
-      me: mp.series.wins[this._localSeat()] | 0,
+      mine: mp.series.wins[this._localSeat()] | 0,
       them: mp.series.wins[this._remoteSeat()] | 0,
       d: mp.series.draws | 0,
       opp: id.oppName,
@@ -1096,7 +1096,7 @@ class DotsBoxesUI {
           <p class="db-help-rule">${t('help_rule')}</p>
         </div>
         <div class="db-help-legend">
-          <span class="db-legend-chip is-human"><span class="db-legend-swatch" aria-hidden="true"></span>${t('you')}</span>
+          <span class="db-legend-chip is-human"><span class="db-legend-swatch" aria-hidden="true"></span>${esc(id.humanName)}</span>
           <span class="db-legend-chip is-ai"><span class="db-legend-swatch" aria-hidden="true"></span>${esc(id.oppName)}</span>
         </div>
       </div>`;
