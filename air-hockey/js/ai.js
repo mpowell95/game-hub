@@ -23,7 +23,7 @@ const G0 = (W - TABLE.GOAL_W) / 2, G1 = (W + TABLE.GOAL_W) / 2;
 // Tuned against scripted players matched to Matt's own scores (2026-12-24, notes/air-hockey/CLAUDE.md).
 export const LEVELS = {
   easy:   { react: 0.32,  lapse: 0.30, jump: 480,  accel: 3500,  read: 0.18,  fool: 0.33, lost: 200, power: [400, 800],   aim: 110, gap: 0.2,  bank: 0.08, recover: 0.42, home: 100, shade: 0.35 },
-  medium: { react: 0.18,  lapse: 0.08, jump: 1150, accel: 8500,  read: 0.04,  fool: 0.20, lost: 100, power: [750, 1900],  aim: 42,  gap: 0.55, bank: 0.15, recover: 0.24, home: 52,  shade: 0.1 },
+  medium: { react: 0.18,  lapse: 0.08, jump: 1150, accel: 8500,  read: 0.04,  fool: 0.40, lost: 205, power: [750, 1900],  aim: 42,  gap: 0.55, bank: 0.15, recover: 0.24, home: 52,  shade: 0.1 },
   hard:   { react: 0.155, lapse: 0.05, jump: 1450, accel: 12000, read: 0.025, fool: 0.20, lost: 110, power: [1000, 2400], aim: 32,  gap: 0.75, bank: 0.22, recover: 0.18, home: 52,  shade: 0.1 },
   expert: { react: 0.15,  lapse: 0.03, jump: 1700, accel: 14000, read: 0.03,  fool: 0.06, lost: 60,  power: [900, 2300],  aim: 30,  gap: 0.8,  bank: 0.28, recover: 0.15, home: 50,  shade: 0.1 },
 };
