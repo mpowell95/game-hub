@@ -23,12 +23,17 @@ const SUM = PR + MR;
 //          side of the goal open; was 0.3)
 //   home   how far out it waits (further out = more angle to shoot past it)
 // Numbers in air-hockey/CLAUDE.md, "The computer".
+// LIKE A PERSON (2026-12-24, Matt: "humans get confused by shots that bounce a bunch ... he'll block basically everything
+// that touches a wall"). It folded every bounce perfectly, so 3-bounce shots scored 0 to 1%. Medium and Hard now have:
+//   lost      how far wrong it goes for each bounce still to come
+//   straight  how much of `misread` applies to a straight shot
+//   block     how much faster than `guard` it moves to a straight shot
 export const LEVELS = {
   easy:   { speed: 430, react: 0.38, aimErr: 0.8,  strike: 0.7, bank: 0,    misread: 0.55, guard: 200, shade: 0.95, home: 170 },
-  medium: { speed: 650, react: 0.28, aimErr: 0.45, strike: 0.85, bank: 0.1, misread: 0.42, guard: 280, shade: 0.8,  home: 145 },
+  medium: { speed: 650, react: 0.28, aimErr: 0.45, strike: 0.85, bank: 0.1, misread: 0.42, guard: 280, shade: 0.8,  home: 145, lost: 220, straight: 0.4, block: 1.9 },
   // Hard eased 2026-12-22 (Matt: "Don't make medium more difficult. Make hard easier"): good players won every finished
   // Medium match and 4 of 10 on Hard. Was 840, 0.21, 0.3, 1.0, 0.2, 0.3, 450, 0.55, 125.
-  hard:   { speed: 780, react: 0.23, aimErr: 0.35, strike: 0.95, bank: 0.15, misread: 0.34, guard: 400, shade: 0.63, home: 130 },
+  hard:   { speed: 780, react: 0.22, aimErr: 0.35, strike: 0.95, bank: 0.15, misread: 0.34, guard: 430, shade: 0.63, home: 130, lost: 200, straight: 0.5, block: 1.4 },
   // Expert (2026-09-28, Matt: "an Expert level above Hard"): roughly the stage 2 Hard, which no
   // scripted beginner could score on - for once Hard is beaten.
   expert: { speed: 950, react: 0.16, aimErr: 0.27, strike: 1.05, bank: 0.25, misread: 0.25, guard: 800, shade: 0.35, home: 110 },
@@ -49,6 +54,12 @@ export function rng(seed) {
 
 const G0 = (W - TABLE.GOAL_W) / 2, G1 = (W + TABLE.GOAL_W) / 2;
 
+/** Wall bounces left before a puck crosses y = line on the straight-line guess of crossX. */
+function bouncesLeft(px, py, vx, vy, line) {
+  if (vy >= -1e-3 || py <= line) return 0;
+  return Math.abs(Math.floor((px - PR + vx * (py - line) / -vy) / (W - 2 * PR)));
+}
+
 /** The x where a puck at (px,py) moving (vx,vy<0) crosses y = line, side walls folded in (a
  *  straight-line guess: with a misread vx it can be wrong, which is the point). Clamped to the
  *  goal mouth, since guarding anywhere wider than the goal is wasted travel. */
@@ -66,14 +77,14 @@ function crossX(px, py, vx, vy, line) {
 /** `guard`, `shade` and `home` arrived with the 2026-09-28 retune; a level (or a scripted test
  *  player) written without them defends the way every level did before it. */
 function withDefaults(lv) {
-  return { guard: lv.speed, shade: 0.3, home: 105, ...lv };
+  return { guard: lv.speed, shade: 0.3, home: 105, lost: 0, straight: 1, block: 1, ...lv };
 }
 
 export function createCpu(level = 'medium', side = 1, seed = 1) {
   return {
     lv: withDefaults(typeof level === 'object' ? level : (LEVELS[level] || LEVELS.medium)), side, rand: rng(seed),
     clock: 1e9, sx: W / 2, sy: H / 2, svx: 0, svy: 0, age: 0,
-    attacking: false, aimX: W / 2, bankSide: 0,
+    attacking: false, aimX: W / 2, bankSide: 0, wrong: 0, coming: false,
   };
 }
 
@@ -91,16 +102,35 @@ export function cpuThink(s, c, dt) {
     // MISREAD: it judges the puck's sideways speed a little wrong (a fresh error per look), so an
     // angled or banked shot can beat it, the way it beats a person.
     c.sx = p.x; c.sy = toOwnY(p.y); c.svy = p.vy * flip;
-    c.svx = p.vx + (c.rand() * 2 - 1) * c.lv.misread * Math.abs(p.vy);
+    // A straight shot is read better than a banked one (`straight` scales the error; 2026-12-24).
+    const left = bouncesLeft(p.x, c.sy, p.vx, c.svy, c.lv.home);
+    c.svx = p.vx + (c.rand() * 2 - 1) * c.lv.misread * (left ? 1 : c.lv.straight) * Math.abs(p.vy);
+    // LOST IN THE BOUNCES (`lost`): one wrong guess per shot, kept for the whole shot and never re-rolled by a new look,
+    // so it only sees the truth after the last bounce, like a person. Mostly it expects the puck from the other wall.
+    const coming = c.svy < 0;
+    if (coming && !c.coming) c.wrong = (c.rand() < 0.8 ? 1 : -1) * (0.6 + 0.4 * c.rand());
+    c.coming = coming;
   } else c.age += dt;
 
   // Where it thinks the puck is now (straight-line guess, side walls folded back in).
   let px = c.sx + c.svx * c.age;
   const py = c.sy + c.svy * c.age;
-  if (px < PR) px = 2 * PR - px; else if (px > W - PR) px = 2 * (W - PR) - px;
+  let pvx = c.svx;
+  if (px < PR) { px = 2 * PR - px; pvx = -pvx; } else if (px > W - PR) { px = 2 * (W - PR) - px; pvx = -pvx; }
   const pvy = c.svy;
   const mx = m.x, my = toOwnY(m.y);
 
+  // Where it goes to block: the truth on a straight shot, off by `lost` units for each bounce still to come (3 at most).
+  const blockX = () => {
+    const n = Math.min(3, bouncesLeft(px, py, pvx, pvy, c.lv.home));
+    const x = crossX(px, py, pvx, pvy, c.lv.home);
+    if (n) {
+      const from = (pvx > 0 ? 1 : -1) * (n % 2 ? -1 : 1);   // the way it will travel after the last bounce
+      return Math.max(G0 - 40, Math.min(G1 + 40, x + from * c.wrong * c.lv.lost * n));
+    }
+    speed = c.lv.guard * c.lv.block;
+    return x;
+  };
   let tx = W / 2, ty = 100, speed = c.lv.speed;
 
   if (!p.live) {
@@ -111,7 +141,7 @@ export function cpuThink(s, c, dt) {
     if (pvy < -300 && pSpeed > 500 && py > my) {
       // DEFEND: a fast puck coming at the goal. Go where it will cross the guard line.
       c.attacking = false;
-      tx = crossX(px, py, c.svx, pvy, c.lv.home); ty = c.lv.home; speed = c.lv.guard;
+      speed = c.lv.guard; tx = blockX(); ty = c.lv.home;
     } else {
       // ATTACK: go behind the puck, then drive through it toward the far goal.
       if (!c.attacking) {
@@ -142,7 +172,7 @@ export function cpuThink(s, c, dt) {
     speed = c.lv.guard;
     if (pvy < 0) {
       // Coming this way: go where it will cross the guard line.
-      tx = crossX(px, py, c.svx, pvy, c.lv.home); ty = c.lv.home;
+      tx = blockX(); ty = c.lv.home;
     } else {
       // Waiting: follow the puck across (`shade`), which leaves the far side of the goal open.
       tx = W / 2 + (px - W / 2) * c.lv.shade; ty = c.lv.home;

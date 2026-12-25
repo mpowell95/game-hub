@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1797';
+const CACHE = 'game-hub-v1798';
 
 const ASSETS = [
   './',
@@ -1288,7 +1288,7 @@ const REST_MANIFEST = {
   './air-hockey/css/air-hockey.css': '799f36931b',
   './air-hockey/js/ui.js': 'effcc828e4',
   './air-hockey/js/physics.js': 'a8e3192cef',
-  './air-hockey/js/ai.js': '0aaacc30e4',
+  './air-hockey/js/ai.js': '784a7a49c6',
   './air-hockey/js/render.js': 'b056ca690e',
   './air-hockey/js/strings.js': 'a5fb3b1909',
   './air-hockey/js/live.js': '94988ac956',
