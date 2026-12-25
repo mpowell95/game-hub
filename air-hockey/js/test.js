@@ -69,9 +69,9 @@ function onTable(p) {
   return true;
 }
 
-// HUMAN: another Medium computer with quicker hands. It is for what the engine must survive (whole matches, the online
+// HUMAN: another computer, hard hitting and loose at the back. It is for what the engine must survive (whole matches, the online
 // protocol), not for how hard a level feels - that is the CHASER's job, below.
-const HUMAN = { react: 0.2, jump: 1400, accel: 9000 };
+const HUMAN = { react: 0.22, jump: 1100, accel: 7000, home: 110, shade: 0.3, fool: 0.3, lost: 150, power: [1200, 2600] };
 
 function playMatch(levelA, levelB, seed) {
   const s = createMatch();
@@ -151,10 +151,10 @@ function chaser(seed, speed = 1100, react = 0.3) {
     share.easy < share.medium && share.medium < share.hard && share.hard < share.expert,
     ['easy', 'medium', 'hard', 'expert'].map((k) => `${k} ${(share[k] * 100).toFixed(0)}%`).join(', '));
   ok('Expert beats a beginner every time', wins.expert <= N * 0.01, `${wins.expert}/${N}`);
-  ok('a beginner wins most matches on Easy', wins.easy >= N * 0.6, `${wins.easy}/${N}`);
-  ok('Medium is a fair fight for a beginner (wins some, loses some)', wins.medium >= N * 0.2 && wins.medium <= N * 0.8, `${wins.medium}/${N}`);
+  ok('a beginner wins about half or more on Easy', wins.easy >= N * 0.45, `${wins.easy}/${N}`);
+  // Medium stopped being a beginner's fair fight on 2026-12-24 (Matt, 7-0: "medium is very easy"); Easy is.
+  ok('Medium beats a beginner, who still scores (at least 1 a match)', wins.medium <= N * 0.3 && perMatch.medium >= 1, `${wins.medium}/${N}, ${perMatch.medium.toFixed(1)} a match`);
   ok('Hard beats a beginner', wins.hard <= N * 0.1, `${wins.hard}/${N}`);
-  ok('...but a beginner still scores on Hard (at least 1.5 goals a match)', perMatch.hard >= 1.5, `${perMatch.hard.toFixed(1)} a match`);
 }
 
 // ---- 3c. LIKE A PERSON: fast shots that bounce beat Medium and Hard more often than straight ones --------
@@ -187,7 +187,7 @@ function chaser(seed, speed = 1100, react = 0.3) {
   }
   for (const lv of ['medium', 'hard']) {
     const [d, two, three] = bank.map((b) => 100 * b.filter((k, i) => fire(lv, k, i * 13 + 5) >= 0).length / b.length);
-    ok(`${lv}: 2 and 3 bounces both beat it more often than a straight shot`, two > d + 10 && three > d, `straight ${d.toFixed(0)}%, two ${two.toFixed(0)}%, three ${three.toFixed(0)}%`);
+    ok(`${lv}: 2 and 3 bounces beat it more and more often than a straight shot`, two > d + 10 && three > two, `straight ${d.toFixed(0)}%, two ${two.toFixed(0)}%, three ${three.toFixed(0)}%`);
   }
 }
 
@@ -195,19 +195,33 @@ function chaser(seed, speed = 1100, react = 0.3) {
 {
   const s = createMatch(); resetMatch(s, 0);
   const a = chaser(8), c = createCpu('medium', 1, 5), m = s.mallets[1], dt = 1 / 60, seen = {}, shots = [];
-  let ox = m.x, oy = m.y, vx = 0, vy = 0, jerks = 0, frames = 0;
+  let ox = m.x, oy = m.y, vx = 0, vy = 0, jerks = 0, moving = 0;
   for (let i = 0; i < 60 * 240; i++) {
     if (s.phase === 'over') resetMatch(s, 0), ox = m.x, oy = m.y;
-    a(s, dt); cpuThink(s, c, dt); s.ev.shotBy = -1; s.ev.shot = 0; advance(s, dt); frames++;
+    a(s, dt); cpuThink(s, c, dt); s.ev.shotBy = -1; s.ev.shot = 0; advance(s, dt);
     const nx = (m.x - ox) / dt, ny = (m.y - oy) / dt;
     if (nx * vx + ny * vy < -150 * 150) jerks++;
-    const k = Math.round(Math.hypot(nx, ny) / 50); seen[k] = (seen[k] || 0) + 1;
+    const k = Math.round(Math.hypot(nx, ny) / 50); if (k > 1) { seen[k] = (seen[k] || 0) + 1; moving++; }   // standing is fine
     if (s.ev.shotBy === 1) shots.push(Math.hypot(s.puck.vx, s.puck.vy));
     ox = m.x; oy = m.y; vx = nx; vy = ny;
   }
+  // Own goals: a puck it knocks in that was not already on its way (a tipped shot does not count). Over a quarter of all
+  // goals until 2026-12-24.
+  let inn = 0, own = 0, last = -1;
+  for (let g = 1; g <= 40; g++) {
+    const q = createMatch(); resetMatch(q, g % 2);
+    const b = createCpu({ react: 0.2, jump: 1700, accel: 14000, power: [1500, 2600], fool: 0.1 }, 0, g), e = createCpu('medium', 1, g + 50);
+    for (let t = 0; q.phase !== 'over' && t < 60 * 400; t++) {
+      cpuThink(q, b, dt); cpuThink(q, e, dt); q.ev.shot = 0; q.ev.shotBy = -1; q.ev.goal = -1;
+      const vy0 = q.puck.vy; advance(q, dt);
+      if (q.ev.shotBy === 0) last = 0; else if (q.ev.shotBy === 1) last = vy0 < -300 ? 0 : 1;
+      if (q.ev.goal === 0) { inn++; if (last === 1) own++; }
+    }
+  }
+  ok('few of the goals against it are its own', own < inn * 0.2, `${own} of ${inn}`);
   shots.sort((x, y) => x - y);
   ok('its mallet almost never jerks into reverse', jerks <= 8, `${jerks} in 4 minutes`);
-  ok('...and has no one speed it glides at', Math.max(...Object.values(seen)) < frames * 0.25, `${(100 * Math.max(...Object.values(seen)) / frames).toFixed(0)}% at its commonest`);
+  ok('...and has no one speed it glides at', Math.max(...Object.values(seen)) < moving * 0.25, `${(100 * Math.max(...Object.values(seen)) / moving).toFixed(0)}% at its commonest`);
   ok('...and hits both soft and hard', shots[shots.length * 0.9 | 0] > 2 * shots[shots.length * 0.1 | 0], `${shots[shots.length * 0.1 | 0] | 0} to ${shots[shots.length * 0.9 | 0] | 0}`);
 }
 

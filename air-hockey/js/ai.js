@@ -4,8 +4,9 @@
 // LIKE A PERSON (rewritten 2026-12-24, Matt: "can you just make it realistic? like i'm playing a person"). Until then it
 // slid at one fixed speed, looked at the puck on a timer, and hit everything softly. Now it has:
 //   EYES    it sees the puck `react` seconds late, always; now and then (`lapse`) it is caught napping and starts later
-//   A HEAD  one guess per shot: a straight shot is read a little wrong (`read`), each wall bounce still to come sends it
-//           `lost` units further wrong, mostly toward the other wall; it sees the truth only after the last bounce
+//   A HEAD  one guess per shot: a straight shot is read a little wrong (`read`); each wall bounce adds `fool` to the chance
+//           it is fooled and goes `lost` units wrong, mostly toward the other wall, until it SEES the last bounce
+//   SENSE   it waits near its net (`home`, `shade`), and leaves a puck rattling behind it alone
 //   A HAND  it speeds up and slows down (`accel`, `jump` its top speed), and strolls when nothing is happening
 //   A PLAN  it lines a slow puck up for a moment, looks for the side you left open (`gap`) or a bank, picks how hard to
 //           hit (`power`), misses its aim by some (`aim`), then needs a moment to get back (`recover`)
@@ -19,11 +20,12 @@ const { W, H, PUCK_R: PR, MALLET_R: MR } = TABLE;
 const SUM = PR + MR, SPAN = W - 2 * PR;
 const G0 = (W - TABLE.GOAL_W) / 2, G1 = (W + TABLE.GOAL_W) / 2;
 
+// Tuned against scripted players matched to Matt's own scores (2026-12-24, notes/air-hockey/CLAUDE.md).
 export const LEVELS = {
-  easy:   { react: 0.32, lapse: 0.30, jump: 480,  accel: 3500,  read: 0.18, lost: 200, power: [400, 800],   aim: 110, gap: 0.2, bank: 0.08, recover: 0.42, home: 150, shade: 0.5 },
-  medium: { react: 0.25, lapse: 0.20, jump: 860,  accel: 5500,  read: 0.15, lost: 205, power: [550, 1300],  aim: 70,  gap: 0.4, bank: 0.15, recover: 0.32, home: 135, shade: 0.45 },
-  hard:   { react: 0.19, lapse: 0.08, jump: 1150, accel: 8000,  read: 0.12, lost: 180, power: [700, 1700],  aim: 42,  gap: 0.6, bank: 0.22, recover: 0.25, home: 125, shade: 0.4 },
-  expert: { react: 0.15, lapse: 0.03, jump: 1700, accel: 14000, read: 0.03, lost: 60,  power: [900, 2300],  aim: 30,  gap: 0.8, bank: 0.28, recover: 0.15, home: 115, shade: 0.35 },
+  easy:   { react: 0.32,  lapse: 0.30, jump: 480,  accel: 3500,  read: 0.18,  fool: 0.33, lost: 200, power: [400, 800],   aim: 110, gap: 0.2,  bank: 0.08, recover: 0.42, home: 100, shade: 0.35 },
+  medium: { react: 0.18,  lapse: 0.08, jump: 1150, accel: 8500,  read: 0.04,  fool: 0.20, lost: 100, power: [750, 1900],  aim: 42,  gap: 0.55, bank: 0.15, recover: 0.24, home: 52,  shade: 0.1 },
+  hard:   { react: 0.155, lapse: 0.05, jump: 1450, accel: 12000, read: 0.025, fool: 0.20, lost: 110, power: [1000, 2400], aim: 32,  gap: 0.75, bank: 0.22, recover: 0.18, home: 52,  shade: 0.1 },
+  expert: { react: 0.15,  lapse: 0.03, jump: 1700, accel: 14000, read: 0.03,  fool: 0.06, lost: 60,  power: [900, 2300],  aim: 30,  gap: 0.8,  bank: 0.28, recover: 0.15, home: 50,  shade: 0.1 },
 };
 export const DIFFS = ['easy', 'medium', 'hard', 'expert'];
 
@@ -54,7 +56,7 @@ export function createCpu(level = 'medium', side = 1, seed = 1) {
     lv: typeof level === 'object' ? { ...LEVELS.medium, ...level } : (LEVELS[level] || LEVELS.medium), side, rand: rng(seed),
     t: 0, n: 0, mt: new Float64Array(MEM), mx: new Float64Array(MEM), my: new Float64Array(MEM), mvx: new Float64Array(MEM), mvy: new Float64Array(MEM),
     vx: 0, vy: 0,                                   // its hand's speed
-    coming: false, wrong: 0, off: 0, nap: 0,        // this shot: the guess, the misread, how late it starts
+    coming: false, wrong: 0, luck: 1, most: 0, off: 0, nap: 0,        // this shot: the guess, the misread, how late it starts
     mode: 'wait', hold: 0, hit: 0, back: 0, aimX: W / 2, wall: 0, power: 0, sg: 1,
   };
 }
@@ -87,8 +89,10 @@ export function cpuThink(s, c, dt) {
   let i = w;
   for (let k = 1; k < Math.min(c.n, MEM) && c.t - c.mt[i] < lv.react; k++) i = (w - k + MEM) % MEM;
   const age = c.t - c.mt[i];
-  const vx0 = c.mvx[i], vy = c.mvy[i];
-  const rawX = c.mx[i] + vx0 * age, py = clamp(c.my[i] + vy * age, PR, H - PR);
+  const vx0 = c.mvx[i]; let vy = c.mvy[i];
+  const rawX = c.mx[i] + vx0 * age; let py = c.my[i] + vy * age;
+  if (py < PR && vy < 0) { py = 2 * PR - py; vy *= -0.88; }   // it knows a miss comes back off its end wall
+  py = clamp(py, PR, H - PR);
   const px = fold(rawX), vx = wallsPassed(rawX) % 2 ? -vx0 : vx0;
   const speed = Math.hypot(vx, vy);
 
@@ -96,6 +100,7 @@ export function cpuThink(s, c, dt) {
   const coming = vy < -260;
   if (coming && !c.coming) {
     c.wrong = (c.rand() < 0.8 ? 1 : -1) * (0.5 + 0.5 * c.rand());
+    c.luck = c.rand(); c.most = 0;                  // fooled when under `fool` x this shot's bounces
     c.off = bell(c) * 1.6 * lv.read;
     c.nap = c.rand() < lv.lapse ? 0.06 + 0.16 * c.rand() : 0;
   }
@@ -107,9 +112,12 @@ export function cpuThink(s, c, dt) {
   const line = Math.min(lv.home, Math.max(MR + 8, py - SUM));
   const stopX = () => {
     if (vy >= -1 || py <= line) return clamp(px, G0, G1);
-    const dist = py - line, far = px + vx * dist / -vy, n = Math.min(3, wallsPassed(far));
+    const dist = py - line, far = px + vx * dist / -vy;
+    // Bounces it has not SEEN yet (its eyes are late), so the truth of the last one always comes late.
+    const n = c.mvy[i] < -1 ? Math.min(3, wallsPassed(c.mx[i] + vx0 * Math.max(0, c.my[i] - line) / -c.mvy[i])) : 0;
     let x = clamp(fold(far), G0 + 10, G1 - 10);
-    if (n) x += (vx > 0 ? 1 : -1) * (n % 2 ? -1 : 1) * c.wrong * lv.lost * n; else x += c.off * dist;
+    if (n > c.most) c.most = n;
+    if (n) { if (c.luck < lv.fool * c.most) x += (vx0 > 0 ? 1 : -1) * (n % 2 ? -1 : 1) * c.wrong * lv.lost * n; } else x += c.off * dist;
     return clamp(x, G0 - 40, G1 + 40);
   };
 
@@ -122,6 +130,14 @@ export function cpuThink(s, c, dt) {
   else if (threat) {
     if (c.mode !== 'block') c.mode = 'block';
     if (c.nap > 0) { tx = mx; ty = my; } else { tx = stopX(); ty = line; top = lv.jump; }
+  } else if (py < H / 2 && py < my + 12 && speed > 320 && c.mode !== 'hit') {
+    // It got past and is loose behind the hand: dropping back onto it knocks it into its own goal (a third of all goals
+    // until 2026-12-24). Hold still, or step off its path, and let it come out.
+    c.mode = 'wait'; c.sg = 0;
+    const cross = ((mx - px) * vy - (my - py) * vx) / speed, near = Math.abs(cross) < SUM + 16;
+    const away = cross >= 0 ? 1 : -1;
+    if (my < 100) { tx = clamp(mx, W / 2 - 20, W / 2 + 20); ty = MR; top = lv.jump; }   // at home: flat on the line, covering the net
+    else { tx = mx + (near ? away * vy / speed * 90 : 0); ty = my + (near ? -away * vx / speed * 90 : 0); top = lv.jump; }
   } else if (mine && c.back <= 0) {
     if (c.mode !== 'line' && c.mode !== 'hit') { c.mode = 'line'; plan(c, opp.x, speed < 420); }
     if (py < MR + PR + 10) {
