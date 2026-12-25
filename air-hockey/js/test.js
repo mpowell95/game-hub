@@ -69,11 +69,9 @@ function onTable(p) {
   return true;
 }
 
-// HUMAN: a scripted "average player" on the same AI code: quick hands, slow to read the puck,
-// shoots anywhere at the goal, banks a third of the time. It aims like a machine, so it is used for
-// what the engine must survive (whole matches, the online protocol), not for how hard a level
-// feels - that is the CHASER's job, below.
-const HUMAN = { speed: 1800, react: 0.2, aimErr: 0.5, strike: 1.2, bank: 0.3, misread: 0.3 };
+// HUMAN: another Medium computer with quicker hands. It is for what the engine must survive (whole matches, the online
+// protocol), not for how hard a level feels - that is the CHASER's job, below.
+const HUMAN = { react: 0.2, jump: 1400, accel: 9000 };
 
 function playMatch(levelA, levelB, seed) {
   const s = createMatch();
@@ -191,6 +189,26 @@ function chaser(seed, speed = 1100, react = 0.3) {
     const [d, two, three] = bank.map((b) => 100 * b.filter((k, i) => fire(lv, k, i * 13 + 5) >= 0).length / b.length);
     ok(`${lv}: 2 and 3 bounces both beat it more often than a straight shot`, two > d + 10 && three > d, `straight ${d.toFixed(0)}%, two ${two.toFixed(0)}%, three ${three.toFixed(0)}%`);
   }
+}
+
+// ---- 3d. IT MOVES LIKE A HAND (2026-12-24): no jerking into reverse, no single gliding speed, soft and hard shots --------
+{
+  const s = createMatch(); resetMatch(s, 0);
+  const a = chaser(8), c = createCpu('medium', 1, 5), m = s.mallets[1], dt = 1 / 60, seen = {}, shots = [];
+  let ox = m.x, oy = m.y, vx = 0, vy = 0, jerks = 0, frames = 0;
+  for (let i = 0; i < 60 * 240; i++) {
+    if (s.phase === 'over') resetMatch(s, 0), ox = m.x, oy = m.y;
+    a(s, dt); cpuThink(s, c, dt); s.ev.shotBy = -1; s.ev.shot = 0; advance(s, dt); frames++;
+    const nx = (m.x - ox) / dt, ny = (m.y - oy) / dt;
+    if (nx * vx + ny * vy < -150 * 150) jerks++;
+    const k = Math.round(Math.hypot(nx, ny) / 50); seen[k] = (seen[k] || 0) + 1;
+    if (s.ev.shotBy === 1) shots.push(Math.hypot(s.puck.vx, s.puck.vy));
+    ox = m.x; oy = m.y; vx = nx; vy = ny;
+  }
+  shots.sort((x, y) => x - y);
+  ok('its mallet almost never jerks into reverse', jerks <= 8, `${jerks} in 4 minutes`);
+  ok('...and has no one speed it glides at', Math.max(...Object.values(seen)) < frames * 0.25, `${(100 * Math.max(...Object.values(seen)) / frames).toFixed(0)}% at its commonest`);
+  ok('...and hits both soft and hard', shots[shots.length * 0.9 | 0] > 2 * shots[shots.length * 0.1 | 0], `${shots[shots.length * 0.1 | 0] | 0} to ${shots[shots.length * 0.9 | 0] | 0}`);
 }
 
 // ---- 4. swipe speed -> shot speed --------------------------------------------------------------
