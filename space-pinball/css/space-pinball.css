@@ -199,6 +199,17 @@
 .sp-root .sp-seg .lb-dshape-t3,
 .sp-root .sp-seg .lb-dshape-t4 { fill: #e6e9f0; }
 .sp-root .sp-seg.is-on { border-color: var(--sp-gold); background: rgba(255, 210, 60, 0.14); box-shadow: 0 0 0 1px var(--sp-gold) inset; }
+/* the table choice (2026-12-25): Strike Lanes (a pin) or Nebula (a star), one row above the difficulty */
+.sp-root .sp-tseg { min-height: 52px; flex-direction: row; gap: 8px; }
+.sp-root .sp-tseg svg { width: 22px; height: 22px; flex: none; }
+.sp-root .sp-tseg span { white-space: nowrap; }
+/* Strike Lanes' game-over scorecard: two rows of five frames, marks over the running total */
+.sp-root .sp-card10 { display: flex; flex-direction: column; gap: 6px; }
+.sp-root .sp-card10 > div { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.sp-root .sp-fr { display: flex; flex-direction: column; align-items: center; padding: 3px 0 5px; border-radius: 8px; border: 1.5px solid rgba(255, 180, 70, 0.45); background: rgba(255, 170, 40, 0.06); }
+.sp-root .sp-fr i { font-style: normal; font-size: 15px; font-weight: 700; color: #f1e6d2; }
+.sp-root .sp-fr b { font-size: 18px; font-weight: 900; color: #fff; white-space: nowrap; letter-spacing: 0.04em; }
+.sp-root .sp-fr em { font-style: normal; font-size: 18px; font-weight: 800; color: var(--sp-amber); font-variant-numeric: tabular-nums; }
 .sp-root .sp-mbtn {
   min-height: 52px;
   border-radius: 14px;

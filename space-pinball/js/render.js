@@ -4,7 +4,7 @@
 // sparks). Reads the game's state; never changes it. Glows are pre-rendered sprites drawn with
 // 'lighter', never shadowBlur (too slow on a phone at 120 Hz).
 
-import { TABLE as T, W, H, BALL_R } from './table.js';
+import { TABLE as NEBULA, W, H, BALL_R } from './table.js';
 import { MISSIONS, SKILL_BANDS } from './game.js';
 
 const MISSION_IDS = MISSIONS.map((m) => m.id);
@@ -34,8 +34,11 @@ function makeCanvas(w, h) {
 /** A tiny seeded random, so the stars are the same every time. */
 function seeded(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
-export function createRenderer(canvas) {
+export function createRenderer(canvas, table) {
   const ctx = canvas.getContext('2d');
+  // the table drawn: Nebula (table.js) or Strike Lanes (table-lanes.js, 2026-12-25); setTable() swaps it
+  let T = table || NEBULA;
+  let lanes = T.id === 'lanes';
   let scale = 1, dpr = 1, bg = null;
   const glow = {};
   for (const k of Object.keys(COLORS)) glow[k] = glowSprite(COLORS[k]);
@@ -56,9 +59,17 @@ export function createRenderer(canvas) {
   let vignette = null;
   // every insert's place in the chase (its angle round the table's middle) and its distance from it, worked out once
   const insOrder = new Map();
-  T.inserts.slice().sort((a, b) => Math.atan2(a.y - 700, a.x - 279) - Math.atan2(b.y - 700, b.x - 279)).forEach((ins, i) => insOrder.set(ins.id, i));
+  function orderInserts() {
+    insOrder.clear();
+    T.inserts.slice().sort((a, b) => Math.atan2(a.y - 700, a.x - 279) - Math.atan2(b.y - 700, b.x - 279)).forEach((ins, i) => insOrder.set(ins.id, i));
+  }
+  orderInserts();
+  let cssW = 0, cssH = 0, lastRatio = 1;
+  // Strike Lanes' pins as drawn: each one's fall (direction, time) and its stand-up pop (2026-12-25)
+  const pinAnim = {};
 
-  function resize(cssW, cssH, ratio) {
+  function resize(w, h, ratio) {
+    cssW = w; cssH = h; lastRatio = ratio;
     dpr = Math.min(ratio || 1, 2.5);
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
@@ -67,8 +78,7 @@ export function createRenderer(canvas) {
     scale = canvas.width / W;
     bg = makeCanvas(canvas.width, canvas.height);
     paintStatic(bg.getContext('2d'));
-    rampLayer = makeCanvas(canvas.width, canvas.height);
-    paintRamp(rampLayer.getContext('2d'));
+    if (T.ramp) { rampLayer = makeCanvas(canvas.width, canvas.height); paintRamp(rampLayer.getContext('2d')); } else rampLayer = null;
     // the last chance's spotlight: the table dims round a clear circle over the flippers (made once per size)
     vignette = makeCanvas(canvas.width, canvas.height);
     const vg = vignette.getContext('2d');
@@ -196,6 +206,8 @@ export function createRenderer(canvas) {
       const r = ins.r + pad;
       for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r, a = (-90 + i * 36) * D2R; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
       g.closePath();
+    } else if (ins.kind === 'diamond') {
+      const r = ins.r + pad; g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
     } else if (ins.kind === 'planet') {
       g.arc(x, y, ins.r + pad, 0, 7);
     } else if (ins.kind === 'shield') {
@@ -216,6 +228,8 @@ export function createRenderer(canvas) {
 
     g.save();
     playfieldPath(g); g.clip();
+    if (lanes) paintLanesArt(g);
+    else {
     // deep space
     const sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#0d1446'); sky.addColorStop(0.45, '#130d3c'); sky.addColorStop(0.8, '#0c0a2a'); sky.addColorStop(1, '#07061a');
@@ -252,6 +266,7 @@ export function createRenderer(canvas) {
     }
     // centre "orbit" sweep painted on the field
     g.beginPath(); g.arc(300, 300, 245, Math.PI * 1.06, Math.PI * 1.94); g.lineWidth = 2; g.setLineDash([3, 9]); g.strokeStyle = 'rgba(120,220,255,0.35)'; g.stroke(); g.setLineDash([]);
+    }
     // drop target slots
     for (const d of T.drops) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(d.a.x - 1, d.a.y - 5, d.b.x - d.a.x + 2, 10); }
     // scoop hole
@@ -259,7 +274,7 @@ export function createRenderer(canvas) {
     const hg = g.createRadialGradient(sc.x, sc.y, 2, sc.x, sc.y, sc.r + 6);
     hg.addColorStop(0, '#000'); hg.addColorStop(0.7, '#05050a'); hg.addColorStop(1, '#5b6277');
     g.beginPath(); g.arc(sc.x, sc.y, sc.r + 6, 0, 7); g.fillStyle = hg; g.fill();
-    g.beginPath(); g.arc(sc.x, sc.y, sc.r + 6, 0, 7); g.lineWidth = 2.5; g.strokeStyle = '#aab3c7'; g.stroke();
+    g.beginPath(); g.arc(sc.x, sc.y, sc.r + 6, 0, 7); g.lineWidth = 2.5; g.strokeStyle = lanes ? '#d9b25a' : '#aab3c7'; g.stroke();
     // the drain and the apron
     const dr = g.createLinearGradient(0, 1040, 0, 1100);
     dr.addColorStop(0, 'rgba(0,0,0,0)'); dr.addColorStop(1, 'rgba(0,0,0,0.85)');
@@ -281,7 +296,8 @@ export function createRenderer(canvas) {
 
     // rails and guides
     for (const ch of T.chains) {
-      if (ch.id === 'orbitInner') neonRail(g, ch.pts, 4, COLORS.magenta);
+      if (lanes && (ch.id === 'orbitInner' || ch.id.startsWith('laneGuide') || ch.id === 'rightSlant')) neonRail(g, ch.pts, 4, ch.id === 'orbitInner' ? COLORS.cyan : COLORS.gold);
+      else if (ch.id === 'orbitInner') neonRail(g, ch.pts, 4, COLORS.magenta);
       else if (ch.id.startsWith('laneGuide')) neonRail(g, ch.pts, 4, COLORS.cyan);
       else if (ch.id === 'dropBack' || ch.id === 'scoopGuide') neonRail(g, ch.pts, 3.5, COLORS.violet);
       else if (ch.id === 'rightSlant') neonRail(g, ch.pts, 4, COLORS.cyan);
@@ -293,7 +309,7 @@ export function createRenderer(canvas) {
     for (const s of T.slings) {
       g.beginPath(); g.moveTo(s.a.x, s.a.y); g.lineTo(s.b.x, s.b.y); g.lineTo(s.c.x, s.c.y); g.closePath();
       const lg = g.createLinearGradient(s.a.x, s.a.y, s.c.x, s.c.y);
-      lg.addColorStop(0, 'rgba(40,230,255,0.55)'); lg.addColorStop(1, 'rgba(255,60,220,0.55)');
+      if (lanes) { lg.addColorStop(0, 'rgba(255,255,255,0.55)'); lg.addColorStop(1, 'rgba(230,40,50,0.6)'); } else { lg.addColorStop(0, 'rgba(40,230,255,0.55)'); lg.addColorStop(1, 'rgba(255,60,220,0.55)'); }
       g.fillStyle = lg; g.fill();
       g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke();
       // the star on the plastic
@@ -321,11 +337,61 @@ export function createRenderer(canvas) {
     g.fillStyle = 'rgba(255,255,255,0.08)';
     g.restore();
   }
+  /** Strike Lanes' playfield (2026-12-25): a maple bowling lane, its boards, the aiming arrows and dots, a darker pin
+   *  deck under the pins, dark gutters (the loop lane and the plunger lane), and a bowling ball on the open right side. */
+  function paintLanesArt(g) {
+    const wood = g.createLinearGradient(0, 0, 0, H);
+    wood.addColorStop(0, '#5a3516'); wood.addColorStop(0.3, '#7a4a1f'); wood.addColorStop(0.75, '#6b4019'); wood.addColorStop(1, '#3d2410');
+    g.fillStyle = wood; g.fillRect(0, 0, W, H);
+    // the boards: a lane is 39 boards; here a board every 14 units, each its own tone, and a thin seam
+    const rnd = seeded(31);
+    for (let x = 20, i = 0; x < 540; x += 14, i++) {
+      g.fillStyle = `rgba(${rnd() < 0.5 ? '255,220,170' : '40,20,5'},${0.03 + rnd() * 0.05})`;
+      g.fillRect(x, 0, 14, H);
+      g.fillStyle = 'rgba(20,10,2,0.35)'; g.fillRect(x, 0, 1, H);
+    }
+    // a sheen down the middle (lane oil)
+    const sh = g.createLinearGradient(80, 0, 520, 0);
+    sh.addColorStop(0, 'rgba(255,240,210,0)'); sh.addColorStop(0.5, 'rgba(255,240,210,0.10)'); sh.addColorStop(1, 'rgba(255,240,210,0)');
+    g.fillStyle = sh; g.fillRect(80, 0, 440, H);
+    // the pin deck: a lighter triangle round the pins, with a dark edge
+    const ps = T.pins;
+    const top = Math.min(...ps.map((p) => p.y)) - 34, bot = Math.max(...ps.map((p) => p.y)) + 34;
+    const cx = ps[0].x, half = (Math.max(...ps.map((p) => p.x)) - Math.min(...ps.map((p) => p.x))) / 2 + 40;
+    g.beginPath(); g.moveTo(cx - half, top); g.lineTo(cx + half, top); g.lineTo(cx + 34, bot); g.lineTo(cx - 34, bot); g.closePath();
+    g.fillStyle = 'rgba(255,236,200,0.14)'; g.fill();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(30,15,5,0.55)'; g.stroke();
+    // the foul line above the frames row, and the approach dots
+    g.fillStyle = 'rgba(20,10,4,0.55)'; g.fillRect(150, 800, 260, 4);
+    for (const x of [200, 240, 279, 318, 358]) { g.beginPath(); g.arc(x, 784, 3.5, 0, 7); g.fillStyle = 'rgba(25,12,4,0.7)'; g.fill(); }
+    // the aiming arrows: a chevron of seven darts pointing up the lane
+    for (let i = -3; i <= 3; i++) {
+      const x = 279 + i * 34, y = 700 + Math.abs(i) * 16;
+      g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + 7, y + 6); g.lineTo(x - 7, y + 6); g.closePath();
+      g.fillStyle = 'rgba(25,12,4,0.72)'; g.fill();
+    }
+    // the gutters: the loop lane and the plunger lane
+    g.beginPath(); g.moveTo(49, 300); g.lineTo(49, 520); g.quadraticCurveTo(52, 585, 95, 625);
+    g.lineWidth = 44; g.lineCap = 'butt'; g.strokeStyle = 'rgba(10,6,3,0.55)'; g.stroke();
+    g.fillStyle = 'rgba(10,6,3,0.6)'; g.fillRect(542, 300, 36, 800);
+    for (let y = 980; y > 380; y -= 62) {
+      g.beginPath(); g.moveTo(552, y); g.lineTo(560, y - 12); g.lineTo(568, y); g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,214,60,0.25)'; g.stroke();
+    }
+    // the loop's path painted round the top
+    g.beginPath(); g.arc(300, 300, 245, Math.PI * 1.06, Math.PI * 1.94); g.lineWidth = 2; g.setLineDash([3, 9]); g.strokeStyle = 'rgba(120,220,255,0.4)'; g.stroke(); g.setLineDash([]);
+    // a bowling ball on the open right side (art)
+    const bx = 468, by = 430, br = 46;
+    g.beginPath(); g.arc(bx + 4, by + 6, br, 0, 7); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fill();
+    const bg2 = g.createRadialGradient(bx - 16, by - 18, 4, bx, by, br);
+    bg2.addColorStop(0, '#5a7fd0'); bg2.addColorStop(0.5, '#23408a'); bg2.addColorStop(1, '#0c1838');
+    g.beginPath(); g.arc(bx, by, br, 0, 7); g.fillStyle = bg2; g.fill();
+    for (const [hx, hy, hr] of [[-12, -14, 6.5], [6, -18, 6.5], [-2, 6, 8]]) { g.beginPath(); g.arc(bx + hx, by + hy, hr, 0, 7); g.fillStyle = '#060a18'; g.fill(); }
+  }
   function apron(g, pts, side) {
     g.save();
     g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.closePath();
     const lg = g.createLinearGradient(0, 930, 0, 1100);
-    lg.addColorStop(0, '#3a2a78'); lg.addColorStop(1, '#140d33');
+    if (lanes) { lg.addColorStop(0, '#6a1a1a'); lg.addColorStop(1, '#250707'); } else { lg.addColorStop(0, '#3a2a78'); lg.addColorStop(1, '#140d33'); }
     g.fillStyle = lg; g.fill();
     g.clip();
     // a few printed stripes on the plastic
@@ -333,7 +399,7 @@ export function createRenderer(canvas) {
     for (let i = 0; i < 4; i++) {
       const y = 990 + i * 26;
       g.beginPath(); g.moveTo(0, y); g.lineTo(600, y + (side === 'L' ? 40 : -40));
-      g.lineWidth = 3; g.strokeStyle = i % 2 ? 'rgba(40,230,255,0.35)' : 'rgba(255,60,220,0.35)'; g.stroke();
+      g.lineWidth = 3; g.strokeStyle = lanes ? (i % 2 ? 'rgba(255,255,255,0.28)' : 'rgba(255,190,60,0.35)') : i % 2 ? 'rgba(40,230,255,0.35)' : 'rgba(255,60,220,0.35)'; g.stroke();
     }
     g.restore();
     g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); g.lineTo(pts[1][0], pts[1][1]);
@@ -373,6 +439,7 @@ export function createRenderer(canvas) {
     }
     L._c = {};
     if (G.tilted) return L;   // TILT: every light goes out
+    if (lanes) return lanesLights(G, L, blink);
     for (const m of [2, 3, 4, 5, 6]) L['mult' + m] = G.mult >= m ? 1 : 0;
     L.shootAgain = G.shootAgain > 0 ? 1 : 0;
     L.save = G.saveT > 0 ? blink(G.saveT < 2 ? 5 : 1.5) : 0;
@@ -408,6 +475,25 @@ export function createRenderer(canvas) {
     G.lanes.forEach((on, i) => { L['topL' + i] = on ? 1 : 0; });
     if (G.skillOn) L['topL' + G.skillLane] = blink(5);
     L.inLL = G.flash.inLL ? 1 : 0; L.inRL = G.flash.inRL ? 1 : 0; L.outRL = G.flash.outRL ? 1 : 0;
+    if (show) lightShow(L);
+    return L;
+  }
+  /** Strike Lanes' lights (2026-12-25): the frames row (played lit, this one blinking), the roll, the loop's arrow while
+   *  a pin stands, the spare hole's arrow and word while it is lit, a diamond under every standing pin. */
+  function lanesLights(G, L, blink) {
+    const over = G.phase === 'over';
+    for (let f = 1; f <= 10; f++) L['fr' + f] = f < G.frame || over ? 1 : f === G.frame ? blink(1.5) : 0;
+    for (let r = 1; r <= 3; r++) L['roll' + r] = over ? 0 : G.roll === r ? 1 : 0;
+    L.save = G.saveT > 0 ? blink(G.saveT < 1.5 ? 5 : 1.5) : 0;
+    L.kick = G.kickLit ? 1 : 0;
+    const ps = G.world ? G.world.pinState : {};
+    const anyUp = Object.values(ps).some(Boolean);
+    L.loopArrow = G.flash.loopArrow ? 1 : G.rollActive && anyUp ? blink(1.2) * 0.8 : 0;
+    L.spareArrow = G.flash.spareArrow ? 1 : G.spareLit ? blink(3) : 0;
+    L.spare = G.spareLit ? blink(3) : 0;
+    for (const p of T.pins) L['spot' + p.n] = G.flash[p.id] ? 1 : ps[p.id] ? 0.4 : 0;
+    G.lanes.forEach((on, i) => { L['topL' + i] = on ? 1 : 0; });
+    L.inLL = G.flash.inLL ? 1 : 0; L.inRL = G.flash.inRL ? 1 : 0;
     if (show) lightShow(L);
     return L;
   }
@@ -479,6 +565,7 @@ export function createRenderer(canvas) {
     }
     drawSpinner(G);
     drawTargets(G);
+    if (lanes) drawPins(G, t, dt);
     drawBumpers(G, t);
     drawSlingFlash(G);
     // TILT: the lights go out (the ball, the flippers, and the plunger stay bright)
@@ -576,6 +663,60 @@ export function createRenderer(canvas) {
       ctx.fillStyle = f ? '#ffffff' : '#ffd29a'; ctx.fillRect(x + 1, y + 2, 2, h - 4);
     }
   }
+  /** Strike Lanes' pins, seen from above: white with a red neck ring. A knocked pin slides along the ball's line, tips
+   *  over, and fades; its empty spot is a dashed ring. Fresh pins pop up. Reduced motion: no slide, no pop. */
+  function drawPins(G, t, dt) {
+    const ps = G.world ? G.world.pinState : {};
+    for (const p of T.pins) {
+      const up = !!ps[p.id];
+      let a = pinAnim[p.id];
+      if (!a) a = pinAnim[p.id] = { up, t: 9, dx: 0, dy: -1, spin: 0 };
+      if (up !== a.up) {
+        a.up = up; a.t = 0;
+        if (!up) { const d = (G.pinDir && G.pinDir[p.id]) || { x: 0, y: -1 }, l = Math.hypot(d.x, d.y) || 1; a.dx = d.x / l; a.dy = d.y / l; a.spin = Math.random() - 0.5; }
+      }
+      a.t += dt;
+      const fl = G.flash[p.id] ? 1 : 0;
+      if (up) {
+        const k = reduceFx ? 1 : Math.min(1, a.t / 0.22);
+        pinTop(p.x, p.y, p.r * (0.55 + 0.45 * k), fl);
+        continue;
+      }
+      // the empty spot
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r - 1, 0, 7);
+      ctx.setLineDash([3, 3]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,245,230,0.45)'; ctx.stroke(); ctx.setLineDash([]);
+      if (a.t < 0.7 && !reduceFx) {
+        const k = a.t / 0.7, e = 1 - (1 - k) * (1 - k);
+        const x = p.x + a.dx * 40 * e, y = p.y + a.dy * 40 * e;
+        const ang = Math.atan2(a.dy, a.dx) + a.spin * 2 * e;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.globalAlpha = 1 - k;
+        // the pin lying down: a long white body, its red neck ring near the head
+        const L = p.r * 1.6 * Math.min(1, 0.4 + e * 1.2), w = p.r * 0.85;
+        ctx.beginPath(); ctx.ellipse(0, 0, L, w, 0, 0, 7); ctx.fillStyle = '#f6f2ea'; ctx.fill();
+        ctx.fillStyle = '#e0272f'; ctx.fillRect(L * 0.35, -w * 0.8, L * 0.18, w * 1.6);
+        ctx.beginPath(); ctx.arc(L * 0.75, 0, w * 0.75, 0, 7); ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.restore(); ctx.globalAlpha = 1;
+      }
+    }
+    if (G.spareLit && T.scoop) {
+      // the lit spare hole: a gold ring that pulses
+      const sc = T.scoop, k = reduceFx ? 0.8 : 0.5 + 0.5 * Math.sin(t * 8);
+      ctx.beginPath(); ctx.arc(sc.x, sc.y, sc.r + 7, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = `rgba(255,214,60,${0.4 + 0.6 * k})`; ctx.stroke();
+    }
+  }
+  function pinTop(x, y, r, fl) {
+    ctx.beginPath(); ctx.arc(x + 2, y + 3.5, r + 1, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
+    const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.1, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#f1ece2'); g.addColorStop(1, '#b8b0a2');
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, 7); ctx.lineWidth = r * 0.22; ctx.strokeStyle = '#e0272f'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - r * 0.12, y - r * 0.14, r * 0.34, 0, 7); ctx.fillStyle = '#ffffff'; ctx.fill();
+    if (fl) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7;
+      ctx.drawImage(glow.white, x - r * 2.5, y - r * 2.5, r * 5, r * 5);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+  }
   function drawBumpers(G, t) {
     for (const b of T.bumpers) {
       const f = G.flash[b.id] ? Math.min(1, G.flash[b.id] / 0.16) : (lastL._bumpers > 0.5 ? 0.7 : 0);
@@ -587,7 +728,10 @@ export function createRenderer(canvas) {
       // the lit cap
       const cr = b.r * 0.78;
       const cg = ctx.createRadialGradient(b.x - cr * 0.35, b.y - cr * 0.4, cr * 0.1, b.x, b.y, cr);
-      if (f > 0) { cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.6, '#ffe9ff'); cg.addColorStop(1, '#ff6ad8'); }
+      if (lanes) {
+        if (f > 0) { cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.6, '#e6f0ff'); cg.addColorStop(1, '#6aa6ff'); }
+        else { cg.addColorStop(0, '#d6e6ff'); cg.addColorStop(0.55, '#3d7be0'); cg.addColorStop(1, '#0f2a66'); }
+      } else if (f > 0) { cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.6, '#ffe9ff'); cg.addColorStop(1, '#ff6ad8'); }
       else { cg.addColorStop(0, '#ffd0f4'); cg.addColorStop(0.55, '#e93dbb'); cg.addColorStop(1, '#6b0f63'); }
       ctx.beginPath(); ctx.arc(b.x, b.y, cr, 0, 7); ctx.fillStyle = cg; ctx.fill();
       insertShape(ctx, { kind: 'star', x: b.x, y: b.y, r: cr * 0.55 });
@@ -596,7 +740,7 @@ export function createRenderer(canvas) {
       const gs = b.r * (f > 0 ? 5.5 : 3.6);
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = f > 0 ? 0.9 : 0.28 + 0.08 * Math.sin(t * 2 + b.x);
-      ctx.drawImage(glow.magenta, b.x - gs / 2, b.y - gs / 2, gs, gs);
+      ctx.drawImage(lanes ? glow.cyan : glow.magenta, b.x - gs / 2, b.y - gs / 2, gs, gs);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
   }
@@ -790,8 +934,16 @@ export function createRenderer(canvas) {
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
 
+  function setTable(tb) {
+    if (!tb || tb === T) return;
+    T = tb; lanes = T.id === 'lanes';
+    orderInserts();
+    for (const k of Object.keys(pinAnim)) delete pinAnim[k];
+    show = null; rings.length = 0; sparks.length = 0; pops.length = 0;
+    if (cssW) resize(cssW, cssH, lastRatio);
+  }
   return {
-    resize, frame,
+    resize, frame, setTable,
     get scale() { return scale; },
     /** Sparks at a point (bumper, sling, target). */
     burst(x, y, c = 'cyan', n = 10, speed = 260, reduce = false) {

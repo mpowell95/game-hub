@@ -167,7 +167,50 @@ export function createDmd(canvas) {
     const s = fmt(k >= 1 ? B.total : Math.round(B.total * k / 100) * 100);
     center(s, 11, fitK(s, 2), 2);
   }
-  function attractScreen(tr, best) {
+  // ---- Strike Lanes (2026-12-25): the frame, the roll, and its clock on the top row; the ten frames' marks (X, /, -,
+  // numbers) in a row of boxes; the bowling score big underneath. Call-outs (STRIKE!, SPARE!, 7 PINS) as Nebula's.
+  /** The ten frame boxes at row y: frames 1-9 eleven dots wide, the tenth nineteen (three marks). `cur` = this frame. */
+  function frameRow(G, y, cur) {
+    const sc = G.bowl ? G.bowl() : { frames: [] };
+    for (let i = 0; i < 10; i++) {
+      const x0 = i * 12, w = i < 9 ? 11 : 20;
+      const on = i + 1 === cur;
+      const v = on ? (Math.floor(attractT * 3) % 2 ? 2 : 1) : 1;
+      for (let x = x0; x < x0 + w; x++) { dot(x, y - 1, v); dot(x, y + 7, v); }
+      if (i > 0) for (let yy = y - 1; yy <= y + 7; yy++) dot(x0 - 1, yy, 1);
+      const f = sc.frames[i];
+      if (!f) continue;
+      const m = f.marks;
+      if (m.length === 1 && m[0] === 'X' && i < 9) text('X', x0 + 3, y, 1, 2);
+      else m.forEach((c, j) => text(c, x0 + j * 6, y, 1, 2));
+    }
+  }
+  function lanesScreen(G, tr) {
+    let head = tr('dmd_frame') + ' ' + G.frame + '  ' + tr('dmd_roll') + ' ' + G.roll;
+    const secs = Math.max(0, Math.ceil(G.rollT));
+    const clock = '0:' + String(secs).padStart(2, '0');
+    if (textWidth(head) + textWidth(clock) + 4 > COLS) head = tr('dmd_f') + G.frame + ' ' + tr('dmd_r') + G.roll;
+    text(head, 0, 0, 1, 2);
+    if (G.rollActive) text(clock, COLS - textWidth(clock), 0, 1, secs <= 5 && Math.floor(attractT * 4) % 2 ? 1 : 2);
+    else if (G.saveT > 0) text(tr('dmd_save'), COLS - textWidth(tr('dmd_save')), 0, 1, 1);
+    frameRow(G, 10, G.frame);
+    const s = String(G.score);
+    center(s, 19, 2, 2);
+  }
+  function lanesOver(G, tr) {
+    if (Math.floor(attractT / 2.5) % 2 === 0) { center(tr('dmd_game_over'), 1, 1, 2); center(String(G.score), 11, 3, 2); return; }
+    frameRow(G, 2, 0);
+    center(String(G.score), 14, 2, 2);
+  }
+  function attractScreen(tr, best, lanes) {
+    if (lanes) {
+      const phase = Math.floor(attractT / 3) % 3;
+      if (phase === 0) center('PINBALL', 4, 3, 2);
+      else if (phase === 1) { center(tr('dmd_best'), 2, 2, 2); center(String(best || 0), 18, 2, 2); }
+      else { const n = tr('dmd_lanes_name'); center(n, 8, fitK(n, 2), 2); }
+      for (let x = 0; x < COLS; x++) if ((x + Math.floor(attractT * 30)) % 12 < 2) { dot(x, 0, 1); dot(COLS - 1 - x, ROWS - 1, 1); }
+      return;
+    }
     const phase = Math.floor(attractT / 3) % 3;
     if (phase === 0) { center('PINBALL', 4, 3, 2); }
     else if (phase === 1) { center(tr('dmd_best'), 2, 2, 2); const s = fmt(best || 0); center(s, 18, fitK(s, 2), 2); }
@@ -200,6 +243,7 @@ export function createDmd(canvas) {
     show(m) {
       if (m.bonus) { queue.length = 0; cur = null; return; }
       if (m.ball) { queue.length = 0; cur = { text: 'dmd_ball_n', sub: null, ball: m.ball, t: 0, dur: 1.4 }; return; }
+      if (m.roll) { if (queue.length > 2) queue.shift(); queue.push({ roll: m.roll, t: 0, dur: 1.0 }); return; }
       const item = { ...m, t: 0, dur: m.long ? 2.2 : m.big ? 1.7 : 1.1 };
       if (m.big) { queue.length = 0; cur = item; return; }
       if (queue.length > 2) queue.shift();
@@ -212,7 +256,12 @@ export function createDmd(canvas) {
       else shown = G.score - (G.score - shown) * Math.exp(-dt * 6);
       if (cur) { cur.t += dt; if (cur.t >= cur.dur) cur = null; }
       if (!cur && queue.length) cur = queue.shift();
-      if (G.demo) attractScreen(tr, best);
+      const lanes = G.table === 'lanes';
+      if (G.demo) attractScreen(tr, best, lanes);
+      else if (lanes && G.phase === 'over') lanesOver(G, tr);
+      else if (lanes && cur && cur.roll) { center(tr('dmd_frame') + ' ' + cur.roll.frame, 1, 2, 2); center(tr('dmd_roll') + ' ' + cur.roll.roll, 18, 1, 2); center(String(G.score), 25, 1, 1); }
+      else if (lanes && cur) messageScreen(cur, tr, null);
+      else if (lanes) lanesScreen(G, tr);
       else if (G.phase === 'over') {
         if (Math.floor(attractT / 2) % 2 === 0) center(tr('dmd_game_over'), 9, 2, 2);
         else { const sc = fmt(G.score); center(sc, 9, fitK(sc, 2), 2); }

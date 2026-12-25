@@ -12,6 +12,8 @@
 // Shift, Right / M / slash / right Shift, Space / Down / Enter for the plunger, P or Escape pauses.
 
 import { createGame, DIFFS, TUNING, fmt } from './game.js';
+import { createLanesGame, LANES_TUNING } from './game-lanes.js';
+import { LANES } from './table-lanes.js';
 import { createRenderer } from './render.js';
 import { createDmd } from './dmd.js';
 import { TABLE, W, H } from './table.js';
@@ -25,12 +27,16 @@ import { exposeSeam } from '../../js/seams.js';
 const t = makeT(STRINGS);
 const STATS_ID = 'spacepinball';
 const SETTINGS_KEY = 'gamehub.spacepinball.v1';
-const MODE = () => ({ t: 'nebula' });
+// The table is the mode (2026-12-25): Nebula's results were always { t: 'nebula' }; Strike Lanes' are { t: 'lanes' }, so a
+// bowling score (0-300) is never filed with Nebula's points. TABLES[0] is the default.
+const TABLES = ['lanes', 'nebula'];
+const LANES_KEY = 't=lanes';
 
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }
 function loadSettings() {
   const s = readJSON(SETTINGS_KEY) || {};
-  return { difficulty: DIFFS.includes(s.difficulty) ? s.difficulty : 'medium', helped: !!s.helped, coached: Math.max(0, s.coached | 0) };
+  return { difficulty: DIFFS.includes(s.difficulty) ? s.difficulty : 'medium', helped: !!s.helped, coached: Math.max(0, s.coached | 0),
+    table: TABLES.includes(s.table) ? s.table : TABLES[0] };
 }
 /** Coaching lines showed in a device's first 5 games (2026-12-22, Matt: "#3 probably makes sense"); OFF from 2026-12-23
  *  (Matt: "really did not like the popups"). 0 = never shown. The game still names each moment (game.js coach()). */
@@ -39,13 +45,17 @@ const COACH_MS = 3200;
 function saveSettings(s) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (err) { console.error('[pinball] settings save failed', err); }
 }
-/** The best score at a difficulty, read from the shared stats store (its byMode best), never a
- *  local high-score table: one home for a score. */
-function bestFor(diff) {
+/** The best score at a difficulty on a table, read from the shared stats store (its byMode best), never a
+ *  local high-score table: one home for a score. Strike Lanes reads only its own mode; Nebula reads every other mode
+ *  (its 't=nebula', and anything filed under '?'), exactly what it read before Strike Lanes came (THE LAW rule 1). */
+function bestFor(diff, table = 'nebula') {
   try {
     const g = (loadStats().games || {})[STATS_ID] || {};
     let best = 0;
-    for (const m of Object.values(g.byMode || {})) { const b = m && m[diff]; if (b && +b.hi > best) best = +b.hi; }
+    for (const [key, m] of Object.entries(g.byMode || {})) {
+      if ((key === LANES_KEY) !== (table === 'lanes')) continue;
+      const b = m && m[diff]; if (b && +b.hi > best) best = +b.hi;
+    }
     return best;
   } catch { return 0; }
 }
@@ -58,6 +68,8 @@ function tr(s) {
   const key = 'dmd:' + str;
   const v = t(key);
   if (v !== key) return v;
+  const pin = /^(?:PIN (\d+)|(\d+) PINS?|\+(\d+) SEC)$/.exec(str);
+  if (pin) return pin[1] ? t('dmd_pin_n', { n: pin[1] }) : pin[2] ? t(pin[2] === '1' ? 'dmd_pins_1' : 'dmd_pins_n', { n: pin[2] }) : t('dmd_secs_n', { n: pin[3] });
   const m = /^(LEVEL|LOCK|MISSION) (\d+)$/.exec(str);
   if (m) { const k = 'dmd:' + m[1]; const w = t(k); return (w !== k ? w : m[1]) + ' ' + m[2]; }
   const more = /^(\d+) MORE$/.exec(str);
@@ -65,6 +77,9 @@ function tr(s) {
   return str;
 }
 
+// the table buttons' marks: a bowling pin (Strike Lanes) and a star (Nebula), so the choice never rests on colour
+const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2c1.7 0 2.4 1.4 2.1 3.1-.2 1-.9 1.7-.9 2.6 0 1.3 2.8 3.4 2.8 7.3 0 3.2-1.5 5.8-4 7h0c-2.5-1.2-4-3.8-4-7 0-3.9 2.8-6 2.8-7.3 0-.9-.7-1.6-.9-2.6C9.6 3.4 10.3 2 12 2z" fill="currentColor"/><path d="M9.6 8.6h4.8" stroke="#e0272f" stroke-width="1.6"/></svg>';
+const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.2l7.1-.6z" fill="currentColor"/></svg>';
 const X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
 const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>';
 
@@ -103,6 +118,34 @@ function helpSVG() {
   </svg>`;
 }
 
+/** How to play, Strike Lanes (2026-12-25): the pins, the loop, the spare hole, and the top lanes, one or two words each. */
+function helpLanesSVG() {
+  const lab = (x, y, k, anchor = 'start') => `<text x="${x}" y="${y}" text-anchor="${anchor}" class="sp-hl">${esc(t(k))}</text>`;
+  const pins = [];
+  for (let row = 0; row < 4; row++) for (let i = 0; i <= row; i++) {
+    const x = 170 + (i - row / 2) * 22, y = 186 - row * 18;
+    pins.push(`<circle cx="${x}" cy="${y}" r="7.5" fill="#f6f2ea"/><circle cx="${x}" cy="${y}" r="4.4" fill="none" stroke="#e0272f" stroke-width="1.8"/>`);
+  }
+  return `<svg class="sp-help-svg" viewBox="0 0 300 350" role="img" aria-hidden="true">
+    <path d="M20 150 A130 130 0 0 1 280 150 L280 350 M20 150 L20 350" fill="none" stroke="#8d97ad" stroke-width="4"/>
+    <g fill="#28e6ff"><circle cx="128" cy="62" r="7"/><circle cx="158" cy="58" r="7"/><circle cx="188" cy="62" r="7"/></g>
+    ${lab(158, 40, 'help_lanes_t', 'middle')}
+    <g fill="#3d7be0"><circle cx="112" cy="96" r="12"/><circle cx="210" cy="96" r="12"/></g>
+    ${pins.join('')}
+    ${lab(170, 212, 'help_pins', 'middle')}
+    <circle cx="170" cy="234" r="9" fill="#000" stroke="#ffd23c" stroke-width="3"/>
+    ${lab(170, 266, 'help_spare', 'middle')}
+    <path d="M44 270 L44 130" stroke="#28e6ff" stroke-width="3" fill="none"/>
+    <path d="M28 120 L44 100 L60 120" stroke="#28e6ff" stroke-width="3" fill="none"/>
+    ${lab(30, 296, 'help_loop')}
+    <path d="M138 346 L150 336 L162 346 M138 338 L150 328 L162 338" stroke="#28e6ff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M98 318 L140 334" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
+    <path d="M202 318 L160 334" stroke="#e8243a" stroke-width="9" stroke-linecap="round"/>
+    <rect x="262" y="226" width="12" height="118" fill="#1a1d29" stroke="#8d97ad"/>
+    <path d="M268 256 l-5 -8 M268 256 l5 -8" stroke="#ffd23c" stroke-width="2.5" fill="none"/>
+  </svg>`;
+}
+
 let instance = null;
 
 class PinballUI {
@@ -124,13 +167,9 @@ class PinballUI {
     this._ensureCss();
     this._build();
 
-    this.game = createGame({
-      onDmd: (m) => this.dmd.show(m),
-      onGameOver: (s) => this._gameOver(s),
-      onFx: (type, d) => this._fx(type, d),
-      onCoach: (id, v) => this._coach(id, v),
-    });
-    this.renderer = createRenderer(this.canvas);
+    this.T = null;
+    this._makeGame();
+    this.renderer = createRenderer(this.canvas, this.T);
     this.renderer.reduce = this.reduce;
     this.dmd = createDmd(this.dmdCanvas);
 
@@ -157,6 +196,19 @@ class PinballUI {
     this._start();
   }
 
+  /** The table's rules (game.js for Nebula, game-lanes.js for Strike Lanes) and its geometry, from the setting. */
+  _makeGame() {
+    const lanes = this.settings.table === 'lanes';
+    const hooks = {
+      onDmd: (m) => this.dmd.show(m),
+      onGameOver: (s) => this._gameOver(s),
+      onFx: (type, d) => this._fx(type, d),
+      onCoach: (id, v) => this._coach(id, v),
+    };
+    this.game = lanes ? createLanesGame(hooks) : createGame(hooks);
+    this.T = lanes ? LANES : TABLE;
+    if (this.renderer) this.renderer.setTable(this.T);
+  }
   _ensureCss() {
     const href = new URL('../css/space-pinball.css', import.meta.url).href;
     if (![...document.styleSheets].some((s) => s.href === href) && !document.querySelector(`link[href="${href}"]`)) {
@@ -189,7 +241,7 @@ class PinballUI {
         <div class="sp-ov sp-ov-setup" data-ov="setup">
           <div class="sp-card sp-setup">
             <h2 class="sp-logo" data-l="title"></h2>
-            <p class="sp-table-name" data-l="table"></p>
+            <div class="sp-segrow sp-tables" role="group" data-role="tables"></div>
             <div class="sp-segrow" role="group" data-role="diffs"></div>
             <button type="button" class="sp-mbtn" data-act="play"><span data-l="play"></span></button>
             <button type="button" class="sp-mbtn sp-alt" data-act="howto"><span data-l="howto"></span></button>
@@ -210,6 +262,7 @@ class PinballUI {
             <button type="button" class="sp-x" data-act="menu" data-la="aria_close">${X_SVG}</button>
             <h2 class="sp-h2" data-l="over_title"></h2>
             <p class="sp-score" data-role="overScore"></p>
+            <div class="sp-card10" data-role="overCard" hidden></div>
             <p class="sp-record" data-role="overRecord" hidden></p>
             <p class="sp-best" data-role="overBest" hidden></p>
             <div class="sp-stats" data-role="overStats"></div>
@@ -226,9 +279,9 @@ class PinballUI {
             <p class="sp-help-line" data-l="help_launch"></p>
             <p class="sp-help-line" data-l="help_nudge"></p>
             <div data-role="helpSvg"></div>
-            <p class="sp-help-goal" data-l="help_goal1"></p>
-            <p class="sp-help-goal" data-l="help_goal2"></p>
-            <p class="sp-help-goal" data-l="help_goal3"></p>
+            <p class="sp-help-goal" data-role="goal1"></p>
+            <p class="sp-help-goal" data-role="goal2"></p>
+            <p class="sp-help-goal" data-role="goal3"></p>
             <button type="button" class="sp-mbtn sp-alt" data-act="helpClose"><span data-l="help_close"></span></button>
           </div>
         </div>
@@ -272,17 +325,25 @@ class PinballUI {
     this.root.querySelectorAll('[data-la]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.la)); });
     this.canvas.setAttribute('aria-label', t('aria_canvas'));
     this.dmdCanvas.setAttribute('aria-label', t('aria_dmd'));
-    this.root.querySelector('[data-role="helpSvg"]').innerHTML = helpSVG();
+    const lanes = this.settings.table === 'lanes';
+    this.root.querySelector('[data-role="helpSvg"]').innerHTML = lanes ? helpLanesSVG() : helpSVG();
+    const goals = lanes ? [t('lanes_goal1', { n: LANES_TUNING[this.settings.difficulty].roll }), t('lanes_goal2'), t('lanes_goal3')]
+      : [t('help_goal1'), t('help_goal2'), t('help_goal3')];
+    goals.forEach((g, i) => { this.root.querySelector(`[data-role="goal${i + 1}"]`).textContent = g; });
+    const tb = this.settings.table;
+    this.root.querySelector('[data-role="tables"]').innerHTML = TABLES.map((id) => `
+      <button type="button" class="sp-seg sp-tseg${tb === id ? ' is-on' : ''}" data-table="${id}" aria-pressed="${tb === id}">
+        ${id === 'lanes' ? PIN_SVG : STAR_SVG}<span>${esc(t('table_' + id))}</span></button>`).join('');
     const d = this.settings.difficulty;
     const row = this.root.querySelector('[data-role="diffs"]');
     row.innerHTML = DIFFS.map((id) => `
       <button type="button" class="sp-seg${d === id ? ' is-on' : ''}" data-diff="${id}" aria-pressed="${d === id}">
-        ${diffShapeSVG(tierOf(id))}<span>${esc(t('diff_' + id))}</span><small>${esc(t(id === 'hard' ? 'diff_hard_sub' : 'balls_n', { n: TUNING[id].balls }))}</small></button>`).join('');
+        ${diffShapeSVG(tierOf(id))}<span>${esc(t('diff_' + id))}</span><small>${esc(lanes ? t('secs_n', { n: LANES_TUNING[id].roll }) : t(id === 'hard' ? 'diff_hard_sub' : 'balls_n', { n: TUNING[id].balls }))}</small></button>`).join('');
     this._syncSetupBest();
     if (this.screen === 'over' && this._lastOver) this._fillOver(this._lastOver);
   }
   _syncSetupBest() {
-    const b = bestFor(this.settings.difficulty);
+    const b = bestFor(this.settings.difficulty, this.settings.table);
     const el = this.root.querySelector('[data-role="setupBest"]');
     el.textContent = b > 0 ? t('best', { n: fmt(b) }) : '';
   }
@@ -343,7 +404,7 @@ class PinballUI {
     this._coachOn = this.settings.coached < COACH_GAMES;
     if (this._coachOn) { this.settings.coached++; saveSettings(this.settings); }
     this.game.start(this.settings.difficulty);
-    this._runBest = bestFor(this.settings.difficulty);
+    this._runBest = bestFor(this.settings.difficulty, this.settings.table);
     this.hints.hidden = !!this.settings.helped;
     this.hints.classList.remove('is-pull', 'is-flip');
     this._start();
@@ -373,13 +434,17 @@ class PinballUI {
     const s = g.summary();
     if (!ended && !(s.score > 0)) return false;
     const d = g.diff;
-    const before = bestFor(d);
+    const lanes = g.table === 'lanes';
+    const before = bestFor(d, lanes ? 'lanes' : 'nebula');
     try {
-      const st = withMode(MODE, d,
+      // the mode is the table (and the difficulty is withMode's own): every setting that defines the game
+      const st = withMode(() => ({ t: lanes ? 'lanes' : 'nebula' }), d,
         () => recordResult(STATS_ID, d, null),
         () => ({
           hi: s.score,
-          detail: () => ({ orbits: s.loops, jackpots: s.jackpots, multiball: s.multiballs, ramps: s.ramps | 0, missions: s.missions | 0, comets: s.comets | 0 }),
+          detail: lanes
+            ? () => ({ strikes: s.strikes | 0, spares: s.spares | 0, frames: s.frames.length, loopPins: s.loops | 0, holePins: s.holes | 0 })
+            : () => ({ orbits: s.loops, jackpots: s.jackpots, multiball: s.multiballs, ramps: s.ramps | 0, missions: s.missions | 0, comets: s.comets | 0 }),
           log: () => ({ ...g.privateLog, end: ended ? 'over' : 'left' }),
         }));
       if (!st) console.warn('[pinball] result not recorded (rate gate or store refused it)');
@@ -412,7 +477,7 @@ class PinballUI {
     this._releaseAll();
     this._coachReset();
     const rec = this._finish(true);
-    this._lastOver = { ...s, rec, best: bestFor(s.diff) };
+    this._lastOver = { ...s, rec, best: bestFor(s.diff, s.table === 'lanes' ? 'lanes' : 'nebula') };
     this.screen = 'over';
     this._fillOver(this._lastOver);
     this._showOnly('over');
@@ -423,6 +488,20 @@ class PinballUI {
     q('overScore').textContent = fmt(o.score);
     q('overRecord').hidden = !o.rec;
     q('overRecord').textContent = t('new_best');
+    const card = q('overCard');
+    card.hidden = o.table !== 'lanes';
+    if (o.table === 'lanes') {
+      // the scorecard: two rows of five frames, each its marks and its running total, and nothing else
+      const fr = o.frames || [];
+      const cell = (i) => { const f = fr[i] || { marks: [], total: null };
+        return `<span class="sp-fr${i === 9 ? ' sp-fr10' : ''}"><i>${i + 1}</i><b>${esc(f.marks.join(' ')) || '&nbsp;'}</b><em>${f.total == null ? '&nbsp;' : f.total}</em></span>`; };
+      card.innerHTML = `<div>${[0, 1, 2, 3, 4].map(cell).join('')}</div><div>${[5, 6, 7, 8, 9].map(cell).join('')}</div>`;
+      q('overStats').hidden = true;
+      const best = o.best | 0;
+      q('overBest').hidden = !!o.rec || !(best > 0);
+      q('overBest').textContent = t('best', { n: fmt(best) });
+      return;
+    }
     // only what the game made, the biggest three (2026-12-21: "0 Missions, 0 Jackpots" every game), and the best score
     const all = [['stat_orbits', o.loops | 0], ['stat_ramps', o.ramps | 0], ['stat_missions', o.missions | 0], ['stat_multiball', o.multiballs | 0], ['stat_jackpots', o.jackpots | 0]];
     const show = all.filter((x) => x[1] > 0).slice(-3);
@@ -445,7 +524,9 @@ class PinballUI {
   // --- effects -----------------------------------------------------------------------------------
   _fx(type, d) {
     const R = this.renderer, b = d && d.ball, rd = this.reduce;
-    const at = (id) => TABLE.bumpers.find((x) => x.id === id);
+    const T = this.T;
+    const at = (id) => T.bumpers.find((x) => x.id === id);
+    if (T.pins && this._fxLanes(type, d, R, b, rd)) return;
     // the feel pass (2026-12-23): big moments shake the table and run a light show; small hits stay small. The
     // shake, strobes, and flashes are off under reduced motion (the renderer and the checks below)
     if (this._fxBig(type, d, R, b, rd)) return;
@@ -453,15 +534,31 @@ class PinballUI {
     else if (type === 'sling' && b) R.burst(b.x, b.y, 'cyan', 6, 200, rd);
     else if (type === 'drop' && b) R.burst(b.x, b.y - 10, 'yellow', 10, 240, rd);
     else if (type === 'orbit') R.pop(150, 610, '+' + fmt(d.v || 0), R.COLORS.cyan, 17);
-    else if (type === 'scoop') { const sc = TABLE.scoop; R.burst(sc.x, sc.y, 'magenta', 12, 220, rd); }
+    else if (type === 'scoop') { const sc = this.T.scoop; R.burst(sc.x, sc.y, 'magenta', 12, 220, rd); }
     else if (type === 'skill') { if (!rd) R.flash('cyan', 0.5); R.burst(300, 128, 'cyan', 20, 320, rd); R.show('strobe', 'cyan', 0.8); }
-    else if (type === 'kick') R.burst(TABLE.kickback.x, 900, 'green', 14, 300, rd);
+    else if (type === 'kick') R.burst(this.T.kickback.x, 900, 'green', 14, 300, rd);
     else if (type === 'comet' && b) { R.burst(b.x, b.y - 8, 'white', 18, 320, rd); R.pop(b.x, b.y - 30, '+' + fmt(d.v || 0), R.COLORS.cyan, 16); }
   }
 
+  /** Strike Lanes' moments (2026-12-25): a pin's spark, the strike and the spare (a shake, rings, a light show), the
+   *  loop and the hole. True = handled; the rest (bumpers, slings, the nudge, the last chance) are Nebula's. */
+  _fxLanes(type, d, R, b, rd) {
+    const T = this.T, pin = (id) => T.pins.find((p) => p.id === id), cx = T.pins[0].x, cy = T.pins[3].y + 24;
+    switch (type) {
+      case 'pin': { const p = pin(d.id); if (p) R.burst(p.x, p.y, d.src === 'k' || d.src === 'c' ? 'white' : 'gold', d.src === 'c' ? 5 : 8, 220, rd); return true; }
+      case 'strike': R.shake(6 + 2 * Math.min(3, d.run | 0)); R.show('radial', 'gold', 1.4, cx, cy); R.ring(cx, cy, 'gold', 220, 0.7, 12); R.ring(cx, cy, 'white', 140, 0.5, 8); if (!rd) R.flash('gold', 0.55); R.burst(cx, cy, 'gold', 36, 460, rd); return true;
+      case 'spare': R.shake(4); R.show('sweep', 'cyan', 1.1); R.ring(cx, cy, 'cyan', 180, 0.6, 10); if (!rd) R.flash('cyan', 0.4); R.burst(cx, cy, 'cyan', 24, 360, rd); return true;
+      case 'loop': R.show('chase', 'cyan', 0.7); return true;
+      case 'hole': { const sc = T.scoop; R.ring(sc.x, sc.y, 'gold', 90, 0.45, 8); R.burst(sc.x, sc.y, 'gold', 14, 240, rd); return true; }
+      case 'lanes': R.burst(300, 160, 'cyan', 16, 260, rd); R.show('chase', 'amber', 0.7); return true;
+      case 'rollLost': return true;
+      case 'eject': return true;
+      default: return false;
+    }
+  }
   /** The big moments and the nudge. True = handled. */
   _fxBig(type, d, R, b, rd) {
-    const sc = TABLE.scoop;
+    const sc = this.T.scoop;
     switch (type) {
       case 'flipHit': if (d.active && d.speed > 500) { R.flipHit(d.id); if (d.speed > 1400) R.burst(d.x, d.y, 'cyan', 4, 160, rd); } return true;
       case 'nudge': R.jolt(Math.max(-1, Math.min(1, d.dx)), d.dy, d.save ? 9 : 7); if (d.save) R.burst(279, 1010, 'cyan', 16, 300, rd); return true;
@@ -496,12 +593,25 @@ class PinballUI {
 
   // --- input -------------------------------------------------------------------------------------
   _click(e) {
+    const tseg = e.target.closest('[data-table]');
+    if (tseg) {
+      if (tseg.dataset.table === this.settings.table || !TABLES.includes(tseg.dataset.table)) return;
+      this.settings.table = tseg.dataset.table;
+      saveSettings(this.settings);
+      this._makeGame();
+      this.game.attract();
+      this.dmd.reset();
+      this._relabel();
+      this._draw(0);
+      return;
+    }
     const seg = e.target.closest('[data-diff]');
     if (seg) {
       this.settings.difficulty = seg.dataset.diff;
       saveSettings(this.settings);
-      this.root.querySelectorAll('.sp-seg').forEach((x) => { x.classList.toggle('is-on', x === seg); x.setAttribute('aria-pressed', String(x === seg)); });
+      this.root.querySelectorAll('[data-diff]').forEach((x) => { x.classList.toggle('is-on', x === seg); x.setAttribute('aria-pressed', String(x === seg)); });
       this._syncSetupBest();
+      if (this.settings.table === 'lanes') this._relabel();   // How to play names the roll's seconds
       return;
     }
     const b = e.target.closest('[data-act]');
@@ -627,7 +737,7 @@ class PinballUI {
     const g = this.game;
     g.waitPlunge = g.ballOnPlunger() && !g.pulling && !g.demo;
     this.renderer.frame(g, g.time, dt);
-    this.dmd.update(dt, g, tr, bestFor(this.settings.difficulty));
+    this.dmd.update(dt, g, tr, bestFor(this.settings.difficulty, this.settings.table));
   }
 
   destroy() {
