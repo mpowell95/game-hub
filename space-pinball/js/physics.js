@@ -31,6 +31,9 @@ export const RUBBER = {
   deadE: 0.28,                 // down and still
   catchF: 0.006,               // sliding friction on a held, still flipper (moving flippers keep 0.015), so it rolls in
 };
+/** Bowling pins (Strike Lanes, 2026-12-25): the least speed into a pin that knocks it down, and the share of that
+ *  speed the ball loses doing it (an object so the probes can try other values). */
+export const PIN = { min: 260, drag: 0.45 };
 const BUMPER_KICK = 760;       // units/s added outward by a pop bumper
 const SLING_KICK = 820;        // and by a slingshot's kicking face
 
@@ -41,7 +44,7 @@ export function createWorld(T, opts = {}) {
   const catchE = opts.catchE != null ? opts.catchE : RUBBER.catchE, deadE = opts.deadE != null ? opts.deadE : RUBBER.deadE;
   const catchF = opts.catchF != null ? opts.catchF : RUBBER.catchF;
   // TILT (game.js): the table goes dead, as a real one does: bumpers and slingshots stop kicking
-  const state = { dead: false };
+  const state = { dead: false, scoopOn: true, pinsLive: true };
 
   // ---- colliders -----------------------------------------------------------------------------
   const cols = [];
@@ -73,6 +76,10 @@ export function createWorld(T, opts = {}) {
   const dropState = {};
   for (const d of T.drops) { dropState[d.id] = true; seg(d.a.x, d.a.y, d.b.x, d.b.y, d.r, 0.35, 0.004, { tag: 'drop', id: d.id }); }
   for (const s of T.standups) seg(s.a.x, s.a.y, s.b.x, s.b.y, s.r, 0.45, 0.004, { tag: 'standup', id: s.id });
+  // bowling pins (Strike Lanes, 2026-12-25): circles that fall to a firm hit from any side; the ball carries on through
+  // a pin it knocks down (a little slower), and bounces off one it only touches. `pinState[id]` = standing.
+  const pinState = {};
+  for (const p of T.pins || []) { pinState[p.id] = true; circ(p.x, p.y, p.r, 0.35, { tag: 'pin', id: p.id }); }
 
   // ---- broadphase grid -------------------------------------------------------------------------
   const GW = Math.ceil(T.W / CELL) + 1, GH = Math.ceil(T.H / CELL) + 1;
@@ -169,8 +176,19 @@ export function createWorld(T, opts = {}) {
     const R = BALL_R + c.r;
     const d2 = dx * dx + dy * dy;
     if (d2 >= R * R) return;
+    if (c.tag === 'pin' && !pinState[c.id]) return;
     const d = Math.sqrt(d2) || 0.0001;
     const nx = dx / d, ny = dy / d;
+    if (c.tag === 'pin') {
+      const vn0 = b.vx * nx + b.vy * ny;
+      if (vn0 < 0 && -vn0 > PIN.min && state.pinsLive && !state.dead) {
+        // knocked down: it falls away and the ball rolls on through, losing part of the speed it hit with
+        pinState[c.id] = false;
+        b.vx -= PIN.drag * vn0 * nx; b.vy -= PIN.drag * vn0 * ny;
+        onEvent('pin', { id: c.id, ball: b, speed: -vn0, vx: b.vx, vy: b.vy });
+        return;
+      }
+    }
     b.x = c.x + nx * (R + 0.01); b.y = c.y + ny * (R + 0.01);
     const vn = b.vx * nx + b.vy * ny;
     if (c.tag === 'bumper') {
@@ -306,7 +324,7 @@ export function createWorld(T, opts = {}) {
         else if (!inside && b.inRoll[r.id] && (b.x - r.x) ** 2 + (b.y - r.y) ** 2 > (r.r + 10) ** 2) b.inRoll[r.id] = false;
       }
       const sc = T.scoop;
-      if ((b.x - sc.x) ** 2 + (b.y - sc.y) ** 2 < sc.r * sc.r) {
+      if (state.scoopOn && (b.x - sc.x) ** 2 + (b.y - sc.y) ** 2 < sc.r * sc.r) {
         // a scoop takes a ball from its front (the eject side), or any ball slow enough to drop in
         const spd = Math.hypot(b.vx, b.vy), en = Math.hypot(sc.eject.x, sc.eject.y);
         const facing = (b.vx * sc.eject.x + b.vy * sc.eject.y) / en;
@@ -367,10 +385,17 @@ export function createWorld(T, opts = {}) {
   }
 
   return {
-    T, G, balls, flippers, plunger, dropState, comet,
+    T, G, balls, flippers, plunger, dropState, comet, pinState,
     addBall, removeBall, step, flipper, onPlunger,
     setFlipper(id, on) { const f = flipper(id); if (f) f.pressed = !!on; },
     resetDrops() { for (const k in dropState) dropState[k] = true; },
+    /** Bowling pins: knock one down (the rules' pin action, the loop, the spare hole), or stand them all up. */
+    knockPin(id) { if (pinState[id]) { pinState[id] = false; return true; } return false; },
+    setPins(up) { for (const k in pinState) pinState[k] = !!up[k]; },
+    get scoopOn() { return state.scoopOn; },
+    set scoopOn(v) { state.scoopOn = !!v; },
+    get pinsLive() { return state.pinsLive; },
+    set pinsLive(v) { state.pinsLive = !!v; },
     /** Plunger: pull it back (0..1) while held; fire on release. Returns the launch speed (0 = no ball on it). */
     setPull(p) { if (plunger.fireT <= 0) plunger.pull = Math.max(0, Math.min(1, p)); },
     fire(speed) {
