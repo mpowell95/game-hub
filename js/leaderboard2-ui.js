@@ -11,7 +11,7 @@
 // READ ONLY. People come from the server-built board (stats-net.js watchBoard, falling back to players/
 // exactly as the old board does), the same hidden-row filter. Nothing here writes anything.
 // Rows carry an index into an in-memory list, never a player code (tools/test-no-codes.mjs).
-import { aggregatePlayers, buildIdentity, SOLO } from './players-agg.js';
+import { aggregatePlayers, buildIdentity } from './players-agg.js';
 import { withRestoredRecords, withRestoredBoard, onlineOnlyBoard } from './stats-corrections.js';   // Matt's deleted records, admin devices only (2026-11-03)
 import { isHiddenName, HIDDEN_DEVICE_PREFIX } from './hidden-players.js';
 import { corrections, isAdminDevice } from './admin-config.js';
@@ -908,7 +908,6 @@ function playerHTML(top) {
 function personGameHTML(top) {
   const g = _people.find((x) => x.key === top.key) || {};
   const plays = (lb2PlayerGames(_people, top.key) || { games: [] }).games.find((x) => x.id === top.game);
-  const bar = personBarHTML(g, top.key, title(top.game), true);   // tap the name: their page (Matt, 2026-11-02)
   // Matt's 12 (2026-11-02): a top card that stands out: the place, the board number and the record, big; then
   // the details. Layout only: every number is the one the board and My Stats already show.
   // A language-split game (Spelling Bee) reads ONE language for the place, the number and the gap: the one this person
@@ -921,40 +920,25 @@ function personGameHTML(top) {
   const unit = cap(unitLabel(top.game, def, boardOf(top.game, def).unit || '')) + (lang ? ` · ${t(lang === 'es' ? 'gs_ct_lang_es' : 'gs_ct_lang_en')}` : '');
   const tot = (((g.games || {})[top.game] || {}).total) || {};
   const nPlayed = Math.max(plays ? plays.plays | 0 : 0, tot.played | 0);
-  const solo = SOLO.has(top.game);
   // The board number = this person's row on the game's default board, printed as the board prints it.
   const brow = boardOf(top.game, def).rows.find((r) => r.key === top.key) || null;
   const bnum = !brow ? '' : top.game === 'contexto' ? ctValHTML(brow.g, false)
     : brow.text && brow.text !== '—' ? `${shape(brow.tier)}${dispHTML(top.game, brow.html)}` : '';
-  const len = (h) => String(h).replace(/<[^>]*>/g, '').length;
-  const cell = (big, small) => `<div class="lb2-kc"><b class="num${len(big) + (/lb2-shape/.test(big) ? 3 : 0) > 6 ? ' lb2-kc-s' : ''}">${big}</b><span>${esc(small)}</span></div>`;
-  const cells = [
-    place && place.rank ? cell(placeHTML(place), t2('lb2_place')) : cell('–', t2('lb2_place')),
-    bnum ? cell(bnum, top.game === 'contexto' ? t('lb_ct_key_gold') : unit || cap(t2('lb2_record'))) : '',
-    // The details below now open with Wins / Losses / Ties / Played (2026-11-02): no record here twice, Win % instead.
-    solo ? cell(fmt(nPlayed), t2('lb2_played_col')) : cell((tot.won | 0) + (tot.lost | 0) ? `${Math.round(((tot.won | 0) * 100) / ((tot.won | 0) + (tot.lost | 0)))}%` : '–', t('st_pct')),
-  ].filter(Boolean).join('');
-  const head = `<div class="lb2-card lb2-kcard"><div class="lb2-khead">${art(top.game)}<span class="lb2-grow"><span class="lb2-t1">${esc(title(top.game))}</span></span>${playable(top.game) ? `<button type="button" class="lb2-play sm" data-act="play" data-game="${esc(top.game)}">${esc(t2('lb2_play'))}</button>` : ''}</div>
-    <div class="lb2-kcells" style="grid-template-columns:${cells.split('class="lb2-kc"').length === 4 ? 'minmax(0,.8fr) minmax(0,1.5fr) minmax(0,.8fr)' : 'repeat(2,minmax(0,1fr))'}">${cells}</div></div>`;
-  // The rows look (2026-11-07, Matt: "Build it. thats WAY better"; docs/mockups/lb2-player-game.html), ADMIN DEVICES
-  // ONLY until Matt says "release it": Play in the top bar, one standing card (medal, "2nd", the board number),
+  // The rows look (2026-11-07, Matt: "Build it. thats WAY better"; docs/mockups/lb2-player-game.html), every device
+  // since 2026-12-27, Matt: "release it"): Play in the top bar, one standing card (medal, "2nd", the board number),
   // the gold holder and the gap under it; the details below draw themselves as rows (game-stats-ui.js `_rows`).
-  const rowsLook = (() => { try { return isAdminDevice(); } catch { return false; } })();
-  let topBar = bar, topCard = head;
-  if (rowsLook) {
-    const play = playable(top.game) ? `<button type="button" class="lb2-play sm lb2-bplay" data-act="play" data-game="${esc(top.game)}">${esc(t2('lb2_play'))}</button>` : '';
-    topBar = personBarHTML(g, top.key, title(top.game), true, { art: top.game, play });
-    let gp = null;
-    try { gp = lb2Gap(_people, top.key, top.game, lang ? { lang } : {}); } catch (err) { console.error('[leaderboard2] gap failed', err); }
-    const rk = place && place.rank ? place.rank : 0;
-    // No "of 7" under the place (2026-11-16, Matt: "it should just say '1st'").
-    const left = rk ? `<div class="lb2-sl">${rk <= 3 && !place.noMedal ? medal(rk, 'big') : ''}<span><b>${esc(t2('lb2_ord', { n: rk }))}</b></span></div>` : '';
-    const right = bnum ? `<div class="lb2-sr"><b class="num">${bnum}</b><small>${esc(top.game === 'contexto' ? t('lb_ct_key_gold') : unit || cap(t2('lb2_record')))}</small></div>`
-      : nPlayed > 0 ? `<div class="lb2-sr"><b class="num">${fmt(nPlayed)}</b><small>${esc(t2('lb2_played_col'))}</small></div>` : '';
-    const tierCls = rk >= 1 && rk <= 3 && !place.noMedal ? ` pod${rk}` : '';
-    const gap = gp && gp.rec ? `<p class="lb2-sgap">${medal(1, 'xs')}<span class="lb2-nmt">${esc(nameOf(gp.rec))}</span>${gp.need ? ` · <span class="num lb2-sneed">${needLine({ id: top.game, need: gp.need })}</span>` : ''}</p>` : '';
-    topCard = left || right ? `<div class="lb2-stand${tierCls}">${left}${right}</div>${gap}` : gap;
-  }
+  const play = playable(top.game) ? `<button type="button" class="lb2-play sm lb2-bplay" data-act="play" data-game="${esc(top.game)}">${esc(t2('lb2_play'))}</button>` : '';
+  const topBar = personBarHTML(g, top.key, title(top.game), true, { art: top.game, play });
+  let gp = null;
+  try { gp = lb2Gap(_people, top.key, top.game, lang ? { lang } : {}); } catch (err) { console.error('[leaderboard2] gap failed', err); }
+  const rk = place && place.rank ? place.rank : 0;
+  // No "of 7" under the place (2026-11-16, Matt: "it should just say '1st'").
+  const left = rk ? `<div class="lb2-sl">${rk <= 3 && !place.noMedal ? medal(rk, 'big') : ''}<span><b>${esc(t2('lb2_ord', { n: rk }))}</b></span></div>` : '';
+  const right = bnum ? `<div class="lb2-sr"><b class="num">${bnum}</b><small>${esc(top.game === 'contexto' ? t('lb_ct_key_gold') : unit || cap(t2('lb2_record')))}</small></div>`
+    : nPlayed > 0 ? `<div class="lb2-sr"><b class="num">${fmt(nPlayed)}</b><small>${esc(t2('lb2_played_col'))}</small></div>` : '';
+  const tierCls = rk >= 1 && rk <= 3 && !place.noMedal ? ` pod${rk}` : '';
+  const gap = gp && gp.rec ? `<p class="lb2-sgap">${medal(1, 'xs')}<span class="lb2-nmt">${esc(nameOf(gp.rec))}</span>${gp.need ? ` · <span class="num lb2-sneed">${needLine({ id: top.game, need: gp.need })}</span>` : ''}</p>` : '';
+  const topCard = left || right ? `<div class="lb2-stand${tierCls}">${left}${right}</div>${gap}` : gap;
   let stats = '';
   try { stats = v2ScreenFor(top.game, { games: g.games || {}, code: g.playerId }, { fresh: true }); } catch (err) { console.error('[leaderboard2] player game screen failed', err); }
   // Matt's 12 (item 10): the way back to the person, arrow on the LEFT: "Back to <name>".
