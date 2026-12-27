@@ -1082,7 +1082,7 @@ function golfHolesHTML(gf) {
     if (!Number.isFinite(n)) continue;
     (byCourse[cid] || (byCourse[cid] = {}))[n] = v;
   }
-  const ids = Object.keys(byCourse).sort((a, b) => golfCourseName(a).localeCompare(golfCourseName(b)));
+  const ids = Object.keys(byCourse).filter(courseShown).sort((a, b) => golfCourseName(a).localeCompare(golfCourseName(b)));
   if (!ids.length) return '';
   return `<h4 class="gs-tbl-h">${t('gs_golf_holes_h')}</h4>
     ${ids.map((cid) => {
@@ -1104,7 +1104,7 @@ function golfHolesHTML(gf) {
 
 function golfPracticeHTML(gf) {
   const prac = (gf || {}).practice || {};
-  const ids = Object.keys(prac).filter((id) => ((prac[id] || {}).rounds | 0) > 0);
+  const ids = Object.keys(prac).filter((id) => ((prac[id] || {}).rounds | 0) > 0 && courseShown(id));
   if (!ids.length) return '';
   return `<div class="gs-sk-practice">
     <div class="gs-sk-practice-h">${esc(t('gs_golf_practice'))}</div>
@@ -1136,7 +1136,7 @@ function golfScreen(rec) {
   const avg = (gf.holes | 0) > 0 ? dec1((gf.strokes / gf.holes).toFixed(1)) : '–';
   // A stored 0 is not a round (a hole costs a stroke): a record an integrity void zeroed before
   // stats-corrections.js started emptying this map would otherwise print "12 under" beside a 0.
-  const courseIds = Object.keys(gf.bestRoundByCourse || {}).filter((id) => gf.bestRoundByCourse[id] > 0).sort(compareGolfRounds);
+  const courseIds = Object.keys(gf.bestRoundByCourse || {}).filter((id) => gf.bestRoundByCourse[id] > 0 && courseShown(id)).sort(compareGolfRounds);
   // TO PAR SITS BESIDE THE STROKES, IT DOES NOT REPLACE THEM (queued 2026-09-03, done 2026-09-06).
   // The leaderboard shows a best round as a score to par and this table showed raw strokes, so the
   // two screens described the same round with two different numbers. Par is subtracted at DISPLAY
@@ -1399,7 +1399,7 @@ function skeeballScreen(rec, fresh = false) {
       <div class="gs-sk-hero-a">
         <span class="gs-sk-k">${esc(t('gs_sk_best_game'))}</span>
         <b>${skNum(sk.bestGame | 0)}</b>
-        <span class="gs-sk-note">${bestNote ? esc(bestNote) : '&nbsp;'}</span>
+        <span class="gs-sk-note">${bestNote ? esc(bestNote).replace(/\d{4}-\d\d-\d\d/, '<span style="white-space:nowrap">$&</span>') : '&nbsp;'}</span>
       </div>
       <div class="gs-sk-hero-b">
         <span class="gs-sk-k">${esc(t('gs_sk_best_throw'))}</span>
@@ -1969,10 +1969,17 @@ function topOf(map) {
   return best;
 }
 // --- The rows look (2026-11-07, Matt: "Build it. thats WAY better"; docs/mockups/lb2-player-game.html) -------------
-// ADMIN DEVICES ONLY until Matt says "release it" (`_rows`, set by v2ScreenFor from isAdminDevice()). DISPLAY ONLY:
+// Every device since 2026-12-27 (Matt: "release it"; admin devices before). `_rows` is set by v2ScreenFor. DISPLAY ONLY:
 // the same stored numbers as the tables, drawn as one card per section, each row = label, "W wins · L losses", a bar
 // and the win %. Online joins the difficulty rows ("Opponent"); a game's numbers are tiles ("Numbers").
 let _rows = false;
+/** Heritage CC is still admin only: its name reaches no other phone. A player who was let in still sees their OWN
+ *  Heritage rounds (THE LAW rule 1); on anyone else's page a player's phone leaves them out. Display only. */
+let _hideHeld = false;
+const holdsHeld = (st) => {
+  try { return !isAdminDevice() && !!st && 'code' in st && st.code !== ((loadProfile() || {}).playerId); } catch { return true; }
+};
+const courseShown = (id) => !(_hideHeld && String(id).startsWith('heritage'));
 const pctNum = (r) => { const d = n0(r.won) + n0(r.lost); return d ? Math.round((n0(r.won) * 100) / d) : null; };
 const barHTML = (p) => `<div class="gs-bar"><i style="width:${p == null ? 0 : p}%"></i></div>`;
 const rh = (txt) => `<h4 class="gs-rh">${esc(txt)}</h4>`;
@@ -2034,6 +2041,7 @@ function firstHTML(entriesOrRows, rowsGiven) {
 function diffLabelHTML(k) {
   const tr = tierOf(k);
   if (tr) return `<span class="lb2-tw">${v2shape(tr)}${esc(t(['', 'gs_diff_easy', 'gs_diff_medium', 'gs_diff_hard', 'gs_diff_expert'][tr]))}</span>`;
+  if (k === 'ai') return esc(t('gs_opp_ai'));   // Yahtzee: one computer, no levels
   const m = DIFF_META[k];
   return esc(m ? t(m.labelKey) : titleCase(String(k)));
 }
@@ -2079,7 +2087,7 @@ function factsHTML(list, head) {
     const lab = (k) => esc(String(k).startsWith('st_') || String(k).startsWith('gs_') ? t(k) : k);
     const short = rows.filter(([, v]) => String(v).replace(/<[^>]*>/g, '').length <= 7);
     const long = rows.filter((x) => !short.includes(x));
-    const cols = short.length === 1 ? 1 : short.length === 2 || short.length === 4 ? 2 : 3;
+    const cols = tileCols(short.map((x) => lab(x[0])));
     const tiles = short.length ? `<div class="gs-nt" style="grid-template-columns:repeat(${cols},minmax(0,1fr))${fitVar(short.map((x) => x[1]), cols === 3 ? 84 : cols === 2 ? 138 : 290, 28)}">${short.map(([k, v]) => `<div><b>${v}</b><span>${lab(k)}</span></div>`).join('')}</div>` : '';
     const list2 = long.length ? `<div class="gs-rl">${long.map(([k, v]) => `<div class="gs-rr gs-rv"><span>${lab(k)}</span><b>${v}</b></div>`).join('')}</div>` : '';
     return (head ? rh(rowTitle(head)) : '') + tiles + list2;
@@ -2297,15 +2305,20 @@ function wlCell(tier, word, r, panelRows) {
 /** A big number never touches its box (2026-12-22, Matt): the size every value in the grid takes, set by the longest
  *  one, as a CSS var. "102,439" at 28px filled a 116px tile edge to edge. `w` = the narrowest cell's room (360 phone). */
 function fitVar(vals, w, max) {
-  const n = Math.max(0, ...vals.map((v) => String(v).replace(/<[^>]*>/g, '').replace(/&[^;]+;/g, '-').length));
+  const n = Math.max(0, ...vals.map((v) => String(v).replace(/<[^>]*>/g, '').replace(/&[^;]+;/g, '-').replace(/%/g, '%%').length));   // a % is as wide as two digits
   const px = Math.max(17, Math.floor(w / (n * 0.6)));
   return px < max ? `;--gs-big:${px}px` : '';
+}
+/** Tiles across: 3; 2 for 2 or 4, or where a long word ("Recolocaciones") does not fit a third of a small phone. */
+function tileCols(labels) {
+  if (labels.length === 1) return 1;
+  return labels.length === 2 || labels.length === 4 || labels.some((l) => String(l).split(' ').some((w) => w.length > 12)) ? 2 : 3;
 }
 /** Tiles: [[value (HTML), label (text), small (text)?], ...]; 3 across (2 for 2 or 4). */
 function tilesHTML(list) {
   const rows = list.filter((x) => x && x[0] != null && x[0] !== '');
   if (!rows.length) return '';
-  const cols = rows.length === 1 ? 1 : rows.length === 2 || rows.length === 4 ? 2 : 3;
+  const cols = tileCols(rows.map((x) => x[1]));
   return `<div class="gs-nt" style="grid-template-columns:repeat(${cols},minmax(0,1fr))${fitVar(rows.map((x) => x[0]), cols === 3 ? 84 : cols === 2 ? 138 : 290, 28)}">${rows.map(([v, l, sm]) => `<div><b>${v}</b><span>${esc(l)}</span>${sm ? `<small>${esc(sm)}</small>` : ''}</div>`).join('')}</div>`;
 }
 /** Label / value rows. */
@@ -2318,10 +2331,12 @@ const runsN = (n) => t('st_runs_n', { n: nf(n), nn: n0(n) });
 const LV_TIER = { easy: 1, medium: 2, hard: 3, expert: 4 };
 const lvWord = (k) => esc(t(['', 'gs_diff_easy', 'gs_diff_medium', 'gs_diff_hard', 'gs_diff_expert'][LV_TIER[k] || tierOf(k) || 0] || 'gs_diff_legacy'));
 
+/** "14 ★★★" = 14 levels with 3 stars; "44 ★" = 44 stars. */
+const starsN = (n, s) => (n0(n) ? `${nf(n)} ${'★'.repeat(s)}` : '');
 function rowsGridlock(rec) {
   if (!n0(((rec && rec.total) || {}).won) && !Object.keys(((rec && rec.gl) || {}).lv || {}).length) return gridlockScreen(rec);
   const cells = GL_TIERS.filter((k) => glCleared(rec, k) > 0 || glPoints(rec, k) > 0)
-    .map((k) => ({ tier: LV_TIER[k], word: lvWord(k), big: nf(glPoints(rec, k)), sm: [levelsN(glCleared(rec, k))] }));
+    .map((k) => ({ tier: LV_TIER[k], word: lvWord(k), big: nf(glPoints(rec, k)), sm: [levelsN(glCleared(rec, k)), starsN(glThreeStars(rec, k), 3)] }));
   return tilesHTML([[nf(glCleared(rec)), t('st_levels')], [nf(glThreeStars(rec)), t('gs_gl_three')], [nf(glNoHint(rec)), t('gs_gl_nohint')]])
     + (cells.length ? rh(t('lb_sort_points')) + levelStripHTML(cells) : '');
 }
@@ -2329,7 +2344,7 @@ function rowsWordWeaver(rec) {
   const ww = (rec && rec.ww) || {};
   if (!n0(((rec && rec.total) || {}).won) && !Object.keys(ww.lv || {}).length && !Object.keys(ww.es || {}).length && !wwExtra(rec) && !wwDailyCount(rec)) return wordWeaverScreen(rec);
   const cells = WW_TIERS.filter((k) => wwCleared(rec, k) > 0 || wwPoints(rec, k) > 0)
-    .map((k) => ({ tier: LV_TIER[k], word: lvWord(k), big: nf(wwPoints(rec, k)), sm: [levelsN(wwCleared(rec, k))] }));
+    .map((k) => ({ tier: LV_TIER[k], word: lvWord(k), big: nf(wwPoints(rec, k)), sm: [levelsN(wwCleared(rec, k)), starsN(wwStars(rec, k), 1), starsN(wwThreeStars(rec, k), 3)] }));
   return tilesHTML([[nf(wwCleared(rec)), t('st_levels')], [nf(wwStars(rec)), tf('lb_sort_stars', 'Stars')], [nf(wwThreeStars(rec)), t('gs_gl_three')]])
     + (cells.length ? rh(t('lb_sort_points')) + levelStripHTML(cells) : '')
     + rh(rowTitle('st_numbers')) + tilesHTML([[nf(wwExtra(rec)), tf('gs_ww_extra', 'Extra words')], [nf(wwDailyCount(rec)), t('st_daily')], [nf(wwCollected(rec)), t('st_bonus'), t('st_spent_n', { n: nf(wwSpent(rec)) })]]);
@@ -2457,7 +2472,7 @@ function rowsGolf(rec) {
   if (!n0(gf.rounds)) return golfScreen(rec);
   const pts = gf.points | 0;
   const avg = n0(gf.holes) > 0 ? dec1((gf.strokes / gf.holes).toFixed(1)) : '–';
-  const ids = Object.keys(gf.bestRoundByCourse || {}).filter((id) => gf.bestRoundByCourse[id] > 0).sort(compareGolfRounds);
+  const ids = Object.keys(gf.bestRoundByCourse || {}).filter((id) => gf.bestRoundByCourse[id] > 0 && courseShown(id)).sort(compareGolfRounds);
   const rounds = ids.map((id) => {
     const strokes = gf.bestRoundByCourse[id] | 0;
     const par = GOLF_COURSE_PAR[id];
@@ -2894,7 +2909,8 @@ const V2_CSS = `.gs-v2{--l2-bg:#F4F5F7;--l2-surf:#FFFFFF;--l2-text:#14161A;--l2-
 .gs-v2 .gs-rows .gs-sk-mn b{font-size:24px;font-weight:800}
 .gs-v2 .gs-rows .gs-sk-mn span{font-size:15px;color:var(--l2-sub)}
 .gs-v2 .gs-rows .gs-sk-spark-h,.gs-v2 .gs-rows .gs-sk-spark-hi,.gs-v2 .gs-rows .gs-sk-spark-lo{font-size:15px}
-.gs-v2 .gs-rows .gs-sk-cell b{font-size:24px}
+.gs-v2 .gs-rows .gs-sk-cell b{font-size:clamp(19px,5.9vw,24px)}
+.gs-v2 .gs-rows .gs-sk-note,.gs-v2 .gs-rows .gs-sk-sub,.gs-v2 .gs-rows .gs-sk-prow,.gs-v2 .gs-rows .gs-sk-practice-h,.gs-v2 .gs-rows .gs-sk-lock-tag{font-size:15px;letter-spacing:0;text-transform:none;opacity:1;color:var(--l2-sub)}
 .gs-v2 .gs-rows .gs-sk-cell span{font-size:15px}
 .gs-v2 .gs-rows .gs-sk-hero-a b,.gs-v2 .gs-rows .gs-sk-hero-b b{font-size:30px}
 .gs-v2 .gs-rows .gs-gf-holes{background:var(--l2-surf);border:1px solid var(--l2-line);border-radius:16px;padding:12px 14px}
@@ -2956,16 +2972,16 @@ function spellingBeeV2(rec, code) {
     <div class="lb2-card">${row(tf('lb_bee_points', 'Points'), all.points)}${row(tf('lb_bee_words', 'Words'), all.words)}${row(t('gs_sk_days'), all.days)}${row(t('gs_bee_genius'), all.genius)}${row(t('gs_bee_queen'), all.queen)}</div>
     ${langs}`;
 }
-/** `opts.fresh` (admin devices only, 2026-11-02): the one-vocabulary screens (freshScreenFor). Without it, today's. */
+/** `opts.fresh` (2026-11-02, every device): the one-vocabulary screens (freshScreenFor). Without it, today's. */
 export function v2ScreenFor(id, st, opts) {
-  const rowsOn = !!(opts && opts.fresh) && (() => { try { return isAdminDevice(); } catch { return false; } })();
+  const rowsOn = !!(opts && opts.fresh);
   if (id === 'contexto' && !rowsOn) return contextoV2((st.games || {}).contexto || {});
   if (id === 'spellingbee' && !rowsOn) return spellingBeeV2((st.games || {}).spellingbee || {}, st.code);
   if (opts && opts.fresh) {
-    // The rows look: admin devices only until Matt says "release it" (2026-11-07).
     _rows = rowsOn;
+    _hideHeld = holdsHeld(st);
     if (_rows) wireLevelTaps();
-    try { const h = v2Polish(freshScreenFor(id, st)); return _rows && h ? `<div class="gs-rows">${h}</div>` : h; } finally { _rows = false; }
+    try { const h = v2Polish(freshScreenFor(id, st)); return _rows && h ? `<div class="gs-rows">${h}</div>` : h; } finally { _rows = false; _hideHeld = false; }
   }
   return v2Polish(screenFor(id, st));
 }
