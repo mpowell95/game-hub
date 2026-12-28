@@ -89,8 +89,9 @@ export const HAND_RESULTS = {
 // change"). Builds from v1507 record a Test mode game like any other result (its mode carries test=1). Games played
 // before that sit in the test bucket games.flicksoccer.fx (recordFlickSoccerTest): every fx byMode row whose mode has
 // test=1 is added here, per RECORD at read time, as the recorder would have filed it (first to 1 one level down, as
-// statsDiff does), wins AND losses. Expert games stay in fx, counted by nothing. The stored record is untouched.
-const FLICK_LEVELS = ['easy', 'medium', 'hard'];
+// statsDiff does), wins AND losses. EXPERT games (any mode) sat in fx until the level was released, 2026-12-28: they count from
+// then on the same way, as Expert. The stored record is untouched.
+const FLICK_LEVELS = ['easy', 'medium', 'hard', 'expert'];
 const isTestKey = (k) => /(^|\|)test=1(\||$)/.test(String(k || ''));
 /** One record's Flick Soccer game with its pre-v1507 Test games (fx) counted; `gm` itself when there are none. */
 export function flickTestGame(gm) {
@@ -98,15 +99,17 @@ export function flickTestGame(gm) {
   if (!fx) return gm;
   let out = null;
   for (const [k, ds] of Object.entries(fx)) {
-    if (!isTestKey(k) || !ds || typeof ds !== 'object') continue;
+    if (!ds || typeof ds !== 'object') continue;
+    const test = isTestKey(k);
     const short = modeParts(k).goals === '1';
     for (const lvl of FLICK_LEVELS) {
+      if (!test && lvl !== 'expert') continue;
       const b = ds[lvl];
       if (!b || typeof b !== 'object') continue;
       const n = { played: Math.max(0, b.played | 0), won: Math.max(0, b.won | 0), lost: Math.max(0, b.lost | 0) };
       if (!n.played && !n.won && !n.lost) continue;
       if (!out) out = Object.assign({}, gm, { total: Object.assign({ played: 0, won: 0, lost: 0 }, gm.total), byDiff: Object.assign({}, gm.byDiff), byMode: Object.assign({}, gm.byMode) });
-      const rec = short ? FLICK_LEVELS[Math.max(0, FLICK_LEVELS.indexOf(lvl) - 1)] : lvl;
+      const rec = short && lvl !== 'expert' ? FLICK_LEVELS[Math.max(0, FLICK_LEVELS.indexOf(lvl) - 1)] : lvl;
       const add = (o) => { const x = Object.assign({ played: 0, won: 0, lost: 0 }, o); for (const f of Object.keys(n)) x[f] = (x[f] | 0) + n[f]; return x; };
       out.total = add(out.total);
       out.byDiff[rec] = add(out.byDiff[rec]);

@@ -44,8 +44,8 @@
 .hub-card, .hub-back { touch-action: manipulation; }
 /* THE TOP SAFE AREA, one setting (2026-11-09). Every top row in the hub and its games reads
    var(--gh-st, env(safe-area-inset-top)) instead of env() directly, so it can be moved in one place.
-   Normally identical to env(). iOS 26 blur test, ADMIN DEVICES ONLY (html.gh-edgepad, set in index.html
-   and profile/index.html from the cached admin answer): 48px more, below the blurred band (48px in v1521, 32px in v1523, 16px from v1524, Matt: "It's too far down now", "Still too high"). */
+   Normally identical to env(). html.gh-edgepad (an iPhone or iPad Home Screen app, set in index.html
+   and profile/index.html; admin devices only until 2026-12-28): 16px more, below the blurred band (48px in v1521, 32px in v1523, 16px from v1524, Matt: "It's too far down now", "Still too high"). */
 :root { --gh-st: env(safe-area-inset-top, 0px); }
 html.gh-edgepad { --gh-st: calc(env(safe-area-inset-top, 0px) + 16px); }
 html, body { margin: 0; min-height: 100%; }

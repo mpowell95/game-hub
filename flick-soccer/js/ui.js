@@ -22,7 +22,7 @@ import { STRINGS } from './strings.js';
 import { makeT, onLangChange } from '../../js/i18n.js';
 import { onViewportResize } from '../../js/viewport.js';
 import '../../js/theme.js';   // side effect: stamps .gh-dark so the cards theme standalone too
-import { recordResult, recordFlickSoccerTest, recordPassPlay, oneTierDown, withMode, logPlayData } from '../../js/game-stats.js';
+import { recordResult, recordPassPlay, oneTierDown, withMode, logPlayData } from '../../js/game-stats.js';
 import { loadProfile } from '../../js/profile-store.js';
 import { diffShapeSVG, tierOf } from '../../js/difficulty-tiers.js';
 import { isAdminDevice } from '../../js/admin-config.js';
@@ -100,8 +100,9 @@ function writeJSON(k, v) {
   catch (err) { console.error('[flick-soccer] save failed: ' + k, err); return false; }
 }
 function profile() { try { return loadProfile(); } catch { return null; } }
-/** The levels on the setup card: Expert only on an admin device (Matt, 2026-11-06). */
-const cpuDiffs = () => (isAdminDevice() ? [...DIFFS, EXPERT] : DIFFS);
+/** The levels on the setup card. Expert: admin devices from 2026-11-06, everyone from 2026-12-28 (Matt: "release ... Flick
+ *  Soccer's Expert and Test modes"). */
+const cpuDiffs = () => [...DIFFS, EXPERT];
 /** A saved match's level: any of the four (a save is only made where the level was offered). */
 const savedDiff = (d) => (DIFFS.includes(d) || d === EXPERT ? d : 'medium');
 
@@ -125,7 +126,7 @@ function loadSettings() {
     defense: FORM_IDS.includes(s.defense) ? s.defense : FORM_IDS.includes(s.lineup) ? s.lineup : 'defend',
     nextStarter: s.nextStarter === 1 ? 1 : 0,
     aimHelp: DIFFS.includes(s.aimHelp) ? s.aimHelp : 'medium',   // a challenge's aiming help (2026-10-15)
-    test: s.test === true,   // admin Test mode (2026-11-06): read only on an admin device
+    test: s.test === true,   // Test mode (2026-11-06; everyone since 2026-12-28)
   };
 }
 
@@ -167,7 +168,7 @@ const AIDS = {
   easy: { arrow: true, guide: true },
   medium: { arrow: true, guide: false },
   hard: { arrow: false, guide: false },
-  expert: { arrow: false, guide: false },   // admin devices only; the admin arrow below applies to it too
+  expert: { arrow: false, guide: false },   // the admin arrow below applies to it too
 };
 
 /** How to play: a disc pulled back, the flick, the ball on its way to goal. Shape and arrows carry
@@ -412,7 +413,7 @@ class FlickSoccerUI {
     this.root.querySelectorAll('[data-la]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.la)); });
     const s = this.settings;
     const tb = this.root.querySelector('[data-role="testBtn"]');
-    if (tb) { tb.hidden = !isAdminDevice(); tb.setAttribute('aria-pressed', String(!!s.test)); }
+    if (tb) { tb.hidden = false; tb.setAttribute('aria-pressed', String(!!s.test)); }
     const tag = this.root.querySelector('[data-role="testTag"]');
     if (tag) tag.hidden = !this._open();
     const seg = (role, key, ids, cur, label, extra) => {
@@ -591,7 +592,7 @@ class FlickSoccerUI {
     const mine = [s.offense, s.defense];
     const theirs = s.mode === 'cpu' ? [pick(), pick()] : mine;
     const m = newMatch(s.goals, starter, null, [mine, theirs]);
-    if (s.test && isAdminDevice()) m.test = 1;   // admin Test mode: open nets + the Test computer; saved with the match
+    if (s.test) m.test = 1;   // Test mode: open nets + the Test computer; saved with the match
     this._begin({ mode: s.mode, diff: s.difficulty, match: m });
   }
 
@@ -640,7 +641,7 @@ class FlickSoccerUI {
     } catch { /* private log only */ }
   }
 
-  /** Admin Test mode for THIS match (never online: both phones must play the same physics). */
+  /** Test mode for THIS match (never online: both phones must play the same physics). */
   _open() { return this.mode !== 'mp' && !!(this.match && this.match.test); }
 
   _continue() {
@@ -900,7 +901,7 @@ class FlickSoccerUI {
       // the match's own numbers (2026-11-02): goals for and against (seat 0 = the player), flicks
       // + who-kicks-off as SET (alt / me / them; the mode's `first` is who actually did), 2026-11-16
       const detail = () => ({ ...(Array.isArray(m.scores) ? { gf: Math.max(0, m.scores[0] | 0), ga: Math.max(0, m.scores[1] | 0), flicks: Math.max(0, m.shots | 0) } : {}), ...this._firstSetDetail() });
-      const st = withMode(() => (modeOf(m)), this.diff, () => (this.diff === EXPERT ? recordFlickSoccerTest(this.diff, m.winner === 0) : recordResult(STATS_ID, statsDiff(this.diff, m.goals), m.winner === 0)), { detail, log: () => this._xlData(m, 'end', 'cpu', this.diff) });   // Expert: its own test bucket, counted by nothing (2026-11-06); Test mode counts like any game, its mode says test=1 (Matt, 2026-11-08: "count all test games")
+      const st = withMode(() => (modeOf(m)), this.diff, () => recordResult(STATS_ID, statsDiff(this.diff, m.goals), m.winner === 0), { detail, log: () => this._xlData(m, 'end', 'cpu', this.diff) });   // Expert counts since 2026-12-28 (its earlier games: fx, stats-corrections.js); Test mode counts like any game, its mode says test=1 (Matt, 2026-11-08: "count all test games")
       if (!st) console.warn('[flick-soccer] result not recorded (rate gate or store refused it)');
     } catch (err) { console.error('[flick-soccer] recording the result failed', err); }
   }
@@ -992,7 +993,7 @@ class FlickSoccerUI {
     if (act === 'play') this._quitGate(b, () => { this.settings.mode = 'cpu'; this._newMatch(); });
     else if (act === 'tab') { this._tab = b.dataset.tab; this._showTab(b.dataset.tab); }
     else if (act === 'continue') this._continue();
-    else if (act === 'test' && isAdminDevice()) { this.settings.test = !this.settings.test; writeJSON(SETTINGS_KEY, this.settings); this._relabel(); }
+    else if (act === 'test') { this.settings.test = !this.settings.test; writeJSON(SETTINGS_KEY, this.settings); this._relabel(); }
     else if (act === 'howto') { this._helpFrom = this.screen; this.screen = 'help'; this._showOnly('help'); this._fitHelp(); }
     else if (act === 'helpClose') {
       if (this._helpFrom === 'menu') { this.screen = 'menu'; this._showOnly('menu'); }
@@ -1123,7 +1124,7 @@ class FlickSoccerUI {
     q.m.recorded = true;
     try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing to clear */ }
     try {
-      const st = withMode(() => (modeOf(q.m)), q.diff, () => (q.diff === EXPERT ? recordFlickSoccerTest(q.diff, false) : recordResult(STATS_ID, statsDiff(q.diff, q.m.goals), false)), { detail: () => this._firstSetDetail(), log: () => this._xlData(q.m, 'quit', 'cpu', q.diff) });
+      const st = withMode(() => (modeOf(q.m)), q.diff, () => recordResult(STATS_ID, statsDiff(q.diff, q.m.goals), false), { detail: () => this._firstSetDetail(), log: () => this._xlData(q.m, 'quit', 'cpu', q.diff) });
       if (!st) console.warn('[flick-soccer] quit loss not recorded (rate gate or store refused it)');
     } catch (err) { console.error('[flick-soccer] recording the quit loss failed', err); }
   }

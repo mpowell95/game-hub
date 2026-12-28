@@ -7,7 +7,7 @@
 // Every line was checked against the board's own code (js/leaderboard-ui.js gameMetricAt, boardTierOf,
 // boardMetricCmp; js/leaderboard-rank.js; js/players-agg.js). Point values are READ from the games' own points
 // modules, never typed in, so a sheet cannot drift from what the board adds up. Sudoku, Murdoku, Nuts & Bolts and
-// Minesweeper are points boards on admin devices (js/puzzle-points.js, `isPuzzlePts`), the only place v2 opens.
+// Minesweeper are points boards (js/puzzle-points.js, `isPuzzlePts`), the only place v2 opens.
 // tools/test-lb-rank-sheet.mjs pins the numbers and the EN/ES strings.
 import { WO_TIERS, woEarnedPoints } from './arrow-maze-time.js';
 import { GL_TIERS, GL_BAND_START, glLevelPoints, glHintedPoints } from './gridlock-points.js';
@@ -16,7 +16,6 @@ import { HINT_STEPS, LEVEL_POINTS, LEVEL_CAP } from './puzzle-points.js';
 import { WL_TIERS, WL_POINTS } from './word-ladder-points.js';
 import { ensurePointsSheetCss, pointsTableHTML, capNoteHTML, shapeHTML, LEVEL_KEY } from './lb-points-sheet.js';
 import { makeT } from './i18n.js';
-import { isAdminDevice } from './admin-config.js';
 import STRINGS from './strings.js';
 
 const t = makeT(STRINGS);
@@ -80,8 +79,7 @@ const SHEETS = {
     rows: WW_TIERS.map((b, i) => ({ ic: i + 1, k: LEVEL_KEY[i + 1], vals: [0, 1, 2].map((h) => wwStarsFor(h) * wwMult()[b]) })) }, foot: 'lbrs_ww_foot' }],
   holdem: () => [{ h: 'gs_hb_bank', text: ['lbrs_hb_by1', 'lbrs_hb_by2'] }, { h: 'lbrs_h_wins', text: 'lbrs_hb_by3' }],
   minesweeper: () => [levelTable('minesweeper', 'lbpt_per_board')],
-  // Points held for players (2026-11-04): the points table only where the board is on points (admin devices).
-  nutsbolts: () => (isAdminDevice() ? [levelTable('nutsbolts', 'lbpt_per_level')] : [hardest('lbrs_nb_by')]),
+  nutsbolts: () => [levelTable('nutsbolts', 'lbpt_per_level')],   // released 2026-12-28
   // Word Ladder (2026-11-19, Matt: "ready to be added to the leaderboard with the 'how scores are calculated' screen"):
   // points per level by band x stars (3, 2, 1), read from word-ladder-points.js WL_POINTS; how stars are earned and
   // capped by hints; each level once; earlier (remade) puzzles at their stars; the daily pays nothing.

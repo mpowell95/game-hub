@@ -8,7 +8,6 @@ import { pointsForWin, pointsKey, gamePoints, parseModeKey } from './lb-points.j
 import { LB_RULES } from './lb-rules.js';
 import { tierOf } from './difficulty-tiers.js';
 import { isTestGame } from './game-stats.js';
-import { isAdminDevice } from './admin-config.js';
 import { makeT } from './i18n.js';
 import STRINGS from './strings.js';
 
@@ -19,7 +18,7 @@ import { wlPoints } from './word-ladder-points.js';
 const t = makeT(STRINGS);
 
 /** The puzzle boards (2026-11-16, Matt: Minesweeper showed no "+1 pt"; "All games should have that"): Minesweeper,
- *  Sudoku, Murdoku, Word Weaver, Word Ladder, and Nuts & Bolts (its points are still admin devices only). Gridlock and Arrow Maze
+ *  Sudoku, Murdoku, Word Weaver, Word Ladder, and Nuts & Bolts (2026-12-28). Gridlock and Arrow Maze
  *  show their own gain. `g` = the record before this win's level counters moved, `after` = once it was recorded. */
 function puzzleWinPoints({ id, d, g, after, help }) {
   const tier = tierOf(d);
@@ -28,7 +27,7 @@ function puzzleWinPoints({ id, d, g, after, help }) {
     return { pts: help == null ? HINT_UNKNOWN[tier] : HINT_STEPS[tier][Math.min(3, Math.max(0, help | 0))] };
   }
   if (!after) return null;
-  if (id === 'minesweeper' || (id === 'nutsbolts' && isAdminDevice())) return { pts: Math.max(0, puzzlePoints(after, id).pts - puzzlePoints(g, id).pts) };
+  if (id === 'minesweeper' || id === 'nutsbolts') return { pts: Math.max(0, puzzlePoints(after, id).pts - puzzlePoints(g, id).pts) };
   if (id === 'wordweaver') return { pts: Math.max(0, wwPoints(after) - wwPoints(g)) };
   // Word Ladder (2026-11-19): a level's first solve, or a better result on it (more stars), adds its band x stars.
   if (id === 'wordladder') return { pts: Math.max(0, wlPoints(after) - wlPoints(g)) };

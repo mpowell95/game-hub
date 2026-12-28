@@ -2402,7 +2402,8 @@ export function oneTierDown(diff, ladder) {
   return i > 0 ? ladder[i - 1] : diff;
 }
 
-/** Flick Soccer's ADMIN-ONLY Expert computer (Matt, 2026-11-06): its results are KEPT, with their mode, in a test
+/** NOT CALLED since 2026-12-28 (Expert released: `recordResult`); kept for the results it filed, which now count at read time
+ *  (js/stats-corrections.js flickTestGame). Flick Soccer's then admin-only Expert computer (Matt, 2026-11-06): its results are KEPT, with their mode, in a test
  *  bucket of their own, `games.flicksoccer.fx = { byDiff: {expert: {played, won, lost}}, byMode: {<mode key>:
  *  {expert: {...}}} }` (a new field, rule 5), and counted by NOTHING else: no total, no byDiff, no byMode, no
  *  points, no leaderboard (like Skeeball's `sk.practice`), so an unreleased level never reaches players' screens.

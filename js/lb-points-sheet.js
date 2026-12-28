@@ -22,7 +22,7 @@ import STRINGS from './strings.js';
 const t = makeT(STRINGS);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const L3 = ['easy', 'medium', 'hard'];
-const down = (d) => L3[Math.max(0, L3.indexOf(d) - 1)];
+const down = (d) => (d === 'expert' ? d : L3[Math.max(0, L3.indexOf(d) - 1)]);   // Expert is never recorded a level down
 export const LEVEL_KEY = { 1: 'gs_diff_beginner', 2: 'gs_diff_intermediate', 3: 'gs_diff_pro', 4: 'gs_diff_expert' };
 
 // Per game: its options, easiest to hardest (column word `lbpt_k_<k>`, the header over them `lbpt_h_<game>`;

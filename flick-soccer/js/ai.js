@@ -13,7 +13,7 @@ import {
 } from './engine.js';
 
 export const DIFFS = ['easy', 'medium', 'hard'];
-/** Expert (Matt, 2026-11-06: "Add an expert level for admin only that's the perfect one"): ADMIN DEVICES ONLY,
+/** Expert (Matt, 2026-11-06: "Add an expert level for admin only that's the perfect one"): released 2026-12-28,
  *  so it is not in DIFFS (which also feeds the online aiming-help row). */
 export const EXPERT = 'expert';
 const LEVEL = {

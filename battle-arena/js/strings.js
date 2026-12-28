@@ -65,7 +65,7 @@ export const STRINGS = {
     retry: 'Try again',
     el_fire: 'Fire', el_water: 'Water', el_spark: 'Spark', el_leaf: 'Leaf', el_shadow: 'Shadow', el_all: 'All',
     // Monsters screen tiles (2026-11-14): one short line per effect, so each fits a third-width tile at 15px.
-    // Rules v6 (2026-12-03, admin devices only until Matt says "release it").
+    // Rules v6 (2026-12-03, released 2026-12-28).
     tx_chill: 'Chill', fx_chill: 'Their next attack: half damage',
     pw_chill: 'Chill', pw_chill_d: 'Their next attack does half damage.',
     pw_aim: 'Aim', pw_aim_d: 'Board attacks: tap a corner. Pieces go to the partner.',
@@ -92,7 +92,7 @@ export const STRINGS = {
     fx_block: 'Blasts {n}x{n} tiles',
     helpGoal: 'Knock the other team to 0 HP.',
     // How to play > Powers (2026-11-14, Matt: "What is curse? These things need to be defined somewhere"): `pw_x` = the tile's word, `pw_x_d` = what it does.
-    helpTabBasics: 'Basics', helpTabPowers: 'Powers',
+    helpTabBasics: 'Basics', helpTabMore: 'More', helpTabPowers: 'Powers',
     pw_dmg: 'Damage', pw_dmg_d: 'Takes HP from them.',
     pw_heal: 'Heal', pw_heal_d: 'HP back to your team.',
     pw_shield: 'Shield', pw_shield_d: 'Blocks damage before your HP.',
@@ -294,7 +294,7 @@ export const STRINGS = {
     fx_colN: 'Limpia {n} columnas',
     fx_block: 'Explota {n}x{n} fichas',
     helpGoal: 'Deja al otro equipo a 0 PV.',
-    helpTabBasics: 'Básico', helpTabPowers: 'Poderes',
+    helpTabBasics: 'Básico', helpTabMore: 'Más', helpTabPowers: 'Poderes',
     pw_dmg: 'Daño', pw_dmg_d: 'Les quita PV.',
     pw_heal: 'Cura', pw_heal_d: 'PV de vuelta a tu equipo.',
     pw_shield: 'Escudo', pw_shield_d: 'Para el daño antes que tus PV.',

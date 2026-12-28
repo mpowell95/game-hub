@@ -132,8 +132,8 @@ const V4 = {
   zapup: { cost: 4, sp: { dmg: 7, block: 2 }, evo: { dmg: 11, block: 3 } },
   prismote: { cost: 16, sp: { dmg: 17 }, evo: { dmg: 26 } },
 };
-/** Version 6 (2026-12-03, Matt: "Go. Admin only"): the redesign (engine.js `v6`), ADMIN DEVICES ONLY, vs the computer, until Matt
- *  says "release it". Not yet RULES_VERSION: players and online stay on 5. Only what differs from MONSTERS is listed. */
+/** Version 6 (2026-12-03, Matt: "Go. Admin only"): the redesign (engine.js `v6`). NEXT_RULES = every match vs the
+ *  computer since 2026-12-28 (released; admin devices before). Not RULES_VERSION: ONLINE matches stay on 5. Only what differs from MONSTERS is listed. */
 export const NEXT_RULES = 7;   // 6 until 2026-12-03 evening; v6 matches keep V6
 const V6 = {
   frostling: { cost: 6, sp: { dmg: 11, chill: true }, evo: { dmg: 16, chill: true } },

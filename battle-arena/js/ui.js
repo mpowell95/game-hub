@@ -18,21 +18,19 @@ import { diffShapeSVG, tierOf } from '../../js/difficulty-tiers.js';
 import { STRINGS } from './strings.js';
 import * as E from './engine.js';
 import { chooseMove, chooseTeam, chooseOne, HARD_BUDGET_MS } from './cpu.js';
-import { isAdminDevice } from '../../js/admin-config.js';
 import { MONSTERS, BY_ID, unlockedIds, specialOf, costOf, RULES_VERSION, NEXT_RULES, ELEMENT_COLOR, ELEMENTS, monName, BERRIES_TO_EVOLVE } from './monsters.js';
 import { monsterSVG, gemSVG, elementBadge, arenaSVG, lobbyBG } from './art.js';
 import { mirror, mirrorEvents, entryOf, moveOf, teamMode, onlineMode, matchDetail } from './online.js';
 /** A match vs the computer: the player's drafted team (side 0) and who opened. */
 const modeOf = (s) => ({ ...teamMode(s, 0), first: s && s.first === 1 ? 'them' : 'me', ...(s && s.rv >= 6 ? { rules: 'v' + s.rv } : {}) });
-/** Rules v6 (2026-12-03, Matt: "Go. Admin only"): ADMIN DEVICES ONLY, matches vs the computer, until Matt says "release it".
- *  Online matches and every other phone stay on RULES_VERSION. Plan: game-hub-server docs/BATTLE-ARENA-REDESIGN-2026-12-03.md. */
-const v6On = () => { try { return isAdminDevice(); } catch { return false; } };
+/** The redesigned rules (v6, then v7) in matches vs the computer: admin devices from 2026-12-03, everyone from 2026-12-28 (Matt:
+ *  "release ... Battle Arena rules v6"). ONLINE matches stay on RULES_VERSION: online.js has no entry for an aim, a bomb pick or
+ *  a shop buy yet. Plan: game-hub-server docs/BATTLE-ARENA-REDESIGN-2026-12-03.md. */
 /** Display fixes from the 2026-12-15 test play, ADMIN DEVICES ONLY until Matt says "release it" (screen only: no rule, move,
  *  record or save changes). On every other phone the screen is exactly what it was. */
 let ADM_MOUNT = null;   // read ONCE per mount (the hub can re-check admins/ mid-session; the .ba-adm class and these must agree)
 // RELEASED to everyone 2026-12-16 (Matt: "Make all live for everyone"): the 2026-12-15 fixes were admin devices only until then.
 const admFix = () => true;
-const screenRv = () => (v6On() ? NEXT_RULES : RULES_VERSION);
 import { playAttack, evolveScene } from './attacks.js';
 import { noteTipShown, noteTipDone } from '../../js/tips-log.js';
 
@@ -204,8 +202,8 @@ function tileLines(sp, rv = 1) {
 
 /** How to play > Powers: every word a monster's power uses, defined (strings `pw_*` = the word, `pw_*_d` = what it does). */
 const POWER_KEYS = ['pw_dmg', 'pw_heal', 'pw_shield', 'pw_drain', 'pw_freeze', 'pw_curse', 'pw_chain', 'pw_rows', 'pw_col', 'pw_block', 'pw_convert', 'pw_all'];
-/** Rules v6's list: Chill for Freeze, plus Aim. */
-const powerKeys = () => (v6On() ? POWER_KEYS.map((k) => (k === 'pw_freeze' ? 'pw_chill' : k)).concat('pw_aim') : POWER_KEYS);
+/** The powers list of rules `rv`: from v6 Chill for Freeze, plus Aim. */
+const powerKeys = (rv) => (rv >= 6 ? POWER_KEYS.map((k) => (k === 'pw_freeze' ? 'pw_chill' : k)).concat('pw_aim') : POWER_KEYS);
 
 /** How to play's pictures (2026-11-13, Matt: "try to use images"): one small scene per rule, drawn from the
  *  game's own gems and monsters, 132x56. The words beside each are a caption, not the explanation. */
@@ -255,7 +253,6 @@ const HELP7_PICS = {
   help7Bomb: () => `${helpGem('bomb', 0, 14, 36)}${helpArrow(42, 32)}${helpMon(62, 6, 50)}<text x="118" y="38" font-family="system-ui" font-weight="900" font-size="15" fill="#fff">/</text>${helpGem('berry', 128, 18, 28)}`,
   help7Shop: () => `${helpGem('berry', 0, 18, 28)}${helpGem('berry', 26, 18, 28)}${helpArrow(60, 32)}<svg x="84" y="14" width="34" height="34" viewBox="0 0 24 24">${inner(ICONS.shield)}</svg><svg x="122" y="14" width="34" height="34" viewBox="0 0 24 24">${inner(ICONS.heart)}</svg>`,
 };
-const rules7 = () => { try { return isAdminDevice(); } catch { return false; } };
 
 /** The stage card's second picture: a bomb at 0 hits the mover for 10 (2026-11-14). */
 const STAGE_ZERO = () => `${helpGem('bomb', 6, 12, 40, 0)}${helpArrow(56, 32)}${helpBurst(112, 32, 28)}
@@ -678,7 +675,17 @@ class BattleArena {
     b.textContent = String(n);
   }
 
+  /** The rules this screen is about: the match on it (online = 5, an older save = its own), an online team pick, else today's. */
+  rvNow() {
+    if (this.screen === 'battle' && this.state) return this.state.rv || 1;
+    if (this.screen === 'draft' && this.draftOpts && this.draftOpts.onFight) return RULES_VERSION;
+    return NEXT_RULES;
+  }
+
   showHelp() {
+    const rv = this.rvNow(), r7on = rv >= 6;
+    // Today's rules have 9 rows: two tabs, so no phone has to scroll (2026-12-28).
+    const rows = (pics) => Object.entries(pics).map(([k, pic]) => `<div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${pic()}</svg><span>${escapeHTML(t(k))}</span></div>`).join('');
     const el = document.createElement('div');
     el.className = 'gh-overlay ba-overlay';
     el.innerHTML = `
@@ -686,14 +693,16 @@ class BattleArena {
         <button type="button" class="gh-modal__close" data-role="close" aria-label="${t('close')}">&times;</button>
         <div class="gh-seg ba-seg ba-help-tabs" role="group">
           <button type="button" class="gh-seg__item" data-tab="basics" aria-pressed="true">${escapeHTML(t('helpTabBasics'))}</button>
+          ${r7on ? `<button type="button" class="gh-seg__item" data-tab="more" aria-pressed="false">${escapeHTML(t('helpTabMore'))}</button>` : ''}
           <button type="button" class="gh-seg__item" data-tab="powers" aria-pressed="false">${escapeHTML(t('helpTabPowers'))}</button>
         </div>
         <div class="ba-help-pane" data-pane="basics">
           <p class="ba-help-goal">${t('helpGoal')}</p>
-          ${Object.entries(rules7() ? { helpMatch: HELP_PICS.helpMatch, help7Off: HELP7_PICS.help7Off, help7Moves: HELP7_PICS.help7Moves, helpFull: HELP_PICS.helpFull, help7Carry: HELP7_PICS.help7Carry, help7Aim: HELP7_PICS.help7Aim, helpBerry: HELP_PICS.helpBerry, help7Shop: HELP7_PICS.help7Shop, help7Bomb: HELP7_PICS.help7Bomb } : HELP_PICS).map(([k, pic]) => `<div class="ba-help-row"><svg viewBox="0 0 160 64" class="ba-help-pic" aria-hidden="true">${pic()}</svg><span>${escapeHTML(t(k))}</span></div>`).join('')}
+          ${rows(r7on ? { helpMatch: HELP_PICS.helpMatch, help7Off: HELP7_PICS.help7Off, help7Moves: HELP7_PICS.help7Moves, helpFull: HELP_PICS.helpFull, help7Carry: HELP7_PICS.help7Carry } : HELP_PICS)}
         </div>
+        ${r7on ? `<div class="ba-help-pane" data-pane="more" hidden>${rows({ help7Aim: HELP7_PICS.help7Aim, helpBerry: HELP_PICS.helpBerry, help7Shop: HELP7_PICS.help7Shop, help7Bomb: HELP7_PICS.help7Bomb })}</div>` : ''}
         <div class="ba-help-pane" data-pane="powers" hidden>
-          ${powerKeys().map((k) => { const r7 = rules7() && STRINGS.en[k + '_d7']; return `<div class="ba-pw-row"><b>${escapeHTML(t(r7 && STRINGS.en[k + '7'] ? k + '7' : k))}</b><span>${escapeHTML(t(r7 ? k + '_d7' : k + '_d'))}</span></div>`; }).join('')}
+          ${powerKeys(rv).map((k) => { const r7 = r7on && STRINGS.en[k + '_d7']; return `<div class="ba-pw-row"><b>${escapeHTML(t(r7 && STRINGS.en[k + '7'] ? k + '7' : k))}</b><span>${escapeHTML(t(r7 ? k + '_d7' : k + '_d'))}</span></div>`; }).join('')}
         </div>
       </div>`;
     this.root.appendChild(el);
@@ -720,7 +729,7 @@ class BattleArena {
     this.wins = wins;
     // Rules v6 vs the computer: the team pick is ONE AT A TIME (Matt, 2026-12-03: "Player locks in 1 monster, then the computer
     // picks 1 monster, then the player, then the computer. you cannot choose a monster that's already been chosen.").
-    this.alt = !opts.onFight && v6On();
+    this.alt = !opts.onFight;
     this.foePicks = [];
     this.picks = this.alt ? [] : oneOfEach(this.settings.team.filter((id) => unlocked.includes(id)));
     // The same tiles as Monsters: name and power on each (Matt, 2026-11-14: "Why does this screen suck? We just redid the other one").
@@ -798,7 +807,7 @@ class BattleArena {
   altPick(id) {
     if (!this.canAltPick(id)) return;
     this.picks.push(id);
-    const foe = chooseOne(this.settings.diff, this.unlocked, this.picks.concat(this.foePicks), this.foePicks, Math.random, screenRv());
+    const foe = chooseOne(this.settings.diff, this.unlocked, this.picks.concat(this.foePicks), this.foePicks, Math.random, NEXT_RULES);
     if (foe) this.foePicks.push(foe);
     this.paintDraft();
     const slot = this.root.querySelector(`.ba-slot[data-foe="${this.foePicks.length - 1}"]`);
@@ -863,7 +872,7 @@ class BattleArena {
         <div class="ba-pick-art">${monsterSVG(m.id)}</div>
         ${locked ? '' : `<span class="ba-pick-gem">${elementBadge(m.el)}</span>`}
         ${locked ? `<span class="ba-pick-name is-lock">${ICONS.lock}${more}</span>` : named ? `<span class="ba-pick-name">${escapeHTML(m.name)}</span>
-        <span class="ba-pick-pow">${tileLines(specialOf(m.id, false, screenRv()), screenRv()).map((l) => `<span>${escapeHTML(l)}</span>`).join('')}</span>` : ''}
+        <span class="ba-pick-pow">${tileLines(specialOf(m.id, false, this.rvNow()), this.rvNow()).map((l) => `<span>${escapeHTML(l)}</span>`).join('')}</span>` : ''}
       </div>`;
   }
 
@@ -899,7 +908,7 @@ class BattleArena {
   /** A monster's card: the big art, element + charge, its special, and both forms side by side (tap
    *  one to see it). In the draft it carries Pick / Remove. A LOCKED monster (draft, Monsters) is
    *  only its silhouette and the wins still to go. */
-  showCard(id, { draft = false, evolved = false, locked = false, rv = screenRv() } = {}) {
+  showCard(id, { draft = false, evolved = false, locked = false, rv = this.rvNow() } = {}) {
     const m = BY_ID[id];
     if (!m) return;
     if (draft) locked = !this.unlocked.includes(id);
@@ -971,7 +980,7 @@ class BattleArena {
     this.settleSavedMatch();
     const unlocked = unlockedIds(totalWins());
     const foe = foeGiven && foeGiven.length === 2 ? foeGiven : chooseTeam(this.settings.diff, unlocked, team);
-    const rv = screenRv();
+    const rv = NEXT_RULES;
     const rnd = () => { try { return (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0; } catch { return Math.floor(Math.random() * 4294967296) >>> 0; } };
     // The first-match tutorial (Matt, 2026-11-16: "the 3 in a row will show 3 tiles that match one of their selected monsters,
     // right? regardless of what they choose?"): while its first swap is unseen, the player moves first, on a board that has a
