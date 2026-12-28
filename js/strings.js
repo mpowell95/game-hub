@@ -1013,7 +1013,7 @@ export const STRINGS = {
     lb_pts_x_darts: 'Cricket in order x2',
     lb_pts_x_dominoes: 'To 500 x2',
     lb_pts_x_eightball: '3+ racks x2',
-    lb_pts_x_flicksoccer: '3 goals: Medium 4, Hard 9',
+    lb_pts_x_flicksoccer: '3 goals: Medium 4, Hard 9, Expert 15',
     lb_pts_other: 'Older wins with no level: 1',
     lb_pts_gain: (p) => `+${p.n} ${Number(p.n) === 1 ? 'pt' : 'pts'}`,
     // The points sheet (2026-11-02, js/lb-points-sheet.js, Matt's mockup v7): the (i) and the stats page.
@@ -2356,7 +2356,7 @@ export const STRINGS = {
     lb_pts_x_darts: 'Cricket en orden x2',
     lb_pts_x_dominoes: 'A 500 x2',
     lb_pts_x_eightball: '3+ partidas x2',
-    lb_pts_x_flicksoccer: '3 goles: Normal 4, Difícil 9',
+    lb_pts_x_flicksoccer: '3 goles: Normal 4, Difícil 9, Experto 15',
     lb_pts_other: 'Victorias antiguas sin nivel: 1',
     lb_pts_gain: (p) => `+${p.n} pts`,
     // La hoja de puntos (js/lb-points-sheet.js).

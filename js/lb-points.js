@@ -57,7 +57,10 @@ const P = {
   // ownCap (Matt, 2026-11-08: "I just won medium first to 1 twice but it didn't give me any points"): a first-to-1 win is
   // RECORDED one level down (Medium as Easy) but its 20-point limit is the level it SHOWS at, its own, never shared with
   // that lower level's own wins (js/stats-corrections.js FULL_LEVEL groups, priced in gamePoints).
-  flicksoccer: { lv: [1, 3, 6], cap: [1], on: 3, ownCap: true, mode: (m, t) => (+m.goals === 3 ? ({ 2: 4, 3: 9 })[t] : undefined) },
+  // Expert (2026-12-28, released): 6 / 10 / 15 for first to 1 / 2 / 3. It is recorded as Expert at every length (there is
+  // no level-down for it), so first to 1 is priced here, at Hard's own 6.
+  flicksoccer: { lv: [1, 3, 6, 10], cap: [1], on: 3, ownCap: true,
+    mode: (m, t) => (+m.goals === 3 ? ({ 2: 4, 3: 9, 4: 15 })[t] : +m.goals === 1 && t === 4 ? 6 : undefined) },
   // Hoops "Until you score" (the shortened option, recorded one level down; mode one=0): Hard = 2, not Medium's 3
   // (Matt, 2026-11-04, mockup sheet-hoops4). Its Easy and Medium are unchanged (recorded Easy: 1).
   hoops4: { lv: [1, 3, 5], on: 3, down: (m) => String(m.one) === '0', mode: (m, t) => (String(m.one) === '0' && t === 2 ? 2 : undefined) },

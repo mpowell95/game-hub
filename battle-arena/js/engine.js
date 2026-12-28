@@ -36,8 +36,8 @@ export const BOMB_RATE = 0.025;
 export const BOMB_RATE_V4 = 0.0125;
 export const MAX_BOMBS_V4 = 1;
 const v4 = (s) => (s.rv || 1) >= 4;
-/** RULES VERSION 6 (2026-12-03, Matt: "Go. Admin only"; plan: game-hub-server docs/BATTLE-ARENA-REDESIGN-2026-12-03.md). Admin devices
- *  only, vs the computer, until Matt says "release it". From v6:
+/** RULES VERSION 6 (2026-12-03, Matt: "Go. Admin only"; plan: game-hub-server docs/BATTLE-ARENA-REDESIGN-2026-12-03.md). Every
+ *  match vs the computer since 2026-12-28 (released with v7). From v6:
  *  - nothing takes a move away (Frostling's Freeze became Chill: the other team's next attack does half damage);
  *  - a board attack (rows, column, 2x2, Thornpaw's convert) is AIMED by quadrant (`state.wait` {t:'aim'}, move {type:'aim', q});
  *    the exact spot inside the quadrant is the match's RNG; what it clears (and the chain after it) charges ONLY the partner, and
@@ -49,8 +49,8 @@ const v4 = (s) => (s.rv || 1) >= 4;
  *  - the berry shop: 2 berries buy a 5 shield or a 5 heal (move {type:'buy', item}), costing no move; berries keep coming
  *    once both monsters have evolved. */
 const v6 = (s) => (s.rv || 1) >= 6;
-/** RULES VERSION 7 (2026-12-03, Matt: "build all 5. admin only", after a playtest graded v6 "not yet a skill game"). Admin devices
- *  only, like v6 (which stays frozen for matches started on it). From v7:
+/** RULES VERSION 7 (2026-12-03, Matt: "build all 5. admin only", after a playtest graded v6 "not yet a skill game"). Released
+ *  2026-12-28, vs the computer (v6 stays frozen for matches started on it). From v7:
  *  1. a match YOUR SWAP makes in a colour neither of your monsters uses gives +1 to your emptier monster (no dead boards);
  *  2. pieces from chains (anything after the swap's own match) charge 2/3, rounded down (less luck);
  *  3. the side that moves SECOND gets 3 moves on its first turn (the first mover won 58%);

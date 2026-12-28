@@ -383,7 +383,7 @@ const TEAM = [['emberkit', 'driplet'], ['zapup', 'sproutle']];
 }
 
 
-// --- rules v6 (2026-12-03, admin devices only) ----------------------------------------------------------------------------
+// --- rules v6 (2026-12-03, released 2026-12-28) ----------------------------------------------------------------------------
 {
   const v6 = (teams, seed = 11) => E.newMatch({ seed, teams, first: 0, rv: 6 });
   // A board attack waits for its aim, then charges only the partner.
@@ -464,7 +464,7 @@ const TEAM = [['emberkit', 'driplet'], ['zapup', 'sproutle']];
 }
 
 
-// --- rules v7 (2026-12-03, admin devices only) ----------------------------------------------------------------------------
+// --- rules v7 (2026-12-03, released 2026-12-28) ----------------------------------------------------------------------------
 {
   const m7 = (teams, first = 0, seed = 21) => E.newMatch({ seed, teams, first, rv: 7 });
   // The side that moves second gets 3 moves on its first turn; later turns 2.

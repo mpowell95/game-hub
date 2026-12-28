@@ -33,9 +33,9 @@
       if (t !== 'light' && (t === 'dark' || matchMedia('(prefers-color-scheme: dark)').matches)) {
         document.documentElement.className += ' gh-dark';
       }
-      // iOS 26 top-edge blur test (2026-11-09, Matt: "yes build the blur test, admin only"): every top
-      // row sits 48px lower on an admin device (css/hub.css --gh-st). Cached admin answer, same key as isAdminDevice().
-      if (localStorage.getItem('gamehub.adminDevice.v1') === '1') document.documentElement.className += ' gh-edgepad';
+      // iOS 26 blurs the top edge of a Home Screen app: there, every top row sits 16px lower (css/hub.css --gh-st).
+      // Admin devices from 2026-11-09, every iPhone and iPad Home Screen app from 2026-12-28 (Matt: "release ... the blur test").
+      if (navigator.standalone === true) document.documentElement.className += ' gh-edgepad';
     } catch (e) { /* private mode: the deferred module still themes it a moment later */ }
   </script>
   <style>

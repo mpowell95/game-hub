@@ -1101,9 +1101,9 @@ function gameMetricAt(g, id, tier) {
 // ADMIN DEVICES ONLY (Matt, 2026-11-02: "deployed to the ADMIN ONLY leaderboard for me to review and test"):
 // players' boards stay "hardest level first" until Matt says "release it" in his own words.
 function isPointsBoard(id) { const r = LB_RULES[id]; return !!r && (r.by === 'wins' || r.by === 'cuppong'); }   // RELEASED 2026-11-04 (Matt: "release it")
-/** A puzzle board on points (js/puzzle-points.js, 2026-11-03): ADMIN DEVICES ONLY, like the wins boards' points. */
-// Released 2026-11-04 for everyone, EXCEPT Nuts & Bolts: its points stay admin-only (Matt: "Change the layouts only for now. Hold it.").
-function isPuzzlePts(id) { return PUZZLE_POINT_GAMES.includes(id) && (id !== 'nutsbolts' || isAdminDevice()); }
+/** A puzzle board on points (js/puzzle-points.js, 2026-11-03). Released 2026-11-04; Nuts & Bolts 2026-12-28 (Matt: "release
+ *  Nuts & Bolts points"). */
+function isPuzzlePts(id) { return PUZZLE_POINT_GAMES.includes(id); }
 /** Golf's TOTAL board (2026-12-09, Matt: "build it" on his sketch): every hole of Pine Valley, Fresh Pond and Bay
  *  Club as one course, each hole's best added up to par (js/leaderboard-rank.js golfCourseTotals), lowest wins, a tie
  *  to the better average per hole. RELEASED to everyone 2026-12-22 (Matt: "Ok, make golf live"). */
