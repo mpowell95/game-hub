@@ -42,10 +42,23 @@ Work in your scratchpad directory, one new folder per run (`<scratchpad>/dropbox
   - **HEIC** (iPhone photos): converted to JPG (installs `pillow-heif` on first use).
   - **PNG/JPG**: resized to fit one Read.
 - **Read every image it prints.** Do not skim one sheet and guess the rest.
-- Need detail at a moment (a glitch, small text)? Pull a full-size frame with the `TIP` command
-  it prints, at that timestamp. For a fast glitch, pull several frames 0.1 s apart.
-- **Audio:** you cannot hear the recording. If Matt seems to be talking in it, say so and ask him
-  to type what he said.
+- Need detail at a moment (small text)? Pull a full-size frame with the `TIP` command it prints.
+
+### Videos: have Gemini watch it too
+
+The sheets are about 36 frames, so they miss fast moments, and they have no sound. Gemini gets the whole video.
+
+1. **Look at the sheets first.** Send the video only if every sheet shows a Game Hub game. The key is free: Google may use the
+   video, and people may review it. Never send one that shows the Admin page, player codes, Messages, match chat, a phone
+   notification, another app, or anything from B2i or Cerity. Then say in one line that Gemini was skipped, and why.
+2. Ask it (Bash timeout 600000):
+   `bash .claude/skills/watch/run.sh <file> "<question>"`
+   Question: name the game, give Matt's comments word for word, and ask for every event, anything that looks wrong, and
+   everything said aloud, each with its time.
+3. **Check each claim that matters yourself.** For each time it gives, start about 0.5 s early:
+   `bash .claude/skills/dropbox/prep.sh burst <file> <out-dir> <start-sec> 1.5`
+   This is every frame of that moment. Read them all. Never change a game on Gemini's word alone.
+4. If it fails (no key, free limit used up), say so in one line. Then burst the moments that look busy on the sheets.
 
 ## 3. Review
 
@@ -58,8 +71,8 @@ Work in your scratchpad directory, one new folder per run (`<scratchpad>/dropbox
   the root `CLAUDE.md` (too many words, "You" instead of profile names, hue-only markers). Then ask
   which to fix. Do not change code unprompted.
 - Cite evidence: "at 0:08 the disc goes off the pitch", "IMG_5642: score reads 1-1 but...".
-- Be honest about limits: frames are sampled, so something between frames can be missed. Say
-  "I can't tell from the frames" rather than guess.
+- Be honest about limits: Gemini and the sheets both sample, so a fast moment can be missed. Say what you saw in the
+  frames, what only Gemini reported, and "I can't tell" rather than guess.
 
 ## Rules
 

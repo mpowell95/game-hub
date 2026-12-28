@@ -5,7 +5,18 @@
 # HEIC   -> JPG (installs pillow-heif on first use; ImageMagick here cannot read iPhone HEIC).
 # PNG/JPG-> resized copy (max 1600px) so it fits in one Read.
 # Prints every image path to Read, one per line, prefixed "READ ".
+#   bash .claude/skills/dropbox/prep.sh burst <video> <out-dir> <start-sec> <length-sec> [fps]
+# Burst  -> every frame of a short moment (up to the video's own rate), 12 to a sheet, with exact times.
 set -euo pipefail
+if [ "${1:-}" = burst ]; then
+  in="$2"; out="$3"; at="$4"; len="$5"; mkdir -p "$out"
+  fps="${6:-$(ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of default=nw=1:nk=1 "$in" | awk -F/ '{printf "%.3f", $1/($2?$2:1)}')}"
+  tag="burst_$(printf '%s' "$at" | tr . _)"; rm -f "$out/$tag"_*.jpg
+  ffmpeg -v error -y -ss "$at" -t "$len" -i "$in" -vf "fps=${fps},scale=360:-2,drawtext=text='%{pts\:hms\:${at}}':x=8:y=h-th-8:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.6,tile=6x2:padding=4:color=white" "$out/${tag}_%02d.jpg"
+  echo "BURST from ${at}s for ${len}s at ${fps} fps"
+  for f in "$out/$tag"_*.jpg; do echo "READ $f"; done
+  exit 0
+fi
 in="$1"; out="$2"; mkdir -p "$out"
 base="$(basename "$in")"; stem="${base%.*}"; ext="${base##*.}"; ext="${ext,,}"
 safe="$(printf '%s' "$stem" | tr -c 'A-Za-z0-9_-' '_')"
