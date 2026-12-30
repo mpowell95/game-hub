@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1804';
+const CACHE = 'game-hub-v1805';
 
 const ASSETS = [
   './',
@@ -883,7 +883,7 @@ const REST_MANIFEST = {
   './js/hub.js': 'ba46644a1a',
   './js/new-dock-log.js': '4d32e770a7',
   './js/name-gate.js': '4874f23df9',
-  './js/signin-ask.js': '85f21e8a5d',
+  './js/signin-ask.js': '5fe43f8743',
   './js/claim-repair.js': '9f3716576e',
   './js/signin-rules.js': 'fe9166aa6a',
   './js/name-gate-auto.js': '2c296ba493',
@@ -922,7 +922,7 @@ const REST_MANIFEST = {
   './js/device-report.js': '501f9753be',
   './js/error-log.js': '2ce0a7eaf3',
   './js/bug-report.js': 'b0be095a1f',
-  './js/bug-report-ui.js': 'ffbecf9bda',
+  './js/bug-report-ui.js': '76a6772b4a',
   './js/announce.js': '1dfddbba68',
   './js/alert-seed.js': '4c007d5c90',
   './js/repair-1109.js': '31ba667a96',
@@ -942,7 +942,7 @@ const REST_MANIFEST = {
   './js/admin-config.js': 'f3ddefcc89',
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'ef9f17740d',
-  './js/admin-ui.js': '7e91712369',
+  './js/admin-ui.js': '0786801b99',
   './js/play-log-queue.js': '0598563eb1',
   './js/play-log.js': 'f304f3e524',
   './js/seams.js': '4c27ccaeae',

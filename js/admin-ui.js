@@ -76,7 +76,7 @@ const fmt = (n) => (Math.floor(+n || 0)).toLocaleString(getLang() === 'es' ? 'es
 const locale = () => (getLang() === 'es' ? 'es-ES' : 'en-US');
 const shortDate = (ms) => { try { return ms ? new Date(ms).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : ''; } catch { return ''; } };
 const ymdDate = (ymd) => { const [y, m, d] = String(ymd || '').split('-').map(Number); return y ? shortDate(new Date(y, m - 1, d).getTime()) : ''; };
-const when = (ms) => { try { return new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
+const when = (ms) => { try { return new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }); } catch { return ''; } };
 function seen(ms) {
   if (!ms) return '';
   const d = new Date(ms), now = new Date();
@@ -1500,7 +1500,7 @@ function pairData() {
   pairs.sort((x, y) => (+!!alerts[y.key] - +!!alerts[x.key]) || (tilt(y) - tilt(x)) || (y.games - x.games));
   return { codes, pairs, alerts };
 }
-const easternWhen = (ms) => { try { return new Date(ms).toLocaleString(locale(), { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
+const easternWhen = (ms) => { try { return new Date(ms).toLocaleString(locale(), { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }); } catch { return ''; } };
 const rec3 = (w, l, d) => `${w}-${l}${d ? `-${d}` : ''}`;
 function pairsPage() {
   const title = tx('adm_online_pairs', 'Online pairs');

@@ -251,7 +251,7 @@ function cloudStatusText() {
   if (profile.tutorial) return 'Practice: nothing here is saved';
   const s = cloudStatus;
   if (s.state === 'saving') return 'Saving to cloud...';
-  if (s.state === 'saved') return `Saved to cloud ${new Date(s.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  if (s.state === 'saved') return `Saved to cloud ${new Date(s.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}`;
   if (s.state === 'error') return s.error === 'offline' ? 'Offline: saved on this device only' : `Cloud save failed (${s.error}); saved on this device`;
   if (s.state === 'nocode') return 'Enter your player code below to save to the cloud';
   return 'Saved on this device';
@@ -1137,7 +1137,7 @@ async function openDraftsModal() {
   list.innerHTML = `<table style="border-collapse:collapse;width:100%;">${mine.map((d, i) => `<tr style="border-top:1px solid rgba(255,255,255,.12);">
       <td style="padding:8px 6px;"><b>${escHtml(d.name)}</b><br><span class="he-empty">${d.holes} holes${d.theme ? ` &middot; ${escHtml(d.theme)}` : ''}</span></td>
       <td style="padding:8px 6px;">${escHtml(d.by.name || d.code)}<br><span class="he-empty">${escHtml(d.code)}</span></td>
-      <td style="padding:8px 6px;white-space:nowrap;">${d.updatedAt ? new Date(d.updatedAt).toLocaleString() : ''}</td>
+      <td style="padding:8px 6px;white-space:nowrap;">${d.updatedAt ? new Date(d.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short', hour12: true }) : ''}</td>
       <td style="padding:8px 6px;"><button class="gh-btn gh-btn--sm" data-load="${i}">Load</button></td>
     </tr>`).join('')}</table>${other ? `<div class="he-empty" style="margin-top:8px;">${other} more in the other editor.</div>` : ''}`;
   for (const b of list.querySelectorAll('[data-load]')) {
