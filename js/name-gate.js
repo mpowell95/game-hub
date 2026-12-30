@@ -59,8 +59,8 @@ function ensureCss() {
 // Screen right after the Safari tab's first run; older names still need their code). ME_WINDOW_MS now lives in
 // js/signin-rules.js (same 24 hours), with thatsMeRoute, which keeps that rule for every code.
 //
-// ALLOW / DENY SIGN IN (2026-11-15, js/signin-ask.js; NOT cleared for players): for a code in the ask set only
-// (js/admin-config.js resolveSigninAsk, test1's DREG5 by default), Link and "That's me" on a name older than
+// ALLOW / DENY SIGN IN (2026-11-15, js/signin-ask.js): for a code in the ask set only
+// (js/admin-config.js resolveSigninAsk), Link and "That's me" on a name older than
 // 24 hours do NOT link here. They send a request and wait on "Check your other phone" until the code's other
 // phone (or Matt) taps Allow; only then does the SAME linkTo below run. A name claimed in the last 24 hours
 // still links at once, as before (Matt, 2026-11-15: an iPhone's Home Screen app is a new phone to the Safari tab
