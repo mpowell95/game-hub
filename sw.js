@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1805';
+const CACHE = 'game-hub-v1806';
 
 const ASSETS = [
   './',
@@ -882,10 +882,10 @@ const REST_MANIFEST = {
   './css/ui.css': '967c4f25e3',
   './js/hub.js': 'ba46644a1a',
   './js/new-dock-log.js': '4d32e770a7',
-  './js/name-gate.js': '4874f23df9',
-  './js/signin-ask.js': '5fe43f8743',
-  './js/claim-repair.js': '9f3716576e',
-  './js/signin-rules.js': 'fe9166aa6a',
+  './js/name-gate.js': 'a0be6a716e',
+  './js/signin-ask.js': '4bc3dfde9d',
+  './js/claim-repair.js': '7426b3eb18',
+  './js/signin-rules.js': '50d9067e1e',
   './js/name-gate-auto.js': '2c296ba493',
   './js/no-zoom.js': 'adf92fcd05',
   './js/sideways.js': '0bbe3b592a',
@@ -939,7 +939,7 @@ const REST_MANIFEST = {
   './js/mp-records.js': '8c1ff025c7',
   './js/push.js': '3f1ced184d',
   './js/career-store.js': '02b2b69748',
-  './js/admin-config.js': 'f3ddefcc89',
+  './js/admin-config.js': '0fcc97fa80',
   './js/admin-badge.js': '2ecda28c48',
   './js/admin-now.js': 'ef9f17740d',
   './js/admin-ui.js': '0786801b99',

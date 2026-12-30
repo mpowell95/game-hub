@@ -10,6 +10,7 @@
 // exactly as it was; its history stays on the phone and syncs (players/ never needed the claim).
 import { CLAIM_NEEDED_KEY } from './messages.js';
 import { loadProfile } from './profile-store.js';
+import { isSigninAsk } from './admin-config.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let _open = false;
@@ -27,6 +28,7 @@ export function claimNeeded() {
 export async function maybeShowClaimRepair() {
   const code = claimNeeded();
   if (!code || _open || typeof document === 'undefined') return;
+  if (!isSigninAsk(code)) return;   // no Allow needed (2026-12-30): js/messages.js asks the server again and gets the code
   _open = true;
   const si = await import('./signin-ask.js');
   if (await si.confirmClaim(code)) { try { localStorage.removeItem(CLAIM_NEEDED_KEY); } catch { /* fine */ } _open = false; return; }

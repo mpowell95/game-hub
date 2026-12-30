@@ -170,11 +170,11 @@ export function resolveOnlineAllowed(cfg, code) {
 // --- ALLOW / DENY SIGN IN: who is asked (2026-11-15, js/signin-rules.js) -------------------------------
 //
 // A phone joining an EXISTING code waits for that code's other phone to tap Allow, but ONLY for codes in this
-// ask set (NOT cleared for players: Matt's "ship it" is the release). Every other code links as it always has.
-// The set: SIGNIN_ASK_DEFAULT (test1's code), plus `signin/ask/<CODE>: true` (Admin > People > a person >
+// ask set. Every other code signs in with the code alone (2026-12-30).
+// The set: SIGNIN_ASK_DEFAULT, plus `signin/ask/<CODE>: true` (Admin > People > a person >
 // Ask to sign in), plus `signin/everyone: true`, the release switch (absent = off). `signin/ask/<CODE>: false`
 // takes a code out (even a default one). Synchronous cache read, offline-safe like every resolver here.
-export const SIGNIN_ASK_DEFAULT = new Set(['DREG5']);
+export const SIGNIN_ASK_DEFAULT = new Set(['3VN33']);
 
 /** Matt's choice for this code (true/false), or null when he made none. */
 export function signinAskOverride(cfg, code) {
@@ -182,10 +182,9 @@ export function signinAskOverride(cfg, code) {
   return typeof v === 'boolean' ? v : null;
 }
 /** Does a new phone joining this code need an Allow? */
-// RELEASED (2026-11-25, Matt: "do it. build everything"): every code asks for Allow on Link and on "That's me" for a
-// name over a day old, in CODE, so a phone that cannot read the config still asks (docs/SECURITY-DEVICE-KEYS.md, "The
-// release", step 2). `signin/ask/<CODE>: false` still takes one code out.
-export const SIGNIN_EVERYONE = true;
+// On for every code 2026-11-25 to 2026-12-30, then off (Matt: "Remove that restriction"): only SIGNIN_ASK_DEFAULT and the
+// codes Matt switches on ask. functions/claim.js reads this same resolver, so the phone and the server always agree.
+export const SIGNIN_EVERYONE = false;
 export function resolveSigninAsk(cfg, code) {
   const c = codeOf(code);
   if (!c) return false;

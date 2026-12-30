@@ -3,8 +3,8 @@
 // functions/signin.js. Approved mockup: docs/mockups/new-phone-approval.html. Story and release checklist:
 // docs/SECURITY-DEVICE-KEYS.md, "Step B".
 //
-// RELEASED 2026-11-25 (Matt: "do it. build everything"): every code is in the ask set (js/admin-config.js
-// SIGNIN_EVERYONE), and msgAuth is server-written only, so this Allow is the lock itself, not a courtesy.
+// Since 2026-12-30 only codes in the ask set (js/admin-config.js resolveSigninAsk) wait for Allow; any other code signs
+// in with the code alone. msgAuth is still server-written only, so for an asked code this Allow is the lock itself.
 //
 // Two halves:
 //   THE NEW PHONE (js/name-gate.js calls these): createRequest -> watchMine (until the server's `granted`, a

@@ -5,8 +5,8 @@
 // A phone joining an EXISTING player (Link with a code, or "That's me" on a name in use) writes a request,
 // signIns/<CODE>/<reqId> = { uid, name, device, at, via, state }, and waits. The code's other phones get a
 // popup (app open) or a notification (app closed) with Deny / Allow; Matt can answer from Admin > Now. Only
-// the SERVER grants (msgAuth/<uid> = code). NOT CLEARED FOR PLAYERS: only codes in the ask set (js/admin-config.js
-// resolveSigninAsk: test1's DREG5 by default) take this path; every other code links exactly as before.
+// the SERVER grants (msgAuth/<uid> = code). Only codes in the ask set (js/admin-config.js
+// resolveSigninAsk) take this path; every other code signs in with the code alone (2026-12-30).
 //
 // Dependency-free and PURE (no DOM, no network, no storage): tools/test-signin-ask.mjs runs it in Node.
 
