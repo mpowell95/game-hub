@@ -57,7 +57,7 @@ export function whenLine(ms, now = Date.now()) {
   const loc = getLang() === 'es' ? 'es-ES' : 'en-US';
   const d = new Date(ms), n = new Date(now);
   let time = '';
-  try { time = d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' }); } catch { time = ''; }
+  try { time = d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit', hour12: true }); } catch { time = ''; }
   if (d.toDateString() === n.toDateString()) return tx('si_today', 'Today, {t}', { t: time });
   let day = '';
   try { day = d.toLocaleDateString(loc, { month: 'short', day: 'numeric' }); } catch { day = ''; }

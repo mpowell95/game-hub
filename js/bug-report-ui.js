@@ -400,8 +400,8 @@ export async function adminUnreadCount() {
 const whenText = (ms, short) => {
   if (!ms) return '';
   try {
-    return new Date(ms).toLocaleString(getLang() === 'es' ? 'es-ES' : 'en-GB',
-      { dateStyle: short ? 'short' : 'medium', timeStyle: 'short' });
+    return new Date(ms).toLocaleString(getLang() === 'es' ? 'es-ES' : 'en-US',
+      { dateStyle: short ? 'short' : 'medium', timeStyle: 'short', hour12: true });
   } catch { return new Date(ms).toISOString(); }
 };
 
