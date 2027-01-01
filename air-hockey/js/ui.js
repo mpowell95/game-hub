@@ -226,7 +226,7 @@ class AirHockeyUI {
         <div class="ah-hud">
           <p class="ah-score" data-role="score" aria-live="off">
             <span class="ah-sc ah-sc-cpu">${SQ_SVG}<span class="ah-opp" data-role="oppName"></span><b data-role="s1">0</b></span>
-            <span class="ah-sc ah-sc-you">${TRI_SVG}<span data-l="you"></span><b data-role="s0">0</b></span>
+            <span class="ah-sc ah-sc-you">${TRI_SVG}<span class="ah-opp" data-l="you"></span><b data-role="s0">0</b></span>
           </p>
           <button type="button" class="gh-btn gh-btn--icon ah-pause" data-act="pause" data-la="pause">${PAUSE_SVG}</button>
         </div>

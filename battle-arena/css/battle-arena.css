@@ -1027,7 +1027,7 @@ html[lang="es"] .ba-root .ba-pop.is-extra { font-size: min(36px, 6.4vw); }   /* 
    rows size to their content and ui.js sizePickArt() shares the height left as ONE --ba-pick-art for every picture, locked ones too.
    The gem sits in the picture's top-right corner, off the name line. */
 .ba-root.ba-adm .ba-draft .ba-pick { justify-content: flex-start; }
-.ba-root.ba-adm .ba-draft .ba-pick-name { line-height: 1.1; }
+.ba-root.ba-adm .ba-draft .ba-pick-name { line-height: 1.1; padding-bottom: 3px; }   /* the tail of a g or p */
 .ba-root.ba-adm .ba-draft .ba-pick-pow { min-height: calc(3 * 15px * 1.12 + 3px); justify-content: flex-start; gap: 0; padding-bottom: 3px; }
 .ba-root.ba-adm .ba-draft .ba-pick-pow span { line-height: 1.12; }
 .ba-root.ba-adm .ba-draft .ba-grid { grid-template-rows: repeat(4, auto); align-content: center; }

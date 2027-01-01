@@ -5,7 +5,7 @@
 // (js/hub.js, "FEWER UPDATES FOR PLAYERS"). Raise it to the new CACHE number on a deploy that every
 // phone should get now; leave it alone for small fixes.
 const IMPORTANT_SINCE = 1782;
-const CACHE = 'game-hub-v1806';
+const CACHE = 'game-hub-v1807';
 
 const ASSETS = [
   './',
@@ -1176,7 +1176,7 @@ const REST_MANIFEST = {
   './eight-ball/js/alert.js': 'c69860d012',
   './battle-arena/': '7ca18e3ee7',
   './battle-arena/index.html': '7ca18e3ee7',
-  './battle-arena/css/battle-arena.css': '4e0f6e6ab5',
+  './battle-arena/css/battle-arena.css': '6a790802b8',
   './battle-arena/js/ui.js': 'a2f399ca4c',
   './battle-arena/js/engine.js': 'cc2000c55f',
   './battle-arena/js/monsters.js': '0c4dd38882',
@@ -1209,10 +1209,10 @@ const REST_MANIFEST = {
   './sudoku/js/solver.js': 'c12fe83ae8',
   './sudoku/js/strings.js': 'fa0bf09b42',
   './nuts-bolts/css/nuts-bolts.css': 'd8821f5676',
-  './nuts-bolts/js/ui.js': '7000810006',
+  './nuts-bolts/js/ui.js': '95fca5ae6c',
   './nuts-bolts/js/game.js': 'cee7ce96f4',
   './nuts-bolts/js/generator.js': '1ac4f71b79',
-  './nuts-bolts/js/strings.js': '9c2da64b96',
+  './nuts-bolts/js/strings.js': 'eff19a3e45',
   './tic-tac-toe/': '1f8a40362e',
   './tic-tac-toe/index.html': '1f8a40362e',
   './tic-tac-toe/css/tic-tac-toe.css': '12f97d1cf4',
@@ -1285,12 +1285,12 @@ const REST_MANIFEST = {
   './brick-blitz/js/strings.js': '536173a486',
   './air-hockey/': 'c56da75c19',
   './air-hockey/index.html': 'c56da75c19',
-  './air-hockey/css/air-hockey.css': '799f36931b',
-  './air-hockey/js/ui.js': 'effcc828e4',
+  './air-hockey/css/air-hockey.css': '7cb3edb932',
+  './air-hockey/js/ui.js': 'e226f73f42',
   './air-hockey/js/physics.js': 'a8e3192cef',
   './air-hockey/js/ai.js': '0c8e6887da',
   './air-hockey/js/render.js': 'b056ca690e',
-  './air-hockey/js/strings.js': 'a5fb3b1909',
+  './air-hockey/js/strings.js': '2ad7180028',
   './air-hockey/js/live.js': '94988ac956',
   './air-hockey/js/net-test.js': '7037b18203',
   './air-hockey/net-test.html': 'd82e2fca5b',

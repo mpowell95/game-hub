@@ -62,6 +62,7 @@
 .ah-root .ah-score {
   margin: 0;
   flex: 1 1 auto;
+  min-width: 0;   /* two names share the row: a long one shortens, never under the pause button */
   display: flex;
   justify-content: center;
   gap: 18px;
@@ -69,10 +70,10 @@
   font-size: 16px;
   white-space: nowrap;
 }
-.ah-root .ah-sc { display: inline-flex; align-items: center; gap: 6px; }
+.ah-root .ah-sc { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .ah-root .ah-sc b { font-size: 24px; font-variant-numeric: tabular-nums; min-width: 1ch; text-align: right; }
 .ah-root .ah-sc-you { color: var(--ah-you); }
-.ah-root .ah-sc-cpu { color: var(--ah-cpu); }
+.ah-root .ah-sc-cpu { color: var(--ah-cpu); flex-shrink: 0; max-width: 50%; }   /* "CPU" is never cut */
 .ah-root .ah-mark { width: 14px; height: 14px; flex: 0 0 auto; }
 .ah-root .ah-pause { flex: 0 0 auto; }
 .ah-root:not(.is-playing) .ah-pause { visibility: hidden; }
@@ -156,7 +157,7 @@
 }
 
 .ah-root.is-online .ah-pause { visibility: hidden; }
-.ah-root .ah-opp { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ah-root .ah-opp { display: inline-block; min-width: 0; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 
 /* Four levels in one row even on a 320px phone: the shape sits ABOVE the word, so an item is
    only as wide as its word (still 44px tall). */
