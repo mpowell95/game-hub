@@ -525,8 +525,12 @@ export function createRenderer(canvas, table) {
     }
     if (dt > 0) {
       // the jolt is a spring: pushed out by a nudge, it settles back in about a quarter of a second
-      jolt.vx += (-jolt.x * 900 - jolt.vx * 34) * dt; jolt.vy += (-jolt.y * 900 - jolt.vy * 34) * dt;
-      jolt.x += jolt.vx * dt; jolt.y += jolt.vy * dt;
+      // (a long frame is split into steps of about 1/60 s: one over about 37 ms threw the table off the screen)
+      const n = Math.max(1, Math.ceil(dt * 60 - 0.2)), h = dt / n;
+      for (let i = 0; i < n; i++) {
+        jolt.vx += (-jolt.x * 900 - jolt.vx * 34) * h; jolt.vy += (-jolt.y * 900 - jolt.vy * 34) * h;
+        jolt.x += jolt.vx * h; jolt.y += jolt.vy * h;
+      }
     }
     ox += jolt.x; oy += jolt.y;
     ctx.setTransform(1, 0, 0, 1, 0, 0);

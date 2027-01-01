@@ -481,6 +481,7 @@ export function createLanesGame(hooks = {}) {
     // pin action: the pins toppled by other pins fall a moment after
     for (let i = G.pinQ.length - 1; i >= 0; i--) {
       const q = G.pinQ[i];
+      if (!q) continue;   // the pin that fell a moment ago ended the roll, and endRoll emptied this list
       q.t -= wdt;
       if (q.t > 0) continue;
       G.pinQ.splice(i, 1);
