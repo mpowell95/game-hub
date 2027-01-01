@@ -392,7 +392,7 @@ class NutsBoltsUI {
       : shape === 'triangle'
         ? `<polygon points="${cx},${cy - 6} ${cx - 6},${cy + 5} ${cx + 6},${cy + 5}" fill="#fff" opacity="0.92"/>`
         : `<polygon points="${cx},${cy - 6} ${cx + 6},${cy} ${cx},${cy + 6} ${cx - 6},${cy}" fill="#fff" opacity="0.92"/>`;
-    return `<svg class="nb-help-diagram" viewBox="0 -20 190 100" role="img" aria-label="${t('help_diagram_aria')}">
+    return `<svg class="nb-help-diagram" viewBox="0 -20 190 112" role="img" aria-label="${t('help_diagram_aria')}">
       <defs>
         <marker id="nb-dg-arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill="var(--nb-ink)"/>
